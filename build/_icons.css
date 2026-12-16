@@ -1,0 +1,48 @@
+/* =========================================================
+   SVG-ИКОНКИ ВМЕСТО ЭМОДЗИ
+   ========================================================= */
+.ic-svg{
+  width:1em;height:1em;flex:0 0 auto;display:inline-block;vertical-align:-.14em;
+  color:inherit;
+}
+.ic-sq{
+  display:inline-block;width:1em;height:1em;border-radius:3px;
+  background:linear-gradient(150deg,#5b6472,#2b3240);vertical-align:-.14em;
+}
+.ic-dot{display:inline-block;width:.62em;height:.62em;border-radius:50%;vertical-align:.08em}
+.ic-txt{display:inline-block}
+
+/* категории достижений */
+.ach-cat .ic .ic-svg{width:13px;height:13px;color:var(--acc)}
+
+/* карточки достижений */
+.ach-ic .ic-svg{width:21px;height:21px;color:#8f9bb0}
+.ach-card.done .ach-ic .ic-svg{color:var(--green)}
+
+/* медали и значки */
+.md-em .ic-svg{width:34px;height:34px}
+.md-em.lg .ic-svg{width:19px;height:19px}
+.md-em.sm .ic-svg{width:14px;height:14px}
+.md-card.owned .md-em .ic-svg{color:var(--c)}
+.md-card:not(.owned) .md-em .ic-svg{opacity:.5}
+.md-big{display:grid;place-items:center}
+.md-big .ic-svg{width:38px;height:38px;color:var(--acc)}
+
+/* звания и аватары в профиле */
+.pf-rank-ic .ic-svg{width:17px;height:17px}
+.pf-rank .pf-rank-ic .ic-svg{width:13px;height:13px}
+.side-rank .ic-svg{width:11px;height:11px;vertical-align:-1px}
+.pf-av .ic-svg{width:21px;height:21px;color:#fff}
+.pf-ava .ic-svg{width:38px;height:38px;color:#fff}
+.pf-frame-ring .ic-svg{width:20px;height:20px;color:#8f9bb0}
+
+/* задания */
+.task-icon .ic-svg{width:21px;height:21px;color:var(--acc)}
+.bp-task-ic .ic-svg{width:19px;height:19px;color:var(--acc)}
+
+/* батл-пасс */
+.bp-cell-lock .ic-svg{width:12px;height:12px}
+.bp-col-n .ic-svg{width:11px;height:11px;opacity:.8}
+
+/* ключи на карточках кейсов */
+.case-keys .ic-svg{width:10px;height:10px;vertical-align:-1px;margin-right:2px}

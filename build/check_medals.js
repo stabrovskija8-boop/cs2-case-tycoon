@@ -1,0 +1,13 @@
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const s = fs.readFileSync(path.join(ROOT, 'www/js/medals_data.js'), 'utf8');
+const refs = [...s.matchAll(/"img":"\/assets\/img\/medals\/([^"]+)"/g)].map(m => m[1]);
+console.log('ссылок на медали:', refs.length);
+const dir = path.join(ROOT, 'www/assets/img/medals');
+const have = new Set(fs.readdirSync(dir));
+const miss = refs.filter(r => !have.has(r));
+console.log('нет файла:', miss.length);
+console.log(miss.slice(0, 20).join(' '));
+const unused = [...have].filter(f => !refs.includes(f));
+console.log('файлов без ссылки:', unused.length, unused.slice(0, 10).join(' '));

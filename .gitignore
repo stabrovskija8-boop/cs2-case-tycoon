@@ -1,0 +1,19 @@
+# зависимости и тяжёлые временные штуки
+node_modules/
+**/node_modules/
+
+# сборщик релиза — 113 МБ готовой игры, пересобирается из www + dist
+/CS2 Case Tycoon/
+
+# рабочие папки сборки: исходники референсов, распакованные архивы, кэш
+/build/bgrm/
+/build/refs/
+/build/tmp_*/
+/build/cut/
+
+# кэш и мусор
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
