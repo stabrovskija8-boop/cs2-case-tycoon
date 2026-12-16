@@ -7,6 +7,15 @@
 
 ![версия](https://img.shields.io/badge/version-v3.5-blue)
 
+## Скачать
+
+Готовая игра — без установки, интернет не нужен:
+
+**[⬇ Скачать CS2 Case Tycoon v3.5 (108 МБ)](https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest)**
+
+Распакуй архив целиком в любую папку и запусти `CS2 Case Tycoon.exe`.
+Windows 10/11, компонент WebView2 на современных системах уже установлен.
+
 ## Что внутри
 
 - **63 кейса** с настоящими ценами Valve (привязка к market.csgo.com), честные шансы:
