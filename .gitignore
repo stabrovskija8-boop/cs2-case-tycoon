@@ -11,6 +11,9 @@ node_modules/
 /build/tmp_*/
 /build/cut/
 
+# готовые архивы релиза — они публикуются как GitHub Release
+/build/release/
+
 # кэш и мусор
 .DS_Store
 Thumbs.db
