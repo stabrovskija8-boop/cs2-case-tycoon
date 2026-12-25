@@ -47,7 +47,32 @@ console.log('версия в шапке:', verBlock);
 if (!verBlock.includes(VERSION)) { console.log('ВЕРСИЯ: ожидается', VERSION); ok = false; }
 const pagesSrc = fs.readFileSync(path.join(WWW, 'js', 'pages.js'), 'utf8');
 if (!pagesSrc.includes('Сборка 3.7')) { console.log('ВЕРСИЯ: в pages.js нет «Сборка 3.7»'); ok = false; }
-if (!pagesSrc.includes('CS2-XXXX-XXXX')) { console.log('ID игрока: в pages.js нет формата CS2-XXXX-XXXX'); ok = false; }
+// ID игрока — номер из 6 цифр, не меняется
+if (!pagesSrc.includes('000001')) { console.log('ID игрока: в pages.js нет подсказки формата 000001'); ok = false; }
+if (/CS2-\[A-Z0-9\]|CS2-XXXX/.test(pagesSrc)) { console.log('ID игрока: в pages.js остался старый формат CS2-XXXX-XXXX'); ok = false; }
+const coreSrc = fs.readFileSync(path.join(WWW, 'js', 'core.js'), 'utf8');
+if (!/padStart\(6, '0'\)/.test(coreSrc)) { console.log('ID игрока: genPlayerId не форматирует номер в 6 цифр'); ok = false; }
+if (!/\/\^\\d\{6\}\$\//.test(coreSrc)) { console.log('ID игрока: в core.js нет проверки формата из 6 цифр'); ok = false; }
+if (!/DEFAULT_ADMIN_HASH/.test(coreSrc) || /DEFAULT_ADMIN_PASS/.test(coreSrc)) {
+  console.log('ПАРОЛЬ: в core.js должен быть только хэш DEFAULT_ADMIN_HASH, без пароля в открытом виде'); ok = false;
+}
+
+// 4b. пароль админки нигде не должен упоминаться в игре, на сайте и в документации
+const SECRET_NEEDLES = ['CS2T-2026', 'DEFAULT_ADMIN_PASS'];
+function scanSecret(label, text) {
+  for (const n of SECRET_NEEDLES) if (text.includes(n)) { console.log('ПАРОЛЬ НАЙДЕН В ОТКРЫТОМ ВИДЕ:', label, '→', n); ok = false; }
+}
+for (const dir of ['', 'css', 'js']) {
+  const p = path.join(WWW, dir);
+  for (const f of fs.readdirSync(p)) {
+    if (!/\.(css|js|html)$/i.test(f)) continue;
+    scanSecret('www/' + (dir ? dir + '/' : '') + f, fs.readFileSync(path.join(p, f), 'utf8'));
+  }
+}
+for (const f of ['site/index.html', 'README.md']) {
+  const p = path.join(ROOT, f);
+  if (fs.existsSync(p)) scanSecret(f, fs.readFileSync(p, 'utf8'));
+}
 
 // 5. внешние ресурсы (vendor-бандл nostr-tools содержит URL внутри кода — пропускаем)
 let ext = [];
@@ -88,9 +113,10 @@ for (const f of ['CS2 Case Tycoon.exe', 'www/index.html', 'www/js/ach.js', 'www/
   if (!fs.existsSync(path.join(REL, f))) { console.log('НЕТ ФАЙЛА:', f); ok = false; }
 }
 const readmeTxt = fs.existsSync(path.join(REL, 'ЧИТАЙ_МЕНЯ.txt')) ? fs.readFileSync(path.join(REL, 'ЧИТАЙ_МЕНЯ.txt'), 'utf8') : '';
-for (const needle of ['ПАТТЕРНЫ', 'CS2-XXXX-XXXX', 'CS2T-2026', 'РЕЙТИНГ', 'v3.7']) {
+for (const needle of ['ПАТТЕРНЫ', '000001', 'РЕЙТИНГ', 'v3.7']) {
   if (!readmeTxt.includes(needle)) { console.log('ЧИТАЙ_МЕНЯ.txt: нет упоминания', needle); ok = false; }
 }
+scanSecret('CS2 Case Tycoon/ЧИТАЙ_МЕНЯ.txt', readmeTxt);
 
 // 7. ассеты медалей и фонов
 const medalDir = path.join(WWW, 'assets', 'img', 'medals');

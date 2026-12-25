@@ -5545,10 +5545,10 @@ function renderRating() {
       <div class="rating-friends-head">
         <div class="rating-friends-txt">
           <b>Друзья по ID</b>
-          <span>Добавь ID друга — он подсветится в таблице, а «Только друзья» оставит в рейтинге лишь тебя и друзей. Список хранится локально.</span>
+          <span>Добавь ID друга — он подсветится в таблице, а «Только друзья» оставит в рейтинге лишь тебя и друзей. ID — номер из 6 цифр (например, 000001), список хранится локально.</span>
         </div>
         <div class="rating-friend-add">
-          <input class="admin-input" id="rt-friend-in" maxlength="13" placeholder="CS2-XXXX-XXXX" autocomplete="off" spellcheck="false">
+          <input class="admin-input" id="rt-friend-in" maxlength="6" inputmode="numeric" placeholder="000001" autocomplete="off" spellcheck="false">
           <button class="btn primary small" id="rt-friend-add">Добавить</button>
         </div>
       </div>
@@ -5611,7 +5611,7 @@ function renderRating() {
     if (!inp) return;
     const res = O.addFriend(inp.value);
     if (!res || !res.ok) { toast('Не добавлен', (res && res.msg) || 'Проверь ID', 'bad'); inp.focus(); return; }
-    toast('Друг добавлен', inp.value.trim().toUpperCase(), 'good');
+    toast('Друг добавлен', inp.value.trim(), 'good');
     renderRating();
   };
   const fbtn = box.querySelector('#rt-friend-add'); if (fbtn) fbtn.onclick = addFriend;
@@ -6521,7 +6521,7 @@ function renderSettings() {
     <div class="settings-grid">
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 17.9A8 8 0 0 1 4 12c0-.6.1-1.2.2-1.8L9 15v1a2 2 0 0 0 2 2v1.9zm6.9-2.5A2 2 0 0 0 16 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.4A8 8 0 0 1 19 12a8 8 0 0 1-1.1 5.4z"/></svg>Основное</h3>
-        ${row('ID игрока', 'Твой ID для общего рейтинга и друзей', `<div class="set-id"><b id="set-id">${G.state.playerId}</b><button class="btn ghost small" id="set-id-copy">Копировать</button></div>`)}
+        ${row('ID игрока', 'Твой номер игрока для общего рейтинга и друзей. Выдаётся один раз и не меняется.', `<div class="set-id"><b id="set-id">${G.state.playerId}</b><button class="btn ghost small" id="set-id-copy">Копировать</button></div>`)}
         ${row('Звук', 'Эффекты и клики', tog('sound'))}
         ${row('Анимации', 'Прокрутка при открытии', tog('animations'))}
         ${row('Мгновенное открытие', 'Без анимации, сразу результат', tog('instantOpen'))}
@@ -6688,7 +6688,7 @@ function adminLockHtml() {
       <button class="btn primary" id="adm-pass-go">Войти</button>
     </div>
     <div class="admin-lock-err" id="adm-pass-err"></div>
-    <div class="admin-lock-hint">Пароль по умолчанию: <b>CS2T-2026</b>. Формат нового пароля: 4 символа, дефис, 4 символа (A–Z, 0–9).</div>
+    <div class="admin-lock-hint">Формат пароля: 4 символа, дефис, 4 символа (A–Z, 0–9). Пароль нигде не показывается.</div>
   </div>`;
 }
 
@@ -6913,25 +6913,24 @@ function renderAdmin() {
           <button class="btn primary" id="adm-name-set">Имя</button>
         </div>
         <div class="adm-id-box">
-          <span class="muted">ID игрока</span>
+          <span class="muted">Номер игрока</span>
           <b id="adm-id-val">${st.playerId}</b>
         </div>
         <div class="admin-quick">
           <button class="btn ghost" id="adm-id-copy">Скопировать ID</button>
-          <button class="btn ghost" id="adm-id-regen">Новый ID</button>
         </div>
+        <p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>
       </div>
 
       <!-- ПАРОЛЬ -->
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Пароль админки</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Новый пароль: 4 символа, дефис, 4 символа (A–Z, 0–9). Например: <b>K7M2-9QXZ</b>.</p>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Новый пароль: 4 символа, дефис, 4 символа (A–Z, 0–9). Пароль нигде не показывается — запомни его.</p>
         <div class="admin-col">
           <input class="admin-input" id="adm-pass-new" maxlength="9" placeholder="xxxx-xxxx" autocomplete="off">
           <input class="admin-input" id="adm-pass-new2" maxlength="9" placeholder="повтори пароль" autocomplete="off">
           <div class="admin-row">
             <button class="btn primary" id="adm-pass-save">Сменить пароль</button>
-            <button class="btn ghost" id="adm-pass-default">Сбросить на CS2T-2026</button>
           </div>
         </div>
       </div>
@@ -7202,11 +7201,6 @@ function bindAdmin() {
     toast('Имя изменено', G.state.profile.name, 'good');
   };
   document.querySelector('#adm-id-copy').onclick = () => copyPlayerId();
-  document.querySelector('#adm-id-regen').onclick = () => {
-    G.state.playerId = genPlayerId();
-    saveGame(); renderAdmin(); renderProfile();
-    toast('Новый ID игрока', G.state.playerId, 'gold');
-  };
 
   // пароль
   document.querySelector('#adm-pass-save').onclick = () => {
@@ -7221,12 +7215,7 @@ function bindAdmin() {
     saveGame();
     document.querySelector('#adm-pass-new').value = '';
     document.querySelector('#adm-pass-new2').value = '';
-    toast('Пароль изменён', p1, 'gold');
-  };
-  document.querySelector('#adm-pass-default').onclick = () => {
-    G.state.admin.passHash = adminHash(DEFAULT_ADMIN_PASS);
-    saveGame();
-    toast('Пароль сброшен', DEFAULT_ADMIN_PASS, 'good');
+    toast('Пароль изменён', 'Запомни его — в игре он больше не показывается', 'good');
   };
 
   // импорт
