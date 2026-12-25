@@ -180,8 +180,12 @@ let currentPage = 'home';
 
 function go(page) {
   if (!TITLES[page]) page = 'home';
-  /* ушёл с админки — панель снова под паролем */
-  if (page !== 'admin') adminUnlocked = false;
+  /* ушёл с админки — панель снова под паролем; авто-проверку кода пройдём заново */
+  if (page !== 'admin') {
+    adminUnlocked = false;
+    adminCodeState.autoKey = '';
+    adminCodeState.autoBusy = false;
+  }
   currentPage = page;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('on', n.dataset.p === page));
   // активный пункт всегда раскрывает свою группу
@@ -6557,7 +6561,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7 · Desktop', '<b>v3.7</b>')}
+        ${row('Версия', 'Сборка 3.7 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -6678,6 +6682,33 @@ function adminEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 }
 
+/* ---------- доступ к админ-панели ----------
+   Версия разработчика (window.GAME_DEV): вход по паролю, полная панель —
+   плюс коды доступа и инвентари игроков.
+   Простая сборка: пароля нет — панель открывается одноразовым кодом
+   от разработчика. Разрешение подписано ключом администратора и
+   подтверждается ключом игрока в релеях Nostr. Доступ хранится
+   в сохранении (admin.granted) до полного сброса. */
+
+function adminIsDev() {
+  const O = window.GameOnline;
+  return !!(O && O.isDevBuild && O.isDevBuild());
+}
+function adminGrant() {
+  const ad = G.state.admin || (G.state.admin = {});
+  const g = ad.granted;
+  return (g && typeof g === 'object' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(String(g.code || ''))) ? g : null;
+}
+function adminApplyGrant(code, at) {
+  const ad = G.state.admin || (G.state.admin = {});
+  ad.granted = { code: String(code || ''), at: Number(at) || Date.now() };
+  saveGame();
+}
+/* доступ к разделам: у разработчика — после пароля, у игрока — по активированному коду */
+function adminHasAccess() {
+  return adminIsDev() ? adminUnlocked : !!adminGrant();
+}
+
 function adminLockHtml() {
   return `<div class="admin-lock">
     <div class="admin-lock-ic">${ISVG('lock')}</div>
@@ -6718,19 +6749,469 @@ function bindAdminLock() {
   }
 }
 
+/* ---------- гейт простой сборки: одноразовый код от разработчика ---------- */
+const adminCodeState = { autoKey: '', autoBusy: false, manualBusy: false };
+
+function adminCodeLockHtml() {
+  return `<div class="admin-lock admin-code-lock">
+    <div class="admin-lock-ic">${ISVG('key')}</div>
+    <h2>Доступ к админ-панели</h2>
+    <p class="muted">Панель открывается по одноразовому коду от разработчика. Один код — одна активация: после использования нужен новый.</p>
+    <div class="admin-lock-row">
+      <input class="admin-input adm-code-in" id="adm-code" placeholder="XXXX-XXXX" autocomplete="off" maxlength="9" spellcheck="false">
+      <button class="btn primary" id="adm-code-go">Активировать</button>
+    </div>
+    <div class="admin-lock-err" id="adm-code-err"></div>
+    <div class="admin-code-auto" id="adm-code-auto"><i></i><span id="adm-code-status">Проверяю, есть ли разрешение для ID ${G.state.playerId}…</span></div>
+    <div class="admin-lock-hint">Код вида <b>XXXX-XXXX</b> выдаёт разработчик. Если он разрешил доступ твоему ID — код активируется сам при открытии панели. Нужен интернет.</div>
+  </div>`;
+}
+
+function adminCodeStatus(text, cls) {
+  const el = document.querySelector('#adm-code-status');
+  if (el) el.textContent = text;
+  const box = document.querySelector('#adm-code-auto');
+  if (box) {
+    box.classList.remove('ok', 'bad', 'wait');
+    if (cls) box.classList.add(cls);
+  }
+}
+function adminCodeFail(msg) {
+  const err = document.querySelector('#adm-code-err');
+  if (err) err.textContent = msg || '';
+  const inp = document.querySelector('#adm-code');
+  if (inp) {
+    inp.classList.add('adm-shake');
+    setTimeout(() => inp.classList.remove('adm-shake'), 420);
+    try { inp.select(); } catch (e) {}
+  }
+}
+function adminCodeButtons() {
+  const btn = document.querySelector('#adm-code-go');
+  const inp = document.querySelector('#adm-code');
+  const busy = adminCodeState.manualBusy;
+  if (btn) { btn.disabled = busy; btn.textContent = busy ? 'Проверяю…' : 'Активировать'; }
+  if (inp) inp.disabled = busy;
+}
+
+function bindAdminCodeLock() {
+  const O = window.GameOnline;
+  const inp = document.querySelector('#adm-code');
+  const err = document.querySelector('#adm-code-err');
+  const submit = async () => {
+    if (!inp || adminCodeState.manualBusy) return;
+    const code = (O && O.normCode) ? O.normCode(inp.value) : '';
+    if (err) err.textContent = '';
+    if (!code) { adminCodeFail('Код должен быть вида XXXX-XXXX'); return; }
+    if (!O || !O.redeemCode) { adminCodeFail('Модуль доступа недоступен'); return; }
+    adminCodeState.manualBusy = true;
+    adminCodeButtons();
+    adminCodeStatus('Проверяю код в сети…', 'wait');
+    let res;
+    try { res = await O.redeemCode(code); } catch (e) { res = { ok: false, msg: String(e && e.message || e) }; }
+    adminCodeState.manualBusy = false;
+    if (res && res.ok) {
+      adminApplyGrant(res.code || code, res.at);
+      Audio2.chime();
+      toast('Доступ открыт', 'Код ' + (res.code || code) + ' активирован', 'gold');
+      renderAdmin();
+    } else {
+      adminCodeButtons();
+      adminCodeFail((res && res.msg) || 'Не удалось активировать код');
+      adminCodeStatus('Код не активирован', 'bad');
+    }
+  };
+  const go = document.querySelector('#adm-code-go');
+  if (go) go.onclick = submit;
+  if (inp) {
+    inp.oninput = () => {
+      const v = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      inp.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      if (err) err.textContent = '';
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+  }
+
+  /* авто-активация: ищем разрешение, выданное лично этому ID */
+  const myId = G.state.playerId;
+  if (adminCodeState.autoKey === myId) return;
+  adminCodeState.autoKey = myId;
+  adminCodeState.autoBusy = true;
+  adminCodeStatus('Проверяю, есть ли разрешение для ID ' + myId + '…', 'wait');
+  const done = res => {
+    adminCodeState.autoBusy = false;
+    if (currentPage !== 'admin') return;
+    if (adminCodeState.manualBusy) return;       // игрок уже активирует код вручную
+    if (!document.querySelector('#p-admin .admin-code-lock')) return; // панель уже открыта
+    if (res && res.ok) {
+      adminApplyGrant(res.code, res.at);
+      Audio2.chime();
+      toast('Доступ открыт', 'Разрешение для ID ' + myId + ' активировано', 'gold');
+      renderAdmin();
+      return;
+    }
+    const reason = res && res.reason;
+    if (reason === 'used') adminCodeStatus('Разрешение для твоего ID уже использовано. Нужен новый код от разработчика.', 'bad');
+    else if (reason === 'offline' || reason === 'no-nostr') adminCodeStatus('Нет сети — разрешение и код проверяются только онлайн.', 'bad');
+    else adminCodeStatus('Разрешения для ID ' + myId + ' пока нет. Введи код от разработчика.', '');
+  };
+  if (!O || !O.fetchMyGrant || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    done({ ok: false, reason: 'offline' });
+  } else {
+    Promise.resolve().then(() => O.fetchMyGrant()).then(done, () => done({ ok: false, reason: 'offline' }));
+  }
+}
+
+function adminPasswordCardHtml() {
+  return `<div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Пароль админки</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Новый пароль: 4 символа, дефис, 4 символа (A–Z, 0–9). Пароль нигде не показывается — запомни его.</p>
+        <div class="admin-col">
+          <input class="admin-input" id="adm-pass-new" maxlength="9" placeholder="xxxx-xxxx" autocomplete="off">
+          <input class="admin-input" id="adm-pass-new2" maxlength="9" placeholder="повтори пароль" autocomplete="off">
+          <div class="admin-row">
+            <button class="btn primary" id="adm-pass-save">Сменить пароль</button>
+          </div>
+        </div>
+      </div>`;
+}
+
+/* ---------- панель разработчика: коды доступа и инвентари игроков ---------- */
+const devUI = {
+  grants: null, redeems: [], grantsOnline: false, grantsAt: 0, grantsBusy: false,
+  players: [], playersLoaded: false, playersOnline: false, playersBusy: false, playersAt: 0,
+  openInv: '', invLimit: 60,
+};
+
+function devFmtTime(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!ts || !isFinite(d.getTime())) return '—';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function adminDevCardsHtml() {
+  return `
+      <!-- ДОСТУПЫ И КОДЫ (только версия разработчика) -->
+      <div class="set-card admin-wide dev-card" id="dev-codes-card">
+        <h3><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l9 9M17 17l2-2M14 14l2-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Доступы и коды <span class="dev-tag">DEV</span></h3>
+        <p class="muted adm-mini" style="margin-bottom:10px">Одноразовый код открывает игроку простую админ-панель. Код подписывается твоим ключом администратора и публикуется в релеи Nostr; после активации игроком он помечается использованным. Если указать ID — код активируется у игрока сам при открытии админки.</p>
+        <div class="admin-row">
+          <input class="admin-input dev-code-in" id="dev-code-val" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false">
+          <button class="btn ghost" id="dev-code-new">Новый код</button>
+        </div>
+        <div class="admin-row" style="margin-top:8px">
+          <input class="admin-input" id="dev-code-to" placeholder="ID игрока (6 цифр) или пусто — любой" maxlength="6" inputmode="numeric" autocomplete="off">
+          <button class="btn primary" id="dev-code-send">Создать и выдать</button>
+        </div>
+        <div class="admin-lock-err" id="dev-code-err"></div>
+        <div class="dev-code-result" id="dev-code-result"></div>
+        <div class="dev-sub">
+          <span>Выданные коды</span>
+          <button class="btn ghost small" id="dev-codes-refresh">Обновить</button>
+        </div>
+        <div class="dev-codes" id="dev-codes-list"><div class="muted dev-empty">Загружаю список…</div></div>
+      </div>
+
+      <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
+      <div class="set-card admin-wide dev-card" id="dev-players-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки и инвентари <span class="dev-tag">DEV</span></h3>
+        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). Нажми «Инвентарь» — откроется последняя опубликованная коллекция игрока. Кнопка «Выдать доступ» создаёт персональный одноразовый код для его ID.</p>
+        <div class="admin-row" style="margin-bottom:8px">
+          <button class="btn ghost" id="dev-pl-refresh">Обновить список</button>
+          <span class="muted adm-mini" id="dev-pl-status"></span>
+        </div>
+        <div class="dev-players" id="dev-players-list"><div class="muted dev-empty">Загружаю игроков из релеев…</div></div>
+      </div>`;
+}
+
+function renderDevGrantsList() {
+  const list = document.querySelector('#dev-codes-list');
+  if (!list) return;
+  const grants = (devUI.grants || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const rmap = new Map((devUI.redeems || []).map(r => [r.code, r]));
+  const used = grants.filter(g => rmap.has(g.code)).length;
+  const head = `<div class="dev-codes-meta">${devUI.grantsOnline ? 'Данные из сети' : 'Нет сети — показан последний кэш'} · всего: <b>${grants.length}</b> · использовано: <b>${used}</b> · свободно: <b>${grants.length - used}</b></div>`;
+  if (!grants.length) {
+    list.innerHTML = head + `<div class="muted dev-empty">Кодов пока нет — создай первый выше.</div>`;
+    return;
+  }
+  list.innerHTML = head + grants.slice(0, 60).map(g => {
+    const r = rmap.get(g.code);
+    const st = r
+      ? `<span class="dev-st used">использован · ID ${adminEsc(r.by || '—')}${r.at ? ' · ' + devFmtTime(r.at) : ''}</span>`
+      : `<span class="dev-st free">не использован</span>`;
+    const target = g.to ? `для ID ${adminEsc(g.to)}` : 'любой игрок';
+    return `<div class="dev-code-item${r ? ' is-used' : ''}">
+      <b class="dev-code-val">${adminEsc(g.code)}</b>
+      <span class="dev-code-sub">${target}${g.at ? ' · ' + devFmtTime(g.at) : ''}</span>
+      ${st}
+      ${r ? '' : `<button class="btn ghost small" data-copy-code="${adminEsc(g.code)}">Копировать</button>`}
+    </div>`;
+  }).join('') + (grants.length > 60 ? `<div class="muted dev-empty">Показаны последние 60 из ${grants.length}.</div>` : '');
+  list.querySelectorAll('[data-copy-code]').forEach(b => b.onclick = () => copyToClipboard(b.dataset.copyCode, 'Код скопирован'));
+}
+
+async function loadDevGrants(force) {
+  const list = document.querySelector('#dev-codes-list');
+  if (!list) return;
+  const O = window.GameOnline;
+  if (!O || !O.fetchGrants) { list.innerHTML = `<div class="muted dev-empty">Модуль доступа недоступен</div>`; return; }
+  if (devUI.grantsBusy) return;
+  devUI.grantsBusy = true;
+  if (!devUI.grants) list.innerHTML = `<div class="muted dev-empty">Загружаю список…</div>`;
+  let res;
+  try { res = await O.fetchGrants(); } catch (e) { res = { online: false, grants: [], redeems: [], error: String(e && e.message || e) }; }
+  devUI.grantsBusy = false;
+  if (!document.querySelector('#dev-codes-list')) return; // ушли со страницы
+  devUI.grants = res.grants || [];
+  devUI.redeems = res.redeems || [];
+  devUI.grantsOnline = !!res.online;
+  devUI.grantsAt = Date.now();
+  renderDevGrantsList();
+}
+
+function devInvHtml(p) {
+  const rows = Array.isArray(p.inv) ? p.inv : [];
+  if (!rows.length) {
+    return `<div class="muted dev-empty">Инвентарь пуст или игрок ещё не публиковал его (нужна версия 3.7+).</div>`;
+  }
+  const totalN = Math.max(rows.length, Math.round(Number(p.invN) || rows.length));
+  const limit = Math.max(20, devUI.invLimit || 60);
+  const shown = rows.slice(0, limit);
+  const parts = shown.map(row => {
+    const id = String(row[0] || '');
+    const it = G.items.get(id);
+    if (!it) return '';
+    const wear = String(row[1] || '').toUpperCase();
+    const st = !!row[2];
+    const phase = row[3] == null ? null : (String(row[3]) || null);
+    const pat = row[4] == null ? null : Number(row[4]);
+    const flt = row[5] == null ? null : Number(row[5]);
+    const n = Math.max(1, Math.round(Number(row[6]) || 1));
+    let price = 0;
+    try { price = priceOf(it, wear || null, st, phase, pat, flt) * n; } catch (e) { price = (it.p || 0) * n; }
+    const rr = rarityOf(it.r);
+    const badge = (pat != null || flt != null || phase) ? patBadge(it, wear || null, flt, pat, phase) : '';
+    return `<div class="dev-inv-row" style="--rc:${rr.color}">
+      <span class="dev-inv-img"><img src="${itemImg(it)}" alt="" loading="lazy" decoding="async"></span>
+      <span class="dev-inv-info">
+        <b>${adminEsc(it.n)}${it.s ? ` <em>| ${adminEsc(it.s)}</em>` : ''}</b>
+        <span class="dev-inv-meta">${adminEsc(rr.ru)} · ${adminEsc(wear || '—')}${st ? ' · StatTrak™' : ''}${n > 1 ? ` · ×${n}` : ''}${phase ? ' · ' + adminEsc(phase) : ''}</span>
+        ${badge ? `<span class="pat-line">${badge}</span>` : ''}
+      </span>
+      <span class="dev-inv-price">${fmtMoney(price)}</span>
+    </div>`;
+  }).join('');
+  const more = rows.length > shown.length
+    ? `<button class="btn ghost small dev-inv-more" id="dev-inv-more">Показать ещё (${Math.min(rows.length, shown.length + 60)} из ${rows.length})</button>`
+    : '';
+  return `<div class="dev-inv-head">Инвентарь · ${fmt(totalN)} предм. · ${fmtMoney(p.invV || 0)}${totalN > rows.length ? ` · в снапшоте ${rows.length}` : ''}</div>
+    <div class="dev-inv-list">${parts || '<div class="muted dev-empty">Не удалось распознать предметы.</div>'}</div>${more}`;
+}
+
+function renderDevPlayersList() {
+  const list = document.querySelector('#dev-players-list');
+  if (!list) return;
+  const players = devUI.players || [];
+  if (!players.length) { list.innerHTML = `<div class="muted dev-empty">Игроков нет: рейтинг пуст или нет сети.</div>`; return; }
+  list.innerHTML = players.map((p, i) => {
+    const inv = Array.isArray(p.inv) ? p.inv : [];
+    const open = devUI.openInv === p.id;
+    const invN = Math.max(0, Math.round(Number(p.invN) || inv.reduce((a, r) => a + (Number(r[6]) || 0), 0)));
+    const invV = Math.max(0, Math.round(Number(p.invV) || 0));
+    const mine = p.id === G.state.playerId;
+    return `<div class="dev-player${open ? ' open' : ''}" data-pl-id="${adminEsc(p.id)}">
+      <div class="dev-player-head">
+        <div class="dev-player-rank">${i + 1}</div>
+        <div class="dev-player-main">
+          <b>${adminEsc(p.name || 'Игрок')}${mine ? ' <em>это ты</em>' : ''}</b>
+          <span class="dev-player-id">ID ${adminEsc(p.id)} · ур. ${Math.max(1, Math.round(Number(p.level) || 1))} · открыто ${fmt(Math.max(0, Math.round(Number(p.opened) || 0)))}</span>
+          <span class="dev-player-money">${fmtMoney(p.wealth || 0)} <em>· ${fmt(invN)} предм. · ${fmtMoney(invV)}</em></span>
+        </div>
+        <div class="dev-player-act">
+          <button class="btn ghost small" data-dev-inv="${adminEsc(p.id)}">${open ? 'Скрыть инвентарь' : 'Инвентарь'}</button>
+          <button class="btn primary small" data-dev-grant="${adminEsc(p.id)}">Выдать доступ</button>
+        </div>
+      </div>
+      ${open ? `<div class="dev-inv">${devInvHtml(p)}</div>` : ''}
+    </div>`;
+  }).join('');
+  list.querySelectorAll('[data-dev-inv]').forEach(b => b.onclick = () => {
+    const id = b.dataset.devInv;
+    devUI.openInv = devUI.openInv === id ? '' : id;
+    devUI.invLimit = 60;
+    renderDevPlayersList();
+    if (devUI.openInv) {
+      const el = list.querySelector(`.dev-player[data-pl-id="${devUI.openInv}"]`);
+      if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+    }
+  });
+  list.querySelectorAll('[data-dev-grant]').forEach(b => b.onclick = () => devGrantToPlayer(b.dataset.devGrant));
+  const moreBtn = list.querySelector('#dev-inv-more');
+  if (moreBtn) moreBtn.onclick = () => { devUI.invLimit = (devUI.invLimit || 60) + 60; renderDevPlayersList(); };
+}
+
+async function loadDevPlayers(force) {
+  const list = document.querySelector('#dev-players-list');
+  const status = document.querySelector('#dev-pl-status');
+  if (!list) return;
+  const O = window.GameOnline;
+  if (!O || !O.fetchBoard) { list.innerHTML = `<div class="muted dev-empty">Модуль рейтинга недоступен</div>`; return; }
+  if (devUI.playersBusy) return;
+  devUI.playersBusy = true;
+  if (status) status.textContent = 'Загружаю рейтинг…';
+  if (!devUI.playersLoaded) list.innerHTML = `<div class="muted dev-empty">Загружаю игроков из релеев…</div>`;
+  let res;
+  try { res = await O.fetchBoard({ force: true }); } catch (e) { res = { entries: [], online: false, error: String(e && e.message || e) }; }
+  devUI.playersBusy = false;
+  if (!document.querySelector('#dev-players-list')) return;
+  devUI.players = (res.entries || []).slice().sort((a, b) => (b.wealth || 0) - (a.wealth || 0));
+  devUI.playersLoaded = true;
+  devUI.playersOnline = !!res.online;
+  devUI.playersAt = Date.now();
+  if (status) status.textContent = res.online ? `Игроков: ${devUI.players.length} · онлайн` : `Нет сети · показан кэш (${devUI.players.length})`;
+  renderDevPlayersList();
+}
+
+async function devGrantToPlayer(toId) {
+  const O = window.GameOnline;
+  const id = String(toId || '').trim();
+  if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр', 'bad'); return; }
+  if (!O || !O.publishGrant || !O.genCode) { toast('Доступ недоступен', 'Нет модуля Nostr', 'bad'); return; }
+  const code = O.genCode();
+  const btn = document.querySelector(`[data-dev-grant="${id}"]`);
+  if (btn) { btn.disabled = true; btn.textContent = 'Отправляю…'; }
+  let res;
+  try { res = await O.publishGrant(code, id); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  if (btn) { btn.disabled = false; btn.textContent = 'Выдать доступ'; }
+  if (!res || !res.ok) {
+    toast('Не удалось выдать доступ', (res && res.error) || 'Проверь интернет', 'bad');
+    return;
+  }
+  Audio2.chime();
+  toast('Доступ выдан', `Код ${code} для ID ${id} — активируется сам при открытии админки`, 'gold');
+  const inp = document.querySelector('#dev-code-val');
+  if (inp) inp.value = code;
+  const resBox = document.querySelector('#dev-code-result');
+  if (resBox) {
+    resBox.innerHTML = `<div class="dev-code-ok"><span>Код для ID <b>${adminEsc(id)}</b> опубликован — игрок получит доступ сам при открытии админки</span><b>${adminEsc(code)}</b><button class="btn ghost small" data-copy-code="${adminEsc(code)}">Скопировать код</button></div>`;
+    const cp = resBox.querySelector('[data-copy-code]');
+    if (cp) cp.onclick = () => copyToClipboard(code, 'Код скопирован');
+  }
+  devUI.grants = [{ code, to: id, at: res.at || Date.now() }].concat((devUI.grants || []).filter(g => g.code !== code));
+  renderDevGrantsList();
+  loadDevGrants(true);
+}
+
+function bindDevCards() {
+  const O = window.GameOnline;
+  const codeIn = document.querySelector('#dev-code-val');
+  const toIn = document.querySelector('#dev-code-to');
+  const sendBtn = document.querySelector('#dev-code-send');
+  const errBox = document.querySelector('#dev-code-err');
+  const resBox = document.querySelector('#dev-code-result');
+  if (codeIn) {
+    codeIn.oninput = () => {
+      const v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      codeIn.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      if (errBox) errBox.textContent = '';
+    };
+  }
+  if (toIn) {
+    toIn.oninput = () => { toIn.value = String(toIn.value || '').replace(/\D/g, '').slice(0, 6); };
+  }
+  const newBtn = document.querySelector('#dev-code-new');
+  if (newBtn) newBtn.onclick = () => {
+    if (!O || !O.genCode) return;
+    if (codeIn) codeIn.value = O.genCode();
+    if (errBox) errBox.textContent = '';
+    if (resBox) resBox.innerHTML = '';
+  };
+  if (sendBtn) sendBtn.onclick = async () => {
+    if (!O || !O.publishGrant || !O.genCode) { if (errBox) errBox.textContent = 'Модуль доступа недоступен'; return; }
+    const typed = codeIn && codeIn.value.trim();
+    let code = typed ? ((O.normCode && O.normCode(typed)) || '') : O.genCode();
+    if (!typed && codeIn) codeIn.value = code;
+    if (!code) { if (errBox) errBox.textContent = 'Код должен быть вида XXXX-XXXX'; return; }
+    const to = String(toIn && toIn.value || '').trim();
+    if (to && !/^\d{6}$/.test(to)) { if (errBox) errBox.textContent = 'ID игрока — 6 цифр (например, 000001)'; return; }
+    if ((devUI.grants || []).some(g => g.code === code)) {
+      if (errBox) errBox.textContent = 'Такой код уже есть в списке — нажми «Новый код»';
+      return;
+    }
+    if (errBox) errBox.textContent = '';
+    if (resBox) resBox.innerHTML = '';
+    sendBtn.disabled = true; sendBtn.textContent = 'Отправляю…';
+    let res;
+    try { res = await O.publishGrant(code, to); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    sendBtn.disabled = false; sendBtn.textContent = 'Создать и выдать';
+    if (!res || !res.ok) {
+      if (errBox) errBox.textContent = (res && res.error) || 'Не удалось отправить код';
+      return;
+    }
+    const doneCode = res.code || code;
+    Audio2.chime();
+    toast('Код выдан', doneCode + (to ? ' для ID ' + to : ' (любой игрок)'), 'gold');
+    if (codeIn) codeIn.value = O.genCode();
+    if (toIn) toIn.value = '';
+    if (resBox) {
+      resBox.innerHTML = `<div class="dev-code-ok"><span>Код опубликован${to ? ` для ID <b>${adminEsc(to)}</b> — активируется сам при открытии админки` : ' — любой игрок может активировать его один раз'}:</span><b>${adminEsc(doneCode)}</b><button class="btn ghost small" data-copy-code="${adminEsc(doneCode)}">Скопировать код</button></div>`;
+      const cp = resBox.querySelector('[data-copy-code]');
+      if (cp) cp.onclick = () => copyToClipboard(doneCode, 'Код скопирован');
+    }
+    devUI.grants = [{ code: doneCode, to, at: res.at || Date.now() }].concat((devUI.grants || []).filter(g => g.code !== doneCode));
+    renderDevGrantsList();
+    loadDevGrants(true);
+  };
+  const gRef = document.querySelector('#dev-codes-refresh');
+  if (gRef) gRef.onclick = () => loadDevGrants(true);
+  const pRef = document.querySelector('#dev-pl-refresh');
+  if (pRef) pRef.onclick = () => loadDevPlayers(true);
+
+  if (devUI.grants) renderDevGrantsList(); else loadDevGrants();
+  if (devUI.playersLoaded) renderDevPlayersList(); else loadDevPlayers();
+  if (devUI.grants && !devUI.grantsBusy && Date.now() - devUI.grantsAt > 30000) loadDevGrants(true);
+  if (devUI.playersLoaded && !devUI.playersBusy && Date.now() - devUI.playersAt > 45000) loadDevPlayers(true);
+}
+
 function renderAdmin() {
   const box = document.querySelector('#p-admin');
   if (!box) return;
 
-  /* пароль-гейт: без него расширенное меню не показываем */
-  if (!adminUnlocked) {
-    box.innerHTML = adminLockHtml();
-    bindAdminLock();
+  const dev = adminIsDev();
+  /* гейт: у разработчика — пароль, у игрока — одноразовый код от разработчика */
+  if (!adminHasAccess()) {
+    if (dev) {
+      box.innerHTML = adminLockHtml();
+      bindAdminLock();
+    } else {
+      box.innerHTML = adminCodeLockHtml();
+      bindAdminCodeLock();
+    }
     return;
   }
 
   const st = G.state;
   const ad = st.admin || (st.admin = {});
+  const grant = !dev ? adminGrant() : null;
+  const banner = dev
+    ? `<div class="admin-banner admin-banner-dev">
+      <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
+      <div>
+        <b>Версия разработчика</b>
+        <span>Полная панель: коды доступа, инвентари игроков и все разделы. Пароль спрашивается заново при каждом входе. ID: <b>${st.playerId}</b>.</span>
+      </div>
+      <button class="btn ghost small" id="adm-lock" style="margin-left:auto">Заблокировать</button>
+    </div>`
+    : `<div class="admin-banner admin-banner-grant">
+      <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
+      <div>
+        <b>Режим администратора · простая версия</b>
+        <span>Доступ открыт по одноразовому коду <b>${grant ? adminEsc(grant.code) : '—'}</b>. Изменения сохраняются сразу. ID игрока: <b>${st.playerId}</b>.</span>
+      </div>
+      <span class="adm-grant-tag">код активирован</span>
+    </div>`;
   const eff = adminEffectiveOdds();
   let chSum = 0;
   ADMIN_RARITIES.forEach(([r]) => { chSum += adminChanceVal(r); });
@@ -6741,16 +7222,10 @@ function renderAdmin() {
   const musicOpts = G.music.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(m => `<option value="${m.id}">${adminEsc(m.n)} · ${fmtMoney(m.p)}</option>`).join('');
 
   box.innerHTML = `
-    <div class="admin-banner">
-      <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
-      <div>
-        <b>Режим администратора</b>
-        <span>Изменения сохраняются сразу. Пароль спрашивается заново при каждом входе. ID игрока: <b>${st.playerId}</b>.</span>
-      </div>
-      <button class="btn ghost small" id="adm-lock" style="margin-left:auto">Заблокировать</button>
-    </div>
+    ${banner}
 
     <div class="admin-grid">
+      ${dev ? adminDevCardsHtml() : ''}
       <!-- ДЕНЬГИ -->
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>Деньги</h3>
@@ -6922,18 +7397,8 @@ function renderAdmin() {
         <p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>
       </div>
 
-      <!-- ПАРОЛЬ -->
-      <div class="set-card">
-        <h3><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Пароль админки</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Новый пароль: 4 символа, дефис, 4 символа (A–Z, 0–9). Пароль нигде не показывается — запомни его.</p>
-        <div class="admin-col">
-          <input class="admin-input" id="adm-pass-new" maxlength="9" placeholder="xxxx-xxxx" autocomplete="off">
-          <input class="admin-input" id="adm-pass-new2" maxlength="9" placeholder="повтори пароль" autocomplete="off">
-          <div class="admin-row">
-            <button class="btn primary" id="adm-pass-save">Сменить пароль</button>
-          </div>
-        </div>
-      </div>
+      <!-- ПАРОЛЬ (только версия разработчика) -->
+      ${dev ? adminPasswordCardHtml() : ''}
 
       <!-- ИМПОРТ -->
       <div class="set-card admin-wide">
@@ -7024,7 +7489,8 @@ function bindAdmin() {
   const box = document.querySelector('#p-admin');
   const ad = G.state.admin;
 
-  document.querySelector('#adm-lock').onclick = () => {
+  const admLockBtn = document.querySelector('#adm-lock');
+  if (admLockBtn) admLockBtn.onclick = () => {
     adminUnlocked = false;
     renderAdmin();
     toast('Панель заблокирована', 'Пароль спросим снова', 'info');
@@ -7202,8 +7668,9 @@ function bindAdmin() {
   };
   document.querySelector('#adm-id-copy').onclick = () => copyPlayerId();
 
-  // пароль
-  document.querySelector('#adm-pass-save').onclick = () => {
+  // пароль (только версия разработчика)
+  const passSave = document.querySelector('#adm-pass-save');
+  if (passSave) passSave.onclick = () => {
     const p1 = (document.querySelector('#adm-pass-new').value || '').trim().toUpperCase();
     const p2 = (document.querySelector('#adm-pass-new2').value || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p1)) {
@@ -7305,7 +7772,10 @@ function bindAdmin() {
   document.querySelector('#adm-export').onclick = () => {
     copyToClipboard(JSON.stringify(G.state), 'Сейв скопирован');
   };
-  document.querySelector('#adm-reset').onclick = () => confirmHardReset();
+  const admResetBtn = document.querySelector('#adm-reset');
+  if (admResetBtn) admResetBtn.onclick = () => confirmHardReset();
+
+  if (adminIsDev()) bindDevCards();
 }
 
 function renderAdminGiveList(q) {

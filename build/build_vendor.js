@@ -13,7 +13,7 @@ fs.mkdirSync(path.dirname(out), { recursive: true });
 
 esbuild.buildSync({
   stdin: {
-    contents: `export { generateSecretKey, getPublicKey, finalizeEvent, SimplePool } from 'nostr-tools';`,
+    contents: `export { generateSecretKey, getPublicKey, finalizeEvent, SimplePool, verifyEvent } from 'nostr-tools';`,
     resolveDir: bgrm,
     loader: 'js',
   },

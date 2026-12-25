@@ -18,6 +18,10 @@ node_modules/
 /site/play/
 /site/favicon.ico
 
+# версия разработчика: секретный ключ админа и собранная dev-папка (НЕ публикуются)
+/build/dev_secret.json
+/CS2 Case Tycoon Dev/
+
 # кэш и мусор
 .DS_Store
 Thumbs.db

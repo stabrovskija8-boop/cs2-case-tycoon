@@ -19,6 +19,17 @@ window.GameOnline = (() => {
   const K_CACHE = 'cs2tycoon_lb_cache_v1';
   const PUB_MS = 45000;
 
+  /* ---------- доступ разработчика ----------
+     Публичный ключ администратора зашит в игру. Только события, подписанные
+     этим ключом, считаются разрешением на доступ к панели разработчика.
+     Секретный ключ есть только в версии разработчика (js/devmode.js). */
+  const ADMIN_PUB = 'f3b2f133de5ec554cb70a63a542d9fbaa092bf995d3a7eefcc9c5c9a1abbda84';
+  const KIND_GRANT = 30079;
+  const D_GRANT = 'cs2tycoon-admin-v1:';
+  const D_REDEEM = 'cs2tycoon-redeem-v1:';
+  const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+  const INV_MAX = 400;
+
   let lastPublish = 0;
   let publishBusy = false;
   let publishTimer = null;
@@ -36,8 +47,21 @@ window.GameOnline = (() => {
   const ID_RE = /^\d{6}$/;
 
   function hasNostr() {
-    return !!(window.NostrTools && window.NostrTools.generateSecretKey && window.NostrTools.SimplePool && window.NostrTools.finalizeEvent);
+    return !!(window.NostrTools && window.NostrTools.generateSecretKey && window.NostrTools.SimplePool && window.NostrTools.finalizeEvent && window.NostrTools.verifyEvent);
   }
+
+  /* ---------- версия разработчика ---------- */
+  function devSkHex() {
+    const d = window.GAME_DEV;
+    const h = d && typeof d.sk === 'string' ? d.sk.trim().toLowerCase() : '';
+    return /^[0-9a-f]{64}$/.test(h) ? h : '';
+  }
+  function isDevBuild() { return !!devSkHex(); }
+  function devSecret() { const h = devSkHex(); return h ? fromHex(h) : null; }
+  function devPub() {
+    try { const sk = devSecret(); return sk && window.NostrTools ? window.NostrTools.getPublicKey(sk) : ''; } catch (e) { return ''; }
+  }
+  function adminPub() { return ADMIN_PUB; }
 
   /* ключ игрока для подписи событий (генерируется один раз и лежит локально) */
   function getSecret() {
@@ -99,6 +123,36 @@ window.GameOnline = (() => {
     return v;
   }
 
+  /* компактный инвентарь для панели разработчика: [id, износ, ST, фаза, шаблон, float, кол-во] */
+  function inventoryCompact() {
+    const inv = (G.state && G.state.inv) || {};
+    const rows = [];
+    let total = 0;
+    for (const k in inv) {
+      const n = inv[k] || 0;
+      if (n <= 0) continue;
+      let p;
+      try { p = parseKey(k); } catch (e) { continue; }
+      const it = G.items.get(p.id);
+      if (!it) continue;
+      total += n;
+      rows.push({ p, it, n });
+    }
+    rows.sort((a, b) => (b.it.p || 0) * b.n - (a.it.p || 0) * a.n);
+    const arr = rows.slice(0, INV_MAX).map(r => [
+      r.p.id,
+      r.p.wear || '',
+      r.p.st ? 1 : 0,
+      r.p.phase || '',
+      r.p.pat == null ? null : r.p.pat,
+      r.p.flt == null ? null : Math.round(r.p.flt * 1e6) / 1e6,
+      r.n,
+    ]);
+    let val = 0;
+    try { val = invValue(); } catch (e) {}
+    return { arr, total, val: Math.max(0, Math.round(val || 0)) };
+  }
+
   function buildSnapshot() {
     const s = G.state;
     let inv = 0, stk = 0, misc = 0;
@@ -111,6 +165,8 @@ window.GameOnline = (() => {
     const bd = s.stats && s.stats.bestDrop;
     const bi = bd ? G.items.get(bd.id) : null;
     const bestDrop = bi ? (bi.w + (bi.s ? ' | ' + bi.s : '')) : '';
+    let ic = { arr: [], total: 0, val: 0 };
+    try { ic = inventoryCompact(); } catch (e) {}
     return {
       v: 1,
       id: s.playerId,
@@ -119,8 +175,32 @@ window.GameOnline = (() => {
       level: s.level || 1,
       opened: (s.stats && s.stats.opened) || 0,
       bestDrop,
+      inv: ic.arr,
+      invN: ic.total,
+      invV: ic.val,
       at: Date.now(),
     };
+  }
+
+  function normInv(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const row of raw) {
+      if (!Array.isArray(row) || row.length < 7) continue;
+      const id = String(row[0] || '');
+      if (!/^[a-z0-9_-]{3,40}$/i.test(id)) continue;
+      const wear = String(row[1] || '').slice(0, 3).toUpperCase();
+      const st = row[2] ? 1 : 0;
+      const phase = String(row[3] || '').slice(0, 24);
+      const patN = row[4] == null ? null : Number(row[4]);
+      const pat = patN != null && isFinite(patN) ? Math.max(0, Math.min(999, Math.round(patN))) : null;
+      const fltN = row[5] == null ? null : Number(row[5]);
+      const flt = fltN != null && isFinite(fltN) ? Math.max(0, Math.min(1, fltN)) : null;
+      const n = Math.max(1, Math.min(99999, Math.round(Number(row[6]) || 1)));
+      out.push([id, wear, st, phase, pat, flt, n]);
+      if (out.length >= INV_MAX) break;
+    }
+    return out;
   }
 
   function validEntry(x) {
@@ -138,6 +218,9 @@ window.GameOnline = (() => {
       level: Math.max(1, Math.round(Number(x.level) || 1)),
       opened: Math.max(0, Math.round(Number(x.opened) || 0)),
       bestDrop: String(x.bestDrop || '').slice(0, 80),
+      inv: normInv(x.inv),
+      invN: Math.max(0, Math.round(Number(x.invN) || 0)),
+      invV: Math.max(0, Math.round(Number(x.invV) || 0)),
       at: Number(x.at) || 0,
     };
   }
@@ -285,6 +368,295 @@ window.GameOnline = (() => {
     return { entries: merged, at: cache.at || 0, online: false, source: 'cache', error: online ? 'no-nostr' : 'offline' };
   }
 
+  /* ---------- доступ по одноразовым кодам (kind 30079) ----------
+     Разработчик создаёт grant: d = cs2tycoon-admin-v1:<КОД>, подпись ключом
+     администратора (он есть только в версии разработчика). Игрок при активации
+     публикует redeem: d = cs2tycoon-redeem-v1:<КОД>, подпись ключом игрока.
+     Код одноразовый: если redeem уже есть — код использован. */
+
+  function normCode(v) {
+    let s = String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (s.length === 8) s = s.slice(0, 4) + '-' + s.slice(4);
+    return CODE_RE.test(s) ? s : '';
+  }
+  function genCode() {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    let rnd = null;
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        rnd = new Uint32Array(8);
+        window.crypto.getRandomValues(rnd);
+      }
+    } catch (e) { rnd = null; }
+    for (let i = 0; i < 8; i++) {
+      const v = rnd ? rnd[i] : Math.floor(Math.random() * 4294967296);
+      s += abc[v % abc.length];
+    }
+    return s.slice(0, 4) + '-' + s.slice(4);
+  }
+
+  function verifyEv(ev) {
+    try { return !!(window.NostrTools && window.NostrTools.verifyEvent && window.NostrTools.verifyEvent(ev)); }
+    catch (e) { return false; }
+  }
+  function tagD(ev) {
+    const d = (ev.tags || []).find(t => t && t[0] === 'd');
+    return d && typeof d[1] === 'string' ? d[1] : '';
+  }
+  /* только валидные grant-события, подписанные ключом администратора */
+  function parseGrantEvents(events) {
+    const out = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_GRANT) continue;
+      if (String(ev.pubkey || '').toLowerCase() !== ADMIN_PUB) continue;
+      if (!verifyEv(ev)) continue;
+      const d = tagD(ev);
+      if (!d.startsWith(D_GRANT)) continue;
+      const code = d.slice(D_GRANT.length);
+      if (!CODE_RE.test(code)) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || data.t !== 'grant' || data.code !== code) continue;
+      const to = String(data.to || '');
+      if (to && !ID_RE.test(to)) continue;
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      const prev = out.get(code);
+      if (!prev || at >= prev.at) out.set(code, { code, to, at, ev });
+    }
+    return out;
+  }
+  /* валидные redeem-события (подписаны ключом любого игрока) */
+  function parseRedeems(events) {
+    const out = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_GRANT) continue;
+      if (!verifyEv(ev)) continue;
+      const d = tagD(ev);
+      if (!d.startsWith(D_REDEEM)) continue;
+      const code = d.slice(D_REDEEM.length);
+      if (!CODE_RE.test(code)) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || data.t !== 'redeem' || data.code !== code) continue;
+      const by = String(data.by || '');
+      if (!ID_RE.test(by)) continue;
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      const prev = out.get(code);
+      if (!prev || at < prev.at) out.set(code, { code, by, at, ev });
+    }
+    return out;
+  }
+
+  async function queryEvents(filters) {
+    if (!hasNostr()) return { online: false, events: [], error: 'no-nostr' };
+    let pool = null;
+    try {
+      pool = new window.NostrTools.SimplePool();
+      const jobs = filters.map(f => pool.querySync(RELAYS, f, { maxWait: 5500 }));
+      const res = await Promise.race([
+        Promise.allSettled(jobs),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7500)),
+      ]);
+      try { pool.close(RELAYS); } catch (e) {}
+      pool = null;
+      const events = [];
+      let good = 0;
+      for (const r of res) if (r.status === 'fulfilled') { good++; for (const ev of r.value || []) events.push(ev); }
+      if (!good && res.length) return { online: false, events: [], error: 'relays' };
+      return { online: true, events, error: '' };
+    } catch (e) {
+      if (pool) { try { pool.close(RELAYS); } catch (e2) {} }
+      return { online: false, events: [], error: String(e && e.message || e) };
+    }
+  }
+
+  /* публикация события: ждём хотя бы один релей; после первого успеха даём
+     остальным немного времени, чтобы код дошёл до большего числа релеев */
+  function publishEvent(ev) {
+    return new Promise(resolve => {
+      let pool = null;
+      try { pool = new window.NostrTools.SimplePool(); } catch (e) { resolve({ ok: false, count: 0 }); return; }
+      let finished = false, count = 0, pending = RELAYS.length, afterTimer = null;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (afterTimer) clearTimeout(afterTimer);
+        try { pool.close(RELAYS); } catch (e) {}
+        resolve({ ok: count > 0, count });
+      };
+      const guard = setTimeout(finish, 8000);
+      const done = ok => {
+        if (finished) return;
+        if (ok) {
+          count++;
+          if (count === 1) afterTimer = setTimeout(() => { clearTimeout(guard); finish(); }, 1500);
+        }
+        if (--pending <= 0) { clearTimeout(guard); finish(); }
+      };
+      for (const r of RELAYS) {
+        try {
+          const arr = pool.publish([r], ev);
+          const pr = (arr && arr[0]) ? arr[0] : Promise.reject(new Error('no relay promise'));
+          pr.then(() => done(true), () => done(false));
+        } catch (e) { done(false); }
+      }
+    });
+  }
+
+  /* кэш выданных кодов для панели разработчика (чтобы список был виден и без сети) */
+  const K_GRANTS = 'cs2tycoon_admin_grants_v1';
+  function readGrantsCache() {
+    try {
+      const c = JSON.parse(lsGet(K_GRANTS, 'null'));
+      if (c && Array.isArray(c.grants)) {
+        return {
+          at: Number(c.at) || 0,
+          grants: c.grants.filter(g => g && CODE_RE.test(String(g.code || ''))).map(g => ({ code: String(g.code), to: ID_RE.test(String(g.to || '')) ? String(g.to) : '', at: Number(g.at) || 0 })),
+          redeems: (Array.isArray(c.redeems) ? c.redeems : []).filter(r => r && CODE_RE.test(String(r.code || ''))).map(r => ({ code: String(r.code), by: String(r.by || ''), at: Number(r.at) || 0 })),
+        };
+      }
+    } catch (e) {}
+    return { at: 0, grants: [], redeems: [] };
+  }
+  function writeGrantsCache(grants, redeems) {
+    try {
+      lsSet(K_GRANTS, JSON.stringify({
+        at: Date.now(),
+        grants: (grants || []).map(g => ({ code: g.code, to: g.to || '', at: g.at || 0 })),
+        redeems: (redeems || []).map(r => ({ code: r.code, by: r.by || '', at: r.at || 0 })),
+      }));
+    } catch (e) {}
+  }
+
+  /* создать и опубликовать разрешение (только версия разработчика).
+     to — ID игрока (пусто — код может активировать любой игрок). */
+  async function publishGrant(code, to) {
+    code = normCode(code);
+    to = String(to == null ? '' : to).trim();
+    if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
+    if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
+    if (!CODE_RE.test(code)) return { ok: false, error: 'Код должен быть вида XXXX-XXXX' };
+    if (to && !ID_RE.test(to)) return { ok: false, error: 'ID игрока — 6 цифр' };
+    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
+    const sk = devSecret();
+    const now = Date.now();
+    let ev;
+    try {
+      const tags = [['d', D_GRANT + code], ['t', 'cs2tycoon-admin']];
+      if (to) tags.push(['p', to]);
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_GRANT,
+        created_at: Math.floor(now / 1000),
+        tags,
+        content: JSON.stringify({ v: 1, t: 'grant', code, to, at: now }),
+      }, sk);
+    } catch (e) { return { ok: false, error: 'Не удалось подписать: ' + (e && e.message || e) }; }
+    const pub = await publishEvent(ev);
+    if (!pub.ok) return { ok: false, error: 'Не удалось отправить в релеи. Проверь интернет и попробуй ещё раз.' };
+    return { ok: true, code, to, at: now, relays: pub.count };
+  }
+
+  /* список всех выданных кодов и их активаций (для панели разработчика) */
+  async function fetchGrants() {
+    const res = await queryEvents([
+      { kinds: [KIND_GRANT], authors: [ADMIN_PUB], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': ['cs2tycoon-admin'], limit: 500 },
+    ]);
+    if (!res.online) {
+      const c = readGrantsCache();
+      return { online: false, grants: c.grants, redeems: c.redeems, error: res.error || 'offline' };
+    }
+    const grants = [...parseGrantEvents(res.events).values()].sort((a, b) => b.at - a.at);
+    const redeems = [...parseRedeems(res.events).values()];
+    writeGrantsCache(grants, redeems);
+    return { online: true, grants, redeems, error: '' };
+  }
+
+  /* найти grant и redeem по конкретному коду */
+  async function findGrant(code) {
+    code = normCode(code);
+    if (!CODE_RE.test(code)) return { online: true, grant: null, redeem: null, error: 'format' };
+    const res = await queryEvents([
+      { kinds: [KIND_GRANT], authors: [ADMIN_PUB], '#d': [D_GRANT + code] },
+      { kinds: [KIND_GRANT], '#d': [D_REDEEM + code] },
+    ]);
+    if (!res.online) return { online: false, grant: null, redeem: null, error: res.error || 'offline' };
+    const gEv = [], rEv = [];
+    for (const ev of res.events) {
+      const d = tagD(ev);
+      if (d === D_GRANT + code) gEv.push(ev);
+      else if (d === D_REDEEM + code) rEv.push(ev);
+    }
+    return {
+      online: true,
+      grant: parseGrantEvents(gEv).get(code) || null,
+      redeem: parseRedeems(rEv).get(code) || null,
+      error: '',
+    };
+  }
+
+  /* подтвердить код ключом игрока: публикуем redeem; без подтверждения в сети код не тратится */
+  async function activateGrant(code, grant) {
+    const myId = G.state.playerId;
+    if (grant && grant.to && grant.to !== myId) return { ok: false, msg: 'Этот код выдан другому игроку' };
+    const sk = getSecret();
+    if (!sk) return { ok: false, msg: 'Нет ключа игрока' };
+    const now = Date.now();
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_GRANT,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', D_REDEEM + code], ['t', 'cs2tycoon-admin']],
+        content: JSON.stringify({ v: 1, t: 'redeem', code, by: myId, at: now }),
+      }, sk);
+    } catch (e) { return { ok: false, msg: 'Не удалось подписать подтверждение' }; }
+    const pub = await publishEvent(ev);
+    if (!pub.ok) return { ok: false, msg: 'Нет связи с релеями. Код не потрачен — попробуй ещё раз.' };
+    return { ok: true, code, at: now };
+  }
+
+  /* активация одноразового кода игроком (простая сборка) */
+  async function redeemCode(code) {
+    code = normCode(code);
+    if (!CODE_RE.test(code)) return { ok: false, msg: 'Код должен быть вида XXXX-XXXX' };
+    if (!hasNostr()) return { ok: false, msg: 'Нет модуля Nostr' };
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!online) return { ok: false, msg: 'Нужен интернет: код проверяется через релеи Nostr' };
+    const r = await findGrant(code);
+    if (!r.online) return { ok: false, msg: 'Не удалось связаться с релеями. Проверь интернет и попробуй ещё раз.' };
+    if (!r.grant) return { ok: false, msg: 'Код не найден или недействителен' };
+    if (r.redeem) return { ok: false, msg: r.redeem.by === G.state.playerId ? 'Этот код уже активирован' : 'Код уже использован' };
+    if (r.grant.to && r.grant.to !== G.state.playerId) return { ok: false, msg: 'Код выдан другому игроку' };
+    const act = await activateGrant(code, r.grant);
+    if (!act.ok) return act;
+    return { ok: true, code, at: act.at, to: r.grant.to || '' };
+  }
+
+  /* авто-активация: ищем неиспользованный код, выданный лично этому ID */
+  async function fetchMyGrant() {
+    if (!hasNostr()) return { ok: false, reason: 'no-nostr', msg: '' };
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!online) return { ok: false, reason: 'offline', msg: '' };
+    const myId = G.state.playerId;
+    /* Релеи не индексируют тег p со значением из 6 цифр, поэтому берём все
+       разрешения администратора и отбираем адресованные этому ID на клиенте. */
+    const res = await queryEvents([{ kinds: [KIND_GRANT], authors: [ADMIN_PUB], limit: 500 }]);
+    if (!res.online) return { ok: false, reason: 'offline', msg: '' };
+    const grants = [...parseGrantEvents(res.events).values()]
+      .filter(g => g.to === myId)
+      .sort((a, b) => b.at - a.at);
+    if (!grants.length) return { ok: false, reason: 'none', msg: '' };
+    const rr = await queryEvents([{ kinds: [KIND_GRANT], '#d': grants.map(g => D_REDEEM + g.code) }]);
+    if (!rr.online) return { ok: false, reason: 'offline', msg: '' };
+    const redeems = parseRedeems(rr.events);
+    for (const g of grants) {
+      if (redeems.has(g.code)) continue;
+      const act = await activateGrant(g.code, g);
+      if (act.ok) return { ok: true, code: g.code, at: act.at };
+    }
+    return { ok: false, reason: 'used', msg: '' };
+  }
+
   /* ---------- друзья по ID ---------- */
   function friendsList() {
     try {
@@ -310,9 +682,11 @@ window.GameOnline = (() => {
   function lastPublishAt() { return lastPublish; }
 
   return {
-    RELAYS, D_TAG, KIND,
+    RELAYS, D_TAG, KIND, KIND_GRANT, ADMIN_PUB, CODE_RE,
     hasNostr, getSecret, getPub,
+    isDevBuild, devPub, adminPub,
     buildSnapshot, publishSnapshot, schedulePublish, fetchBoard,
+    normCode, genCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
     friendsList, addFriend, removeFriend,
     readCache, writeCache, clearCache, lastPublishAt,
   };

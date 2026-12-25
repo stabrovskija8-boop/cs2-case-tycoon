@@ -1,5 +1,5 @@
 /* Проверка релизной сборки: данные, музыка, порядок скриптов, отсутствие внешних ссылок,
-   версия v3.7, новые модули (паттерны, рейтинг Nostr), сайт для GitHub Pages */
+   версия v3.7, новые модули (паттерны, рейтинг Nostr, одноразовые коды, dev-версия), сайт для GitHub Pages */
 const fs = require('fs');
 const path = require('path');
 
@@ -26,7 +26,7 @@ console.log('mp3-треков:', mp3.length);
 const html = fs.readFileSync(path.join(WWW, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
 console.log('скрипты:', scripts.join(' > '));
-for (const need of ['js/icons.js', 'js/patterns.js', 'js/core.js', 'js/medals_data.js', 'js/walls_data.js',
+for (const need of ['js/icons.js', 'js/patterns.js', 'js/devmode.js', 'js/core.js', 'js/medals_data.js', 'js/walls_data.js',
   'js/ach.js', 'js/vendor/nostr-tools.js', 'js/online.js', 'js/pages.js', 'js/main.js']) {
   if (!scripts.includes(need)) { console.log('НЕТ СКРИПТА:', need); ok = false; }
 }
@@ -34,6 +34,8 @@ const before = (a, b, msg) => {
   const ia = scripts.indexOf(a), ib = scripts.indexOf(b);
   if (ia < 0 || ib < 0 || ia > ib) { console.log('ПОРЯДОК СКРИПТОВ: ' + msg); ok = false; }
 };
+before('js/patterns.js', 'js/devmode.js', 'devmode.js должен идти ПОСЛЕ patterns.js');
+before('js/devmode.js', 'js/core.js', 'devmode.js должен идти ДО core.js');
 before('js/patterns.js', 'js/core.js', 'patterns.js должен идти ДО core.js');
 before('js/core.js', 'js/market.js', 'core.js должен идти ДО market.js');
 before('js/medals_data.js', 'js/ach.js', 'medals_data.js должен идти ДО ach.js');
@@ -56,6 +58,33 @@ if (!/\/\^\\d\{6\}\$\//.test(coreSrc)) { console.log('ID игрока: в core.j
 if (!/DEFAULT_ADMIN_HASH/.test(coreSrc) || /DEFAULT_ADMIN_PASS/.test(coreSrc)) {
   console.log('ПАРОЛЬ: в core.js должен быть только хэш DEFAULT_ADMIN_HASH, без пароля в открытом виде'); ok = false;
 }
+if (!/granted\s*:\s*null/.test(coreSrc)) { console.log('ДОСТУП: в core.js нет поля admin.granted в начальном состоянии'); ok = false; }
+
+// 4a. модель доступа: публичная сборка — «простая версия» (только одноразовый код),
+//     dev-версия (window.GAME_DEV) собирается build/make_dev.js и не публикуется
+const devmodeSrc = fs.readFileSync(path.join(WWW, 'js', 'devmode.js'), 'utf8');
+if (!/window\.GAME_DEV\s*=\s*null\s*;/.test(devmodeSrc)) {
+  console.log('DEV-РЕЖИМ: в публичной сборке www/js/devmode.js должен быть заглушкой window.GAME_DEV = null'); ok = false;
+}
+if (/\bsk\s*:/.test(devmodeSrc) || /build\s*:\s*['"]dev['"]/.test(devmodeSrc) || /[0-9a-f]{64}/.test(devmodeSrc)) {
+  console.log('DEV-РЕЖИМ: в публичной сборке www/js/devmode.js найден ключ разработчика!'); ok = false;
+}
+const onlineSrc = fs.readFileSync(path.join(WWW, 'js', 'online.js'), 'utf8');
+if (!/const ADMIN_PUB\s*=\s*'[0-9a-f]{64}'/.test(onlineSrc)) { console.log('КОДЫ: в online.js нет ADMIN_PUB (64 hex)'); ok = false; }
+if (!/const KIND_GRANT\s*=\s*30079/.test(onlineSrc)) { console.log('КОДЫ: в online.js нет KIND_GRANT = 30079'); ok = false; }
+if (!/cs2tycoon-admin-v1:/.test(onlineSrc) || !/cs2tycoon-redeem-v1:/.test(onlineSrc)) { console.log('КОДЫ: в online.js нет тегов d для грантов/подтверждений'); ok = false; }
+if (!/function fetchMyGrant\s*\(/.test(onlineSrc) || !/function redeemCode\s*\(/.test(onlineSrc)) { console.log('КОДЫ: в online.js нет fetchMyGrant/redeemCode'); ok = false; }
+if (/['"]#p['"]\s*:\s*\[myId\]/.test(onlineSrc)) { console.log('КОДЫ: fetchMyGrant снова фильтрует по #p — релеи не индексируют тег p с числовым ID'); ok = false; }
+const grantsFetch = onlineSrc.match(/async function fetchMyGrant\s*\([\s\S]*?\n  \}/);
+if (!grantsFetch || !/authors:\s*\[ADMIN_PUB\]/.test(grantsFetch[0]) || !/\.filter\(\s*g\s*=>\s*g\.to === myId\s*\)/.test(grantsFetch[0])) {
+  console.log('КОДЫ: fetchMyGrant должен запрашивать authors:[ADMIN_PUB] и фильтровать g.to === myId на клиенте'); ok = false;
+}
+if (!/const INV_MAX\s*=\s*400/.test(onlineSrc)) { console.log('РЕЙТИНГ: в online.js нет ограничения инвентаря в снапшоте (INV_MAX = 400)'); ok = false; }
+if (!/GAME_DEV/.test(pagesSrc) || !/fetchMyGrant/.test(pagesSrc)) { console.log('DEV-ПАНЕЛЬ: в pages.js нет проверки GAME_DEV или авто-активации кода (fetchMyGrant)'); ok = false; }
+if (!/dev-codes-card/.test(pagesSrc) || !/dev-players-card/.test(pagesSrc) || !/data-dev-grant/.test(pagesSrc)) {
+  console.log('DEV-ПАНЕЛЬ: в pages.js нет карточек кодов/игроков или кнопки «Выдать доступ»'); ok = false;
+}
+if (!/data-dev-inv/.test(pagesSrc)) { console.log('DEV-ПАНЕЛЬ: в pages.js нет просмотра инвентаря игрока'); ok = false; }
 
 // 4b. пароль админки нигде не должен упоминаться в игре, на сайте и в документации
 const SECRET_NEEDLES = ['CS2T-2026', 'DEFAULT_ADMIN_PASS'];
@@ -69,9 +98,46 @@ for (const dir of ['', 'css', 'js']) {
     scanSecret('www/' + (dir ? dir + '/' : '') + f, fs.readFileSync(path.join(p, f), 'utf8'));
   }
 }
-for (const f of ['site/index.html', 'README.md']) {
+for (const f of ['site/index.html', 'site/style.css', 'README.md']) {
   const p = path.join(ROOT, f);
   if (fs.existsSync(p)) scanSecret(f, fs.readFileSync(p, 'utf8'));
+}
+
+// 4c. секретный ключ администратора (build/dev_secret.json) не должен попасть
+//     в публичную сборку, сайт, документацию или архив релиза
+let adminSk = '';
+try {
+  const sec = JSON.parse(fs.readFileSync(path.join(__dirname, 'dev_secret.json'), 'utf8'));
+  adminSk = String(sec && sec.sk || '').trim().toLowerCase();
+} catch (e) {}
+if (/^[0-9a-f]{64}$/.test(adminSk)) {
+  const scanSk = (label, text) => {
+    if (text.toLowerCase().includes(adminSk)) { console.log('СЕКРЕТНЫЙ КЛЮЧ РАЗРАБОТЧИКА НАЙДЕН В ПУБЛИЧНОМ ФАЙЛЕ:', label); ok = false; }
+  };
+  const scanTree = (root, rel, exts) => {
+    if (!fs.existsSync(root)) return;
+    (function walk(dir) {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { walk(p); continue; }
+        if (exts && !exts.test(e.name)) continue;
+        scanSk(rel + path.relative(root, p).split(path.sep).join('/'), fs.readFileSync(p, 'utf8'));
+      }
+    })(root);
+  };
+  scanTree(WWW, 'www/', /\.(css|js|html|txt|json)$/i);
+  scanTree(path.join(ROOT, 'site'), 'site/', /\.(css|js|html|txt|json)$/i);
+  scanTree(REL, 'CS2 Case Tycoon/', /\.(css|js|html|txt|json)$/i);
+  for (const f of ['README.md']) {
+    const p = path.join(ROOT, f);
+    if (fs.existsSync(p)) scanSk(f, fs.readFileSync(p, 'utf8'));
+  }
+  if (fs.existsSync(path.join(REL, 'dev_secret.json')) || fs.existsSync(path.join(REL, 'build', 'dev_secret.json'))) {
+    console.log('СЕКРЕТНЫЙ КЛЮЧ: в публичной папке релиза лежит dev_secret.json'); ok = false;
+  }
+  console.log('секретный ключ разработчика: в публичных файлах не найден' + (ok ? '' : ' (см. выше)'));
+} else {
+  console.log('секретный ключ разработчика: build/dev_secret.json не найден (проверка ключа пропущена)');
 }
 
 // 5. внешние ресурсы (vendor-бандл nostr-tools содержит URL внутри кода — пропускаем)
@@ -100,14 +166,13 @@ for (const f of ['js/patterns.js', 'js/online.js']) {
   const s = fs.readFileSync(path.join(WWW, f), 'utf8');
   if (/https?:\/\//.test(s)) { console.log('ВНЕШНИЙ URL В', f); ok = false; }
 }
-const onlineSrc = fs.readFileSync(path.join(WWW, 'js', 'online.js'), 'utf8');
 if (!/wss:\/\/nos\.lol/.test(onlineSrc) || !/cs2tycoon-lb-v1/.test(onlineSrc) || !/30078/.test(onlineSrc)) {
   console.log('ONLINE: не найдены релеи/тег d/kind 30078'); ok = false;
 }
 
 // 6. наличие ключевых файлов
 for (const f of ['CS2 Case Tycoon.exe', 'www/index.html', 'www/js/ach.js', 'www/js/main.js',
-  'www/js/patterns.js', 'www/js/online.js', 'www/js/vendor/nostr-tools.js',
+  'www/js/patterns.js', 'www/js/devmode.js', 'www/js/online.js', 'www/js/vendor/nostr-tools.js',
   'www/js/medals_data.js', 'www/js/walls_data.js', 'www/data/medals.json', 'www/data/walls.json',
   'icon.ico', 'ЧИТАЙ_МЕНЯ.txt']) {
   if (!fs.existsSync(path.join(REL, f))) { console.log('НЕТ ФАЙЛА:', f); ok = false; }
@@ -116,6 +181,10 @@ const readmeTxt = fs.existsSync(path.join(REL, 'ЧИТАЙ_МЕНЯ.txt')) ? fs.
 for (const needle of ['ПАТТЕРНЫ', '000001', 'РЕЙТИНГ', 'v3.7']) {
   if (!readmeTxt.includes(needle)) { console.log('ЧИТАЙ_МЕНЯ.txt: нет упоминания', needle); ok = false; }
 }
+for (const needle of ['ОДНОРАЗОВ', 'разработчик', 'инвентар']) {
+  if (!readmeTxt.toLowerCase().includes(needle.toLowerCase())) { console.log('ЧИТАЙ_МЕНЯ.txt: нет упоминания', needle); ok = false; }
+}
+if (/под паролем|Пароль админки/i.test(readmeTxt)) { console.log('ЧИТАЙ_МЕНЯ.txt: остался устаревший текст про пароль админки в публичной сборке'); ok = false; }
 scanSecret('CS2 Case Tycoon/ЧИТАЙ_МЕНЯ.txt', readmeTxt);
 
 // 7. ассеты медалей и фонов
@@ -158,6 +227,20 @@ if (!fs.existsSync(path.join(SITE, 'index.html')) || !fs.existsSync(path.join(SI
   const siteHtml = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
   if (!siteHtml.includes(VERSION)) { console.log('САЙТ: нет версии', VERSION); ok = false; }
   if (!siteHtml.includes('play/')) { console.log('САЙТ: нет ссылки на play/'); ok = false; }
+  // разделы нового лендинга
+  for (const id of ['hero', 'how', 'features', 'patterns', 'market', 'rating', 'access', 'shots', 'changelog', 'download', 'play', 'faq']) {
+    if (!siteHtml.includes(`id="${id}"`)) { console.log('САЙТ: нет секции #' + id); ok = false; }
+  }
+  for (const needle of ['demo', 'lightbox', 'gallery', 'id="burger"', 'id="mnav"', 'mockCode', 'Простая версия', 'Версия разработчика', 'одноразов']) {
+    if (!siteHtml.includes(needle)) { console.log('САЙТ: нет блока/слова', needle); ok = false; }
+  }
+  if (!/@media \(max-width:760px\)/.test(fs.readFileSync(path.join(SITE, 'style.css'), 'utf8'))) { console.log('САЙТ: в style.css нет мобильного медиа-запроса'); ok = false; }
+  // скриншоты игры для сайта
+  const shotDir = path.join(SITE, 'assets', 'shots');
+  const shotFiles = fs.existsSync(shotDir) ? fs.readdirSync(shotDir).filter(f => /\.webp$/i.test(f)) : [];
+  const needShots = ['home.webp', 'cases.webp', 'inventory.webp', 'market.webp', 'upgrade.webp', 'rating.webp', 'ach.webp', 'profile.webp'];
+  for (const s of needShots) if (!shotFiles.includes(s)) { console.log('САЙТ: нет скриншота assets/shots/' + s); ok = false; }
+  console.log('скриншотов сайта:', shotFiles.length);
   const playIndex = path.join(SITE, 'play', 'index.html');
   if (fs.existsSync(playIndex)) {
     const a = fs.readFileSync(path.join(ROOT, 'www', 'index.html'));
@@ -167,15 +250,20 @@ if (!fs.existsSync(path.join(SITE, 'index.html')) || !fs.existsSync(path.join(SI
   } else {
     console.log('site/play не собран (запусти node build/build_site.js)');
   }
-  // ссылки сайта на ассеты play/ должны существовать после сборки
+  // ссылки сайта на ассеты (play/ и assets/) должны существовать
   if (fs.existsSync(playIndex)) {
-    const refs = [...siteHtml.matchAll(/(?:src|href)="(play\/[^"]+)"/g)].map(m => m[1]).filter(u => !u.endsWith('/'));
+    const refs = [...siteHtml.matchAll(/(?:src|href)="((?:play|assets)\/[^"]+)"/g)].map(m => m[1]).filter(u => !u.endsWith('/'));
     for (const r of refs) {
       const p = path.join(SITE, r.split('/').map(decodeURIComponent).join(path.sep));
       if (!fs.existsSync(p)) { console.log('САЙТ: нет файла', r); ok = false; }
     }
-    console.log('ссылок сайта на play/-ассеты проверено:', refs.length);
+    console.log('ссылок сайта на ассеты проверено:', refs.length);
   }
+  // на сайте не должно быть реальных кодов из релеев и упоминаний пароля/секрета
+  for (const code of ['NH53-33SN', 'X843-8B3Z', 'TEST-7700']) {
+    if (siteHtml.includes(code)) { console.log('САЙТ: на сайте реальный код из релеев', code); ok = false; }
+  }
+  scanSecret('site/index.html', siteHtml);
 }
 
 console.log('всё на месте:', ok);
