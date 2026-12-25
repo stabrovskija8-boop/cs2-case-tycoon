@@ -2463,3 +2463,94 @@ body.is-browser .tb-logo{font-style:normal}
   .notif-ic{width:34px;height:34px;flex:0 0 34px}
   .notif-ic svg{width:17px;height:17px}
 }
+
+/* ---------- выбор ID игрока (все ID и ники) ---------- */
+.dev-idpick{position:relative;display:flex;align-items:center;gap:4px;flex:1;min-width:190px}
+.dev-idpick .admin-input{flex:1;min-width:0}
+.dev-idpick-btn{
+  flex:0 0 auto;height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);
+  background:#151b24;color:#b6c0d2;font-size:11px;font-weight:900;white-space:nowrap;cursor:pointer;
+  transition:.14s;
+}
+.dev-idpick-btn:hover{background:#1f2734;color:#fff;border-color:rgba(94,161,255,.45)}
+.dev-idpick-list{
+  display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:80;
+  max-height:240px;overflow-y:auto;background:#0e1219;border:1px solid #2b3546;border-radius:10px;
+  padding:4px;box-shadow:0 14px 34px rgba(0,0,0,.65);
+  scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent;
+}
+.dev-idpick.open .dev-idpick-list{display:block}
+.dev-idpick-opt{
+  display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:7px;
+  background:transparent;color:#dfe6f1;text-align:left;cursor:pointer;font-size:11px;line-height:1.3;
+}
+.dev-idpick-opt:hover{background:#18202b}
+.dev-idpick-opt.on{background:rgba(94,161,255,.14);box-shadow:inset 0 0 0 1px rgba(94,161,255,.3)}
+.dev-idpick-opt b{
+  flex:0 0 auto;font-size:11px;font-weight:900;color:#8fb6ff;
+  font-family:ui-monospace,Consolas,monospace;letter-spacing:.4px;
+}
+.dev-idpick-opt span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}
+.dev-idpick-opt span em{font-style:normal;font-weight:700;color:var(--muted2);font-size:9.5px}
+.dev-idpick-any b{color:var(--muted2)}
+.dev-idpick-any span{color:var(--muted);font-weight:700}
+.dev-idpick-empty{padding:6px 8px;font-size:10px;line-height:1.45}
+.dev-idpick-all{border:0;background:transparent;color:#8fb6ff;font:inherit;font-weight:800;cursor:pointer;text-decoration:underline;padding:0}
+
+/* ---------- компактная админка (все функции сохранены) ---------- */
+#p-admin .admin-banner{padding:9px 12px;gap:10px;border-radius:10px;margin-bottom:10px}
+#p-admin .admin-banner svg{width:22px;height:22px;flex:0 0 22px}
+#p-admin .admin-banner b{font-size:12px}
+#p-admin .admin-banner span{font-size:10.5px;line-height:1.35}
+#p-admin .admin-banner > div{min-width:180px}
+#p-admin .admin-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-items:start}
+#p-admin .set-card{padding:11px 13px;border-radius:11px}
+#p-admin .set-card h3{font-size:12.5px;margin-bottom:9px;gap:7px}
+#p-admin .set-card h3 svg{width:16px;height:16px}
+#p-admin .btn{padding:7px 12px;font-size:11.5px;border-radius:8px}
+#p-admin .btn.small{padding:5px 9px;font-size:10.5px}
+#p-admin .admin-input{height:32px;padding:0 9px;font-size:12px;border-radius:7px;min-width:80px}
+#p-admin .select{height:32px;padding:0 9px;font-size:11.5px;border-radius:8px}
+#p-admin .admin-row{gap:6px}
+#p-admin .admin-balance{font-size:21px;margin-bottom:8px}
+#p-admin .admin-quick{margin-top:7px;gap:5px}
+#p-admin .admin-quick .btn{padding:5px 9px;font-size:10.5px;border-radius:7px}
+#p-admin .admin-luck label{font-size:10.5px}
+#p-admin .admin-chance{padding:5px 0;gap:8px;max-width:none}
+#p-admin .ch-name{flex-basis:118px;font-size:10.5px;gap:6px}
+#p-admin .admin-chance .ch-base{flex-basis:118px}
+#p-admin .admin-range{flex:1 1 220px}
+#p-admin .ch-val{flex-basis:48px;font-size:11px}
+#p-admin .admin-give-list{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:5px;max-height:200px;margin-top:7px}
+#p-admin .adm-item img{height:38px;flex-basis:38px}
+#p-admin .adm-stk img{height:42px;flex-basis:42px}
+#p-admin .admin-stat-row{margin-top:9px;padding-top:9px;gap:6px}
+#p-admin .admin-stat-row div{padding:6px 9px;min-width:90px}
+#p-admin .admin-stat-row b{font-size:13px}
+#p-admin .adm-ch-desc{font-size:10.5px;margin-bottom:7px;line-height:1.4}
+#p-admin .adm-mini{font-size:10px;margin-top:5px}
+#p-admin .adm-id-box{padding:6px 9px;margin-top:6px;font-size:10.5px}
+#p-admin .adm-give-opts{gap:6px;margin-bottom:7px}
+#p-admin .adm-give-opts .select,#p-admin .adm-give-opts .admin-input{height:30px}
+#p-admin .search{height:32px !important;border-radius:8px;padding:0 10px}
+#p-admin .search input{font-size:12px}
+#p-admin .adm-import{height:64px;padding:6px 9px;font-size:10px}
+#p-admin .admin-lock-err{min-height:14px;margin-top:5px}
+#p-admin .dev-sub{margin:9px 0 5px;padding-top:8px;font-size:9.5px}
+#p-admin .dev-code-item,#p-admin .dev-promo-item{padding:6px 8px;border-radius:8px}
+#p-admin .dev-codes,#p-admin .dev-promos,#p-admin .dev-players{gap:5px}
+#p-admin .dev-player-head{padding:7px 9px;gap:8px}
+#p-admin .dev-player-main b{font-size:11.5px}
+#p-admin .dev-ctl{padding:8px}
+#p-admin .dev-ctl-box{padding:8px;gap:6px;border-radius:8px}
+#p-admin .dev-give-list{max-height:170px}
+#p-admin .dev-cmds{max-height:190px}
+#p-admin .dev-promo-grid{gap:7px}
+#p-admin .dev-promo-opts{gap:7px;margin-top:7px}
+#p-admin .dev-promo-preview{margin-top:7px;padding:7px 9px}
+#p-admin .dev-idpick-btn{height:32px;padding:0 8px;font-size:10px;border-radius:7px}
+#p-admin .admin-lock{padding:22px 20px}
+@media (max-width:760px){
+  #p-admin .admin-grid{grid-template-columns:1fr}
+  #p-admin .dev-idpick{min-width:0;flex:1 1 100%}
+}
