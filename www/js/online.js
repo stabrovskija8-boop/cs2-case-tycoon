@@ -1,5 +1,5 @@
 /* =========================================================
-   ОНЛАЙН-РЕЙТИНГ ИГРОКОВ (Nostr, kind 30078, d=cs2tycoon-lb-v1)
+   ОНЛАЙН-РЕЙТИНГ ИГРОКОВ (Nostr, kind 30078, d=cs2tycoon-lb-v2)
    Снапшот богатства публикуется с ключа игрока; таблица собирается
    из релеев, кэшируется в localStorage и работает офлайн.
    ========================================================= */
@@ -12,11 +12,11 @@ window.GameOnline = (() => {
     'wss://offchain.pub',
     'wss://relay.snort.social',
   ];
-  const D_TAG = 'cs2tycoon-lb-v1';
+  const D_TAG = 'cs2tycoon-lb-v2';
   const KIND = 30078;
   const K_SK = 'cs2tycoon_nostr_sk';
   const K_FRIENDS = 'cs2tycoon_friends';
-  const K_CACHE = 'cs2tycoon_lb_cache_v1';
+  const K_CACHE = 'cs2tycoon_lb_cache_v2';
   const PUB_MS = 45000;
 
   /* ---------- доступ разработчика ----------

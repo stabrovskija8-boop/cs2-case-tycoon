@@ -5856,7 +5856,8 @@ function topRows(kind) {
   const real = [];
   (topsUI.entries || []).forEach(e => {
     if (!e || !e.id) return;
-    const nm = String(e.name || 'Игрок');
+    const mine = e.id === myId;
+    const nm = mine ? String((st.profile && st.profile.name) || e.name || 'Игрок') : String(e.name || 'Игрок');
     real.push({
       id: String(e.id), real: true, bot: false,
       n: nm, av: nm.slice(0, 1).toUpperCase() || 'И',
@@ -5901,6 +5902,24 @@ function topRows(kind) {
     bots.sort((a, b) => (b[key] || 0) - (a[key] || 0));
   }
   return { real, bots, rows: real.concat(bots), myRank, realN };
+}
+
+/* игрок сменил ник: сразу обновляем свой снапшот в кэше/релеях и таблицы */
+function onOwnNameChanged() {
+  const O = window.GameOnline;
+  const s = G.state;
+  if (O) {
+    try {
+      if (O.readCache && O.writeCache) {
+        const c = O.readCache();
+        const entries = (c.entries || []).map(e => (e && e.id === s.playerId) ? Object.assign({}, e, { name: (s.profile && s.profile.name) || 'Игрок' }) : e);
+        O.writeCache(entries, c.at || Date.now());
+      }
+    } catch (e) {}
+    try { if (O.publishSnapshot) O.publishSnapshot(true); } catch (e) {}
+  }
+  if (currentPage === 'tops') renderTops();
+  else if (currentPage === 'rating') renderRating();
 }
 
 /* обновить данные «Топов» и «Рейтинга» из общего результата fetchBoard */
@@ -6081,11 +6100,12 @@ function renderRating() {
         const isMe = e.id === myId;
         const isFr = friendSet.has(e.id);
         const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
-        const nm = escRating(e.name || 'Игрок');
+        const rowName = isMe ? ((G.state.profile && G.state.profile.name) || e.name || 'Игрок') : (e.name || 'Игрок');
+        const nm = escRating(rowName);
         return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal}">
           <div class="rt-rank">${i + 1}</div>
           <div class="rt-player">
-            <div class="rt-av" style="--a:${avatarHue(e.name || 'Игрок')}">${escRating((e.name || 'И').slice(0, 1).toUpperCase())}</div>
+            <div class="rt-av" style="--a:${avatarHue(rowName)}">${escRating((rowName || 'И').slice(0, 1).toUpperCase())}</div>
             <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
             <div class="rt-id">${escRating(e.id)}</div>
           </div>
@@ -6853,8 +6873,8 @@ function renderProfilePage() {
 
   const nameIn = document.querySelector('#pf-name');
   if (nameIn) {
-    nameIn.onchange = () => { A.setName(nameIn.value); renderProfile(); renderProfilePage(); };
-    nameIn.onblur = () => { A.setName(nameIn.value); renderProfile(); };
+    nameIn.onchange = () => { A.setName(nameIn.value); onOwnNameChanged(); renderProfile(); renderProfilePage(); };
+    nameIn.onblur = () => { A.setName(nameIn.value); onOwnNameChanged(); renderProfile(); };
   }
 
   /* быстрые кнопки в шапке профиля */
@@ -8706,7 +8726,7 @@ function bindAdmin() {
     const v = document.querySelector('#adm-name-in').value;
     if (window.GameAch && window.GameAch.setName) window.GameAch.setName(v);
     else G.state.profile.name = String(v || '').slice(0, 18) || 'Игрок';
-    saveGame(); renderAdmin(); renderProfile(); renderProfilePage();
+    saveGame(); onOwnNameChanged(); renderAdmin(); renderProfile(); renderProfilePage();
     toast('Имя изменено', G.state.profile.name, 'good');
   };
   document.querySelector('#adm-id-copy').onclick = () => copyPlayerId();

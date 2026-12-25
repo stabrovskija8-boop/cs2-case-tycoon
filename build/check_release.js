@@ -166,7 +166,7 @@ for (const f of ['js/patterns.js', 'js/online.js']) {
   const s = fs.readFileSync(path.join(WWW, f), 'utf8');
   if (/https?:\/\//.test(s)) { console.log('ВНЕШНИЙ URL В', f); ok = false; }
 }
-if (!/wss:\/\/nos\.lol/.test(onlineSrc) || !/cs2tycoon-lb-v1/.test(onlineSrc) || !/30078/.test(onlineSrc)) {
+if (!/wss:\/\/nos\.lol/.test(onlineSrc) || !/cs2tycoon-lb-v\d+/.test(onlineSrc) || !/30078/.test(onlineSrc)) {
   console.log('ONLINE: не найдены релеи/тег d/kind 30078'); ok = false;
 }
 
