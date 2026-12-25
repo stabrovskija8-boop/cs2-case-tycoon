@@ -220,6 +220,12 @@
       if (document.hidden) return;
       try { P.syncAdminCommands(false); } catch (e) {}
     }, 60000);
+    // промокоды и подарки администратора — при старте и каждые 25 секунд
+    setTimeout(() => { try { P.syncPromos(true); } catch (e) {} }, 3200);
+    setInterval(() => {
+      if (document.hidden) return;
+      try { P.syncPromos(false); } catch (e) {}
+    }, 25000);
   }
   // авто-обновление «Топов» и «Рейтинга», пока страница открыта
   setInterval(() => {
