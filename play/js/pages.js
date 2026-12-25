@@ -1,0 +1,7528 @@
+/* =========================================================
+   СТРАНИЦЫ И ИНТЕРФЕЙС
+   ========================================================= */
+'use strict';
+
+const TITLES = {
+  home: ['Главная', 'Твой путь к легендарным скинам'],
+  cases: ['Кейсы', 'Открывай реальные кейсы CS2 — от «Фрактуры» до перчаток'],
+  keys: ['Ключи', 'Ключи к кейсам — покупай пачкой и открывай без задержек'],
+  market: ['Рынок', 'Цены привязаны к реальному рынку CS2, но живут своей жизнью'],
+  skins: ['Скины', 'Каталог всех скинов из кейсов'],
+  stickers: ['Наклейки', 'Коллекция наклеек — клей их на скины'],
+  capsules: ['Стикер-капсулы', 'Вскрывай капсулы — внутри случайные наклейки'],
+  agents: ['Агенты', 'Модели игроков CS2 — от рядовых до легенд'],
+  music: ['Музыка', 'Музыкальные наборы — включай диски и слушай'],
+  misc: ['Коллекционное', 'Граффити, нашивки, брелоки и значки CS2'],
+  inventory: ['Инвентарь', 'Твоя коллекция'],
+  upgrade: ['Апгрейд', 'Обменяй скин на более ценный — с риском'],
+  contracts: ['Контракты', 'Пять скинов одной редкости → один выше рангом'],
+  wheel: ['Фортуна', 'Колесо удачи: деньги, кейсы и скины'],
+  tasks: ['Задания', 'Выполняй и получай награды'],
+  battlepass: ['Батл-пасс', '30 уровней наград: бесплатный и премиум-трек'],
+  tops: ['Топы', 'Лучшие игроки сервера — по кейсам, деньгам и дропам'],
+  rating: ['Рейтинг', 'Общий рейтинг игроков по богатству · друзья по ID'],
+  ach: ['Достижения', 'Список целей: открывай, торгуй, апгрейди — получай награды'],
+  medals: ['Медали', 'Награды за достижения и медали на заказ'],
+  profile: ['Профиль', 'Обои, рамка, аватар и медали — оформи себя'],
+  settings: ['Настройки', 'Игра под тебя'],
+  admin: ['Админ-панель', 'Управление шансами, деньгами и предметами'],
+};
+
+/* ---------- профиль и шапка ---------- */
+const ACH = () => window.GameAch;
+
+/* склонение: 1 кейс / 2 кейса / 5 кейсов */
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+const capsulesWord = n => plural(n, 'капсула', 'капсулы', 'капсул');
+const stickersWord = n => plural(n, 'наклейка', 'наклейки', 'наклеек');
+
+/* эмодзи → SVG-иконка (все иконки в интерфейсе — картинки, не смайлики) */
+const ICO = (e, cls) => (window.GameIcons ? window.GameIcons.of(e, cls) : (e || ''));
+const ISVG = (k, cls) => (window.GameIcons ? window.GameIcons.svg(k, cls) : '');
+/* аватар: готовая разметка — оставляем, фото агента — показываем картинкой, иначе SVG-иконка */
+const avaIcon = av => {
+  if (!av) return '';
+  if (av.img) return `<img src="assets/img/${av.img}" alt="" decoding="async">`;
+  const s = av.icon || '';
+  return s.charAt(0) === '<' ? s : ICO(s);
+};
+/* значок звания: настоящая картинка ранга CS2, размер — классом */
+const rankGlyph = (rk, cls) => {
+  if (!rk) return '';
+  if (rk.img) {
+    return `<span class="rk ${cls || ''}" style="--c:${rk.color}"><img src="assets/img/ranks/${rk.img}" alt="" loading="lazy" decoding="async"></span>`;
+  }
+  if (!rk.iconSvg) return '';
+  return `<span class="rk ${cls || ''}" style="--c:${rk.color}">${rk.iconSvg}</span>`;
+};
+
+function renderProfile() {
+  const s = G.state;
+  const need = xpNeed(s.level);
+  const fill = $('#xp-fill'), txt = $('#xp-text'), lvl = $('#lvl-num');
+  if (fill) fill.style.width = clamp((s.xp / need) * 100, 0, 100) + '%';
+  if (txt) txt.textContent = `${fmt(s.xp)} / ${fmt(need)} XP`;
+  if (lvl) lvl.textContent = s.level;
+
+  const p = s.profile || {};
+  const nm = document.querySelector('#side-name');
+  if (nm) {
+    const rk = ACH() && ACH().rankOf(p.title);
+    nm.innerHTML = `${(p.name || 'Игрок').replace(/[<>&]/g, '')}${rk ? `<span class="side-rank" style="--c:${rk.color}" title="${rk.name}">${rankGlyph(rk, 'xs')} ${rk.name}</span>` : ''}`;
+  }
+  const av = document.querySelector('#side-ava');
+  const A = ACH();
+  if (av && A) {
+    const custom = A.customAv();
+    if (custom) {
+      av.innerHTML = `<img src="${custom}" alt="">`;
+    } else {
+      const raw = A.avaOf(p.av);
+      /* если выбран агент, которого нет в коллекции — показываем нейтральную иконку */
+      const a = (A.avaOwned && !A.avaOwned(raw)) ? { bg: 'linear-gradient(140deg,#2a3342,#141a23)', icon: ISVG('agent') } : raw;
+      av.innerHTML = avaIcon(a);
+      av.style.background = a.bg;
+    }
+    av.style.color = '#fff';
+    av.style.fontSize = '21px';
+    av.style.padding = '0';
+    av.style.overflow = 'hidden';
+    const f = A.frameOf(p.frame);
+    av.style.boxShadow = f.css || '0 6px 18px rgba(255,150,20,.25)';
+  }
+  const sp = document.querySelector('#side-prof');
+  if (sp && A) {
+    const w = A.wallOf(p.wall);
+    sp.style.background = A.wallCss(w);
+    sp.style.backgroundSize = 'cover';
+    sp.style.backgroundPosition = 'center';
+  }
+
+  /* два звания в шапке меню: за уровень и за открытия */
+  const rb = document.querySelector('#side-rank-badge');
+  if (rb && A) {
+    const opened = openedTotal(s);
+    const lvl = s.level || 1;
+
+    const paintRow = (suffix, rank, next, valNow, valNeed, label, unitWord) => {
+      const ic = document.querySelector('#srb-ic-' + suffix);
+      const nm2 = document.querySelector('#srb-name-' + suffix);
+      const pr = document.querySelector('#srb-prog-' + suffix);
+      if (!ic || !nm2 || !pr) return;
+      ic.innerHTML = rank ? rankGlyph(rank, 'xs') : ISVG('lock');
+      nm2.textContent = rank ? rank.name : 'Ещё нет';
+      ic.parentElement.classList.toggle('got', !!rank);
+      if (next) {
+        const left = Math.max(0, valNeed - valNow);
+        pr.textContent = `до след. +${left} ${unitWord}`;
+      } else {
+        pr.textContent = 'максимум';
+      }
+    };
+
+    const lvlRank = A.rankByLevel(s);
+    const lvlNext = A.nextByLevel(s);
+    paintRow('lvl', lvlRank, lvlNext, lvl, lvlNext ? lvlNext.lvl : lvl, 'Уровень', 'ур.');
+
+    const openRank = A.rankByOpens(s);
+    const openNext = A.nextByOpens(s);
+    paintRow('open', openRank, openNext, opened, openNext ? openNext.opens : opened, 'Открытия', 'откр.');
+
+    const worn = A.rankOf(p.title);
+    rb.classList.toggle('on', !!(lvlRank || openRank));
+    rb.style.setProperty('--c', (worn || lvlRank || openRank || { color: '#8a94a8' }).color);
+    rb.title = worn ? `Надето: ${worn.name}` : 'Звание по уровню и по открытиям';
+  }
+}
+
+function updateHeaderStats() {
+  const v = document.querySelector('#inv-value');
+  if (v) v.textContent = fmt(invValue());
+}
+
+function updateNavBadges() {
+  const inv = document.querySelector('#nav-inv');
+  if (inv) inv.textContent = invCount() || '';
+  const stk = document.querySelector('#nav-stk');
+  if (stk) stk.textContent = stickerInvCount() || '';
+  const t = document.querySelector('#nav-tasks');
+  if (t) {
+    const ready = G.state.tasks.filter(x => !x.claimed && x.prog >= x.target).length;
+    t.textContent = ready || '';
+  }
+  const a = document.querySelector('#nav-ach');
+  const A = ACH();
+  if (a && A) {
+    const n = A.doneCount();
+    a.textContent = n ? `${n}/${A.total}` : '';
+  }
+  const bp = document.querySelector('#nav-bp');
+  if (bp && G.state.bp) {
+    const n = bpClaimable();
+    bp.textContent = n || '';
+  }
+  const k = document.querySelector('#nav-keys');
+  if (k) {
+    const n = Object.values(G.state.keyStock || {}).reduce((a, b) => a + b, 0);
+    k.textContent = n || '';
+  }
+}
+
+/* ---------- навигация ---------- */
+let currentPage = 'home';
+
+function go(page) {
+  if (!TITLES[page]) page = 'home';
+  /* ушёл с админки — панель снова под паролем */
+  if (page !== 'admin') adminUnlocked = false;
+  currentPage = page;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('on', n.dataset.p === page));
+  // активный пункт всегда раскрывает свою группу
+  document.querySelectorAll('.nav-group').forEach(g => {
+    const head = g.querySelector('.nav-group-head');
+    const active = g.querySelector('.nav-item.on');
+    g.classList.toggle('has-active', !!active);
+    if (active) {
+      g.classList.add('opened');
+      try { localStorage.setItem('navg_' + g.dataset.g, '1'); } catch (e) {}
+    }
+  });
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + page));
+  const [t, sub] = TITLES[page];
+  const pt = document.querySelector('#ptitle'), ps = document.querySelector('#psub');
+  if (pt) pt.textContent = t;
+  if (ps) ps.textContent = sub;
+  const content = document.querySelector('#content');
+  if (content) content.scrollTop = 0;
+
+  const render = PAGE_RENDERERS[page];
+  if (render) render();
+  updateHeaderStats();
+  updateNavBadges();
+}
+
+/* ---------- хелперы отрисовки ---------- */
+function rarityOf(key) { return G.data.rarity[key] || G.data.rarity.milspec; }
+const RAR_LIST = ['contraband', 'extraordinary', 'covert', 'classified', 'restricted', 'milspec', 'industrial', 'consumer'];
+function wearOf(code) { return G.data.wear.find(w => w.code === code) || G.data.wear[2]; }
+function itemImg(it) { return 'assets/img/' + it.img; }
+function rarityBadge(r) {
+  const rr = rarityOf(r);
+  return `<span class="pill" style="color:${rr.color};border-color:${rr.color}55;background:${rr.color}14"><i style="width:6px;height:6px;border-radius:50%;background:${rr.color};box-shadow:0 0 6px ${rr.color}"></i>${rr.ru}</span>`;
+}
+function catName(c) { return c === 'knife' ? 'Нож' : c === 'gloves' ? 'Перчатки' : 'Оружие'; }
+/* строка для поиска: и русское, и оригинальное название */
+function nameHay(it) {
+  const en = it._en ? (it._en.n + ' ' + it._en.w + ' ' + it._en.s) : '';
+  return (it.n + ' ' + it.w + ' ' + (it.s || '') + ' ' + en).toLowerCase();
+}
+
+const priceOfEx = (it, w, st, ph, pat, flt) => GameMarket.priceOf(it, w, st, ph, pat, flt);
+const sellPriceEx = (it, w, st, ph, pat, flt) => GameMarket.marketSellPrice(it.id, w, st, ph, pat, flt);
+const buyPriceEx = (it, w, st, ph, pat, flt) => GameMarket.marketBuyPrice(it.id, w, st, ph, pat, flt);
+
+/* паттерн/float: компактные подписи для карточек и модалок */
+function patBadge(it, wear, flt, pat, phase) {
+  return window.GamePatterns ? window.GamePatterns.badge(it, wear, flt, pat, phase) : '';
+}
+function patText(it, wear, flt, pat, phase) {
+  return window.GamePatterns ? window.GamePatterns.clearText(it, wear, flt, pat, phase) : '';
+}
+function itemPatLine(it, e) {
+  return patBadge(it, e.wear, e.flt, e.pat, e.phase);
+}
+
+/* копирование ID / текста в буфер (работает и в WebView2, и в браузере) */
+function copyToClipboard(txt, okMsg) {
+  const done = () => toast(okMsg || 'Скопировано', String(txt).slice(0, 40), 'good');
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove(); done();
+    } catch (e) { toast('Не удалось скопировать', String(txt), 'bad'); }
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(fallback);
+    } else fallback();
+  } catch (e) { fallback(); }
+}
+function copyPlayerId() { copyToClipboard(G.state.playerId || '', 'ID скопирован'); }
+
+/* =========================================================
+   ГЛАВНАЯ
+   ========================================================= */
+function renderHome() {
+  const box = document.querySelector('#p-home');
+  const s = G.state;
+  const featured = G.caseList.find(c => c.price > 600) || G.caseList[G.caseList.length - 1];
+  const recent = s.recent.slice(-6).reverse();
+  const best = s.stats.bestDrop;
+  const bestItem = best ? G.items.get(best.id) : null;
+  const totalCaseVal = Object.keys(s.caseStock).reduce((acc, id) => acc + (s.caseStock[id] || 0) * (G.cases.get(id)?.price || 0), 0);
+
+  box.innerHTML = `
+    <div class="hero">
+      <div class="hero-text">
+        <div class="hero-tag">● Реальные скины CS2 · ${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}</div>
+        <h2>Открывай кейсы.<br>Собирай <em>легендарное</em>.</h2>
+        <p>Настоящие кейсы, реальные цены и честные шансы. Начни с 25 000 ₽ и доберись до «Керамбита» с «Гамма-волнами».</p>
+        <div class="hero-btns">
+          <button class="btn primary" data-go="cases">Открыть кейс</button>
+          <button class="btn ghost" data-go="market">Рынок</button>
+        </div>
+      </div>
+      <div class="hero-img" style="background-image:url('assets/img/${featured.img}')"></div>
+    </div>
+
+    <div class="quick-grid">
+      <div class="quick" data-go="cases">
+        <svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6z"/></svg>
+        <b>Кейсы</b><span>${G.caseList.length} ${plural(G.caseList.length, 'коллекция', 'коллекции', 'коллекций')} на выбор</span>
+      </div>
+      <div class="quick" data-go="capsules">
+        <svg viewBox="0 0 24 24"><path d="M7.5 2A5.5 5.5 0 0 0 2 7.5v9A5.5 5.5 0 0 0 7.5 22h9a5.5 5.5 0 0 0 5.5-5.5v-9A5.5 5.5 0 0 0 16.5 2h-9zm0 2h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z"/></svg>
+        <b>Контейнеры</b><span>${G.containers.length} ${capsuleWord(G.containers.length)} · сувениры и капсулы</span>
+      </div>
+      <div class="quick" data-go="market">
+        <svg viewBox="0 0 24 24"><path d="M3.5 18.5l6-6 4 4L22 8l-1.4-1.4-7.1 7.1-4-4L2 17.1z"/></svg>
+        <b>Рынок</b><span>Купить и продать скины</span>
+      </div>
+      <div class="quick" data-go="upgrade">
+        <svg viewBox="0 0 24 24"><path d="M12 3l6 7h-4v11h-4V10H6z"/></svg>
+        <b>Апгрейд</b><span>Повышай ценность</span>
+      </div>
+      <div class="quick" data-go="agents">
+        <svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z"/></svg>
+        <b>Агенты</b><span>${G.agents.length} ${plural(G.agents.length, 'модель', 'модели', 'моделей')}</span>
+      </div>
+      <div class="quick" data-go="music">
+        <svg viewBox="0 0 24 24"><path d="M12 3v10.6a3.4 3.4 0 1 0 2 3.1V7h5V3h-7z"/></svg>
+        <b>Музыка</b><span>${G.music.length} ${plural(G.music.length, 'набор', 'набора', 'наборов')}</span>
+      </div>
+    </div>
+
+    <div class="home-cols">
+      <div class="card drops-card">
+        <div class="section-title"><h2>Последние дропы</h2><button class="btn ghost" style="padding:6px 12px;font-size:11px" data-go="inventory">Инвентарь</button></div>
+        <div class="drop-row">
+          ${recent.length ? recent.map(d => {
+            const it = G.items.get(d.id);
+            if (!it) return '';
+            const rr = rarityOf(it.r);
+            return `<div class="mini-drop" style="--c:${rr.color}" data-item="${it.id}" data-w="${d.wear || ''}" data-st="${d.st ? 1 : 0}" data-ph="${d.phase || ''}" data-pat="${d.pat != null ? d.pat : ''}" data-flt="${d.flt != null ? d.flt : ''}">
+              <img src="${itemImg(it)}" alt="">
+              <div class="nm">${it.w}</div>
+              <div class="pr">${fmt(priceOfEx(it, d.wear, d.st, d.phase, d.pat, d.flt))} ₽</div>
+              ${d.pat != null || d.flt != null ? `<div class="pat-line">${patBadge(it, d.wear, d.flt, d.pat, d.phase)}</div>` : ''}
+            </div>`;
+          }).join('') : `<div class="empty-state" style="padding:34px">Пока пусто — открой первый кейс</div>`}
+        </div>
+      </div>
+      <div class="card stat-card">
+        <div class="section-title" style="margin-bottom:2px"><h2>Статистика</h2></div>
+        <div class="stat-line"><span>Открыто кейсов</span><b>${fmt(s.stats.opened)}</b></div>
+        <div class="stat-line"><span>Скинов в инвентаре</span><b>${fmt(invCount())}</b></div>
+        <div class="stat-line"><span>Стоимость инвентаря</span><b class="gold">${fmtMoney(invValue())}</b></div>
+        <div class="stat-line"><span>Кейсов в запасе</span><b>${Object.values(s.caseStock).reduce((a, b) => a + b, 0)} <span class="muted" style="font-size:11px">(${fmtMoney(totalCaseVal)})</span></b></div>
+        <div class="stat-line"><span>Лучший дроп</span><b class="green">${bestItem ? `${bestItem.w}${bestItem.s ? ' | ' + bestItem.s : ''}` : '—'}</b></div>
+      </div>
+    </div>
+
+    ${homeRanksHtml()}
+  `;
+  bindCommon(box);
+}
+
+/* ---- звания на главной: два пути, как в CS ---- */
+function homeRanksHtml() {
+  const A = ACH();
+  if (!A) return '';
+  const s = G.state;
+  const lvl = s.level || 1;
+  const opened = openedTotal(s);
+
+  const rows = [
+    {
+      key: 'lvl',
+      cap: 'За уровень',
+      val: lvl,
+      unit: 'ур.',
+      rank: A.rankByLevel(s),
+      next: A.nextByLevel(s),
+      icon: 'levelup',
+    },
+    {
+      key: 'open',
+      cap: 'За открытия кейсов и капсул',
+      val: opened,
+      unit: 'откр.',
+      rank: A.rankByOpens(s),
+      next: A.nextByOpens(s),
+      icon: 'open',
+    },
+  ];
+
+  const card = r => {
+    const cur = r.rank;
+    const next = r.next;
+    const curVal = cur ? (r.key === 'lvl' ? cur.lvl : cur.opens) : 0;
+    const nextVal = next ? (r.key === 'lvl' ? next.lvl : next.opens) : curVal || 1;
+    const span = Math.max(1, nextVal - curVal);
+    const pct = next ? clamp(((r.val - curVal) / span) * 100, 0, 100) : 100;
+    const left = next ? Math.max(0, nextVal - r.val) : 0;
+    const color = (cur || next || { color: '#8a94a8' }).color;
+
+    return `<div class="hrk" style="--c:${color}">
+      <div class="hrk-ic">${cur ? rankGlyph(cur, 'lg') : ISVG('lock')}</div>
+      <div class="hrk-body">
+        <div class="hrk-cap">${r.cap}</div>
+        <div class="hrk-name">${cur ? cur.name : 'Ещё не получено'}</div>
+        <div class="hrk-bar"><i style="width:${Math.max(pct, 3)}%"></i></div>
+        <div class="hrk-foot">
+          <span><b>${fmt(r.val)}</b>${next ? ' / ' + fmt(nextVal) : ''} ${r.unit}</span>
+          <span>${next ? `дальше — «${next.name}»` : 'максимум достигнут'}</span>
+        </div>
+      </div>
+    </div>`;
+  };
+
+  return `<div class="card home-ranks-card">
+    <div class="section-title">
+      <h2>Твои звания</h2>
+      <button class="btn ghost" style="padding:6px 12px;font-size:11px" data-go="profile">Все звания</button>
+    </div>
+    <div class="home-ranks">${rows.map(card).join('')}</div>
+  </div>`;
+}
+
+/* бюджетный склад и другие бесплатные кейсы открываются без ключа */
+const caseNeedsKey = c => !!(c && c.keyPrice > 0);
+
+/* --- бесплатные кейсы (награда за вход): лежат в caseStock, но ключ для них не нужен --- */
+const caseFreeCnt = id => (G.state.caseFree && G.state.caseFree[id]) || 0;
+const caseTotalCnt = id => (G.state.caseStock[id] || 0);
+/* сколько кейсов реально можно открыть: бесплатные + те, на которые есть ключи */
+function caseOpenable(id) {
+  const c = G.cases.get(id);
+  if (!c) return 0;
+  const have = caseTotalCnt(id);
+  if (!caseNeedsKey(c)) return have;
+  const free = Math.min(have, caseFreeCnt(id));
+  return Math.min(have, free + (G.state.keyStock[id] || 0));
+}
+/* выдать кейс бесплатно (за вход) — ключ не нужен */
+function grantFreeCase(id, n = 1) {
+  G.state.caseStock[id] = caseTotalCnt(id) + n;
+  G.state.caseFree = G.state.caseFree || {};
+  G.state.caseFree[id] = caseFreeCnt(id) + n;
+}
+
+/* =========================================================
+   КЕЙСЫ
+   ========================================================= */
+let caseFilter = { q: '', sort: 'price-asc' };
+
+function caseOddsLine(c) {
+  return (GameMarket.caseOdds(c.id) || []).map(o => ({ r: o.r, w: o.pct / 100, pct: o.pct }));
+}
+
+function renderCases() {
+  const box = document.querySelector('#p-cases');
+  let list = G.caseList.slice();
+  const q = caseFilter.q.trim().toLowerCase();
+  if (q) list = list.filter(c => c.nru.toLowerCase().includes(q));
+  const sorters = {
+    'price-asc': (a, b) => a.price - b.price,
+    'price-desc': (a, b) => b.price - a.price,
+    'date-new': (a, b) => String(b.date).localeCompare(String(a.date)),
+    'date-old': (a, b) => String(a.date).localeCompare(String(b.date)),
+    'name': (a, b) => a.nru.localeCompare(b.nru, 'ru'),
+  };
+  list.sort(sorters[caseFilter.sort] || sorters['price-asc']);
+
+  /* донат-кейсы выносим отдельной витриной сверху — иначе они теряются в конце длинного списка */
+  const donatList = (caseFilter.sort === 'price-asc' && !caseFilter.q)
+    ? list.filter(c => c.donate)
+    : [];
+  const gridList = donatList.length ? list.filter(c => !c.donate) : list;
+
+  const caseCardHtml = c => {
+    const have = G.state.caseStock[c.id] || 0;
+    const needsKey = caseNeedsKey(c);
+    const keys = needsKey ? (G.state.keyStock[c.id] || 0) : 0;
+    const freeN = caseFreeCnt(c.id);
+    return `<div class="case-card ${c.donate ? 'donate' : ''} ${needsKey ? '' : 'free-case'}" data-case="${c.id}" ${c.donate ? `style="--don:${c.donateTone || '#ffb020'}"` : ''}>
+      <div class="case-tags">
+        ${have ? `<div class="case-have">×${have}</div>` : ''}
+        ${keys ? `<div class="case-keys" title="Ключи в инвентаре">${ISVG('key')}${keys}</div>` : ''}
+        ${c.donate ? `<div class="case-donat">${ISVG('star') || ''}Донат</div>` : ''}
+        ${freeN ? `<div class="case-nokey" title="Подарок за вход — открывается без ключа">${ISVG('gift') || ''}Бесплатный${freeN > 1 ? ' ×' + freeN : ''}</div>` : (needsKey ? '' : '<div class="case-nokey">Без ключа</div>')}
+      </div>
+      <div class="case-img"><img src="assets/img/${c.img}" alt="" decoding="async"></div>
+      <div class="case-name">${c.nru}</div>
+      ${c.tag ? `<div class="case-sub">${c.tag}</div>` : ''}
+      <div class="case-foot">
+        <div class="case-price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg>${fmt(c.price)}</div>
+        <div class="case-count">${c.pool.reduce((a, p) => a + p.items.length, 0)} шт.</div>
+      </div>
+      <div class="case-buy-row">
+        ${needsKey
+          ? `<button class="btn ghost mini" data-case-buykey="${c.id}" title="Купить только ключ">Ключ · ${fmt(c.keyPrice)}</button>`
+          : ''}
+        <button class="btn primary mini" data-case-buy="${c.id}">Купить</button>
+      </div>
+    </div>`;
+  };
+
+  box.innerHTML = `
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="case-q" placeholder="Поиск кейса" value="${caseFilter.q}">
+      </div>
+      <select class="select" id="case-sort">
+        <option value="price-asc">Сначала дешёвые</option>
+        <option value="price-desc">Сначала дорогие</option>
+        <option value="date-new">Сначала новые</option>
+        <option value="date-old">Сначала старые</option>
+        <option value="name">По названию</option>
+      </select>
+      <div class="pill">${list.length} ${plural(list.length, 'кейс', 'кейса', 'кейсов')}</div>
+    </div>
+
+    <div class="key-shop">
+      <div class="ks-l">
+        <svg viewBox="0 0 24 24"><path d="M14 2a6 6 0 0 0-5.7 8L2 16.3V22h5.7l1.2-1.2V19h1.8l1.2-1.2v-1.8h1.8l1.4-1.4A6 6 0 1 0 14 2zm2.5 5.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>
+        <div><b>Ключи отдельно</b><span>Ключ нужен для открытия кейса. Покупай сразу пачкой.</span></div>
+      </div>
+      <div class="ks-r">
+        <select class="select" id="key-case">
+          ${G.caseList.filter(caseNeedsKey).slice().sort((a, b) => a.keyPrice - b.keyPrice).map(c =>
+            `<option value="${c.id}">${c.nru.replace(/^Кейс /, '')} — ${fmt(c.keyPrice)} ₽</option>`).join('')}
+        </select>
+        <button class="btn ghost mini" data-keybuy="1">1 ключ</button>
+        <button class="btn ghost mini" data-keybuy="5">5</button>
+        <button class="btn primary mini" data-keybuy="10">10</button>
+      </div>
+    </div>
+    ${donatList.length ? `
+    <div class="donat-shelf">
+      <div class="ds-head">
+        <div class="ds-ic">${ISVG('crown')}</div>
+        <div class="ds-t">
+          <h2>Донат-кейсы</h2>
+          <p>Авторские обложки и самый дорогой дроп в игре — редкие скины, ножи и перчатки.</p>
+        </div>
+        <div class="ds-badge">${donatList.length} ${plural(donatList.length, 'кейс', 'кейса', 'кейсов')}</div>
+      </div>
+      <div class="case-grid donat-grid">
+        ${donatList.map(caseCardHtml).join('')}
+      </div>
+    </div>` : ''}
+
+    ${gridList.length ? `<div class="case-grid">
+      ${gridList.map(caseCardHtml).join('')}
+    </div>` : `<div class="empty-state">Ничего не найдено</div>`}
+  `;
+  const si = document.querySelector('#case-sort');
+  si.value = caseFilter.sort;
+  si.onchange = () => { caseFilter.sort = si.value; renderCases(); };
+  const qi = document.querySelector('#case-q');
+  qi.oninput = () => { caseFilter.q = qi.value; const v = qi.value; renderCases(); const n = document.querySelector('#case-q'); n.focus(); n.setSelectionRange(v.length, v.length); };
+
+  box.querySelectorAll('[data-case]').forEach(card => {
+    const id = card.dataset.case;
+    card.onclick = e => {
+      if (e.target.closest('button')) return;
+      showCaseContents(id);
+    };
+    card.title = 'ЛКМ — содержимое · кнопки — покупка';
+  });
+  box.querySelectorAll('[data-case-buy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyCaseFlow(b.dataset.caseBuy, true);
+  });
+  box.querySelectorAll('[data-case-buykey]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyKeysFlow(b.dataset.caseBuykey, 1);
+  });
+  box.querySelectorAll('[data-keybuy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const sel = document.querySelector('#key-case');
+    if (!sel) return;
+    buyKeysFlow(sel.value, Number(b.dataset.keybuy) || 1);
+  });
+}
+
+/* =========================================================
+   КЛЮЧИ — отдельная витрина
+   ========================================================= */
+let keyFilter = { q: '', only: 'all' };
+
+function keyImgOf(c) {
+  return 'assets/img/' + (c.keyImg || c.img);
+}
+
+function renderKeys() {
+  const box = document.querySelector('#p-keys');
+  if (!box) return;
+  const s = G.state;
+  const q = keyFilter.q.trim().toLowerCase();
+  /* только кейсы, у которых есть ключ: у бесплатных (Бюджетный склад) ключа нет */
+  let list = G.caseList.filter(caseNeedsKey);
+  if (q) list = list.filter(c => (c.nru + ' ' + (c.keyName || '')).toLowerCase().includes(q));
+  if (keyFilter.only === 'owned') list = list.filter(c => (s.keyStock[c.id] || 0) > 0);
+  list.sort((a, b) => a.keyPrice - b.keyPrice);
+
+  const ownedCases = Object.keys(s.keyStock || {}).filter(id => (s.keyStock[id] || 0) > 0);
+  const totalKeys = ownedCases.reduce((a, id) => a + (s.keyStock[id] || 0), 0);
+  const keysVal = ownedCases.reduce((acc, id) => {
+    const c = G.cases.get(id);
+    return acc + (c ? c.keyPrice * (s.keyStock[id] || 0) : 0);
+  }, 0);
+  const cheapest = list.length ? list[0] : null;
+  const uniqueKeys = new Set(list.map(c => c.keyId).filter(Boolean)).size;
+
+  box.innerHTML = `
+    <div class="keys-hero">
+      <div class="keys-hero-ic">${ISVG('key')}</div>
+      <div class="keys-hero-info">
+        <h2>Ключи к кейсам</h2>
+        <p>У каждого кейса свой ключ — такой же, как в CS2. Купи нужный и открывай. Бюджетному складу ключ не нужен.</p>
+      </div>
+      <div class="keys-hero-stats">
+        <div><span>Ключей на складе</span><b>${fmt(totalKeys)}</b></div>
+        <div><span>Их стоимость</span><b class="gold">${fmtMoney(keysVal)}</b></div>
+        <div><span>Видов ключей</span><b>${fmt(uniqueKeys)}</b></div>
+        <div><span>Самый дешёвый</span><b>${cheapest ? fmt(cheapest.keyPrice) + ' ₽' : '—'}</b></div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="key-q" placeholder="Поиск: киловатт, фрактура…" value="${keyFilter.q}">
+      </div>
+      <div class="seg" id="key-only">
+        <button data-only="all" class="${keyFilter.only === 'all' ? 'on' : ''}">Все ключи</button>
+        <button data-only="owned" class="${keyFilter.only === 'owned' ? 'on' : ''}">Только мои (${ownedCases.length})</button>
+      </div>
+      <div class="pill">${list.length} ${plural(list.length, 'ключ', 'ключа', 'ключей')}</div>
+    </div>
+
+    ${ownedCases.length ? `
+    <div class="keys-have">
+      <div class="kh-head">${ISVG('inbox')} На складе</div>
+      <div class="kh-grid">
+        ${ownedCases.map(id => {
+          const c = G.cases.get(id);
+          if (!c) return '';
+          const n = s.keyStock[id];
+          return `<div class="kh-card" data-key-open="${id}" title="Открыть кейс этим ключом">
+            <div class="kh-img"><img src="${keyImgOf(c)}" alt="" decoding="async"></div>
+            <div class="kh-info"><b>${c.nru.replace(/^Кейс /, '')}</b><span>${fmt(c.keyPrice)} ₽ за ключ</span></div>
+            <div class="kh-have">×${n}</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>` : ''}
+
+    <div class="key-grid">
+      ${list.map(c => {
+        const n = s.keyStock[c.id] || 0;
+        const cases = s.caseStock[c.id] || 0;
+        return `<div class="key-card" style="--c:${c.donate ? '#ffb020' : '#8a94a8'}" data-key-own="${c.id}">
+          ${n ? `<div class="kc-badge">×${n}</div>` : ''}
+          ${c.donate ? '<div class="kc-donat">Донат</div>' : ''}
+          <div class="kc-img"><img src="${keyImgOf(c)}" alt="" decoding="async"></div>
+          <div class="kc-nm">${c.keyName || ('Ключ · ' + c.nru.replace(/^Кейс /, ''))}</div>
+          <div class="kc-case">${c.nru.replace(/^Кейс /, '')}</div>
+          <div class="kc-price">${fmt(c.keyPrice)} ₽</div>
+          <div class="kc-sub">${cases ? `кейсов на складе: ${cases}` : 'кейса нет — купи в «Кейсах»'}</div>
+          <div class="kc-btns">
+            <button class="btn ghost mini" data-key-buy="${c.id}" data-n="1">×1</button>
+            <button class="btn ghost mini" data-key-buy="${c.id}" data-n="5">×5</button>
+            <button class="btn primary mini" data-key-buy="${c.id}" data-n="10">×10</button>
+          </div>
+        </div>`;
+      }).join('') || `<div class="empty-state">Ничего не найдено</div>`}
+    </div>
+  `;
+
+  const qi = box.querySelector('#key-q');
+  if (qi) {
+    qi.oninput = () => {
+      const v = qi.value;
+      keyFilter.q = v;
+      renderKeys();
+      const n = box.querySelector('#key-q');
+      if (n) { n.focus(); n.setSelectionRange(v.length, v.length); }
+    };
+  }
+  box.querySelectorAll('[data-only]').forEach(b => b.onclick = () => {
+    keyFilter.only = b.dataset.only;
+    renderKeys();
+  });
+  box.querySelectorAll('[data-key-buy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyKeysFlow(b.dataset.keyBuy, +b.dataset.n || 1);
+  });
+  box.querySelectorAll('[data-key-open]').forEach(card => card.onclick = () => {
+    const id = card.dataset.keyOpen;
+    if (!(s.keyStock[id] > 0)) { toast('Нет ключа', 'Купи ключ для этого кейса', 'bad'); return; }
+    if (!(s.caseStock[id] > 0)) {
+      go('cases');
+      toast('Кейс нужен тоже', 'Ключ есть, но кейса нет — купи его в «Кейсах»', 'bad');
+      return;
+    }
+    openCaseFlow(id);
+  });
+}
+
+/* покупка только ключей — сразу, без модалки «сколько кейсов» */
+function buyKeysFlow(caseId, count = 1) {
+  const c = G.cases.get(caseId);
+  if (!c) return;
+  if (!caseNeedsKey(c)) {
+    toast('Этому кейсу ключ не нужен', `${c.nru} открывается сразу`, 'bad');
+    return;
+  }
+  const n = Math.max(1, Math.floor(count));
+  const total = c.keyPrice * n;
+  if (G.state.money < total) {
+    toast('Не хватает денег', `Нужно ${fmtMoney(total)}`, 'bad');
+    return;
+  }
+  if (!spendMoney(total)) return;
+  G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + n;
+  G.state.stats.keysBought = (G.state.stats.keysBought || 0) + n;
+  Audio2.purchase ? Audio2.purchase() : Audio2.click();
+  saveGame();
+  toast(`Ключей куплено: ${n}`, `${c.nru.replace(/^Кейс /, '')} · −${fmtMoney(total)}`, 'good');
+  incTask('buy', n);
+  if (currentPage === 'cases') renderCases();
+  if (currentPage === 'keys') renderKeys();
+  updateNavBadges(); updateHeaderStats();
+  if (window.GameAch) window.GameAch.sync();
+}
+
+/* покупка кейсов пачкой (опционально с ключами) */
+function buyCaseFlow(caseId, withKey = true) {
+  const c = G.cases.get(caseId);
+  if (!c) return;
+  const needsKey = caseNeedsKey(c);
+  const addKey = withKey && needsKey;
+  const unit = c.price + (addKey ? c.keyPrice : 0);
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
+  askQty({
+    title: addKey ? 'Сколько кейсов с ключами?' : 'Сколько кейсов купить?',
+    info: `<b style="color:#fff">${c.nru}</b><br>кейс ${fmtMoney(c.price)}${addKey ? ` + ключ ${fmtMoney(c.keyPrice)}` : needsKey ? '' : ' · ключ не нужен'}`,
+    unit,
+    max: Math.min(999, Math.max(1, afford)),
+    onBuy: n => buyCase(caseId, n, withKey),
+  });
+}
+
+function buyCase(caseId, count = 1, withKey = true) {
+  const c = G.cases.get(caseId);
+  if (!c) return;
+  const needsKey = caseNeedsKey(c);
+  const addKey = withKey && needsKey;
+  const total = (c.price + (addKey ? c.keyPrice : 0)) * count;
+  if (!spendMoney(total)) return;
+  G.state.caseStock[caseId] = (G.state.caseStock[caseId] || 0) + count;
+  if (addKey) G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + count;
+  G.state.stats.casesBought = (G.state.stats.casesBought || 0) + count;
+  Audio2.click();
+  saveGame();
+  toast(`Куплено ×${count}`, `${c.nru}${addKey ? ' + ключ' : ''} · −${fmtMoney(total)}`, 'good');
+  if (currentPage === 'cases') renderCases();
+  if (currentPage === 'keys') renderKeys();
+  updateNavBadges(); updateHeaderStats();
+  if (window.GameAch) window.GameAch.sync();
+}
+
+/* ---------- содержимое кейса ---------- */
+function showCaseContents(caseId) {
+  const c = G.cases.get(caseId);
+  if (!c) return;
+  /* во время прокрутки второе окно только мешает — и раньше из него
+     можно было открыть кейс ещё раз и получить лишний дроп */
+  if (openBusy) return;
+  const groups = {};
+  const odds = {};
+  (GameMarket.caseOdds(caseId) || []).forEach(o => { odds[o.r] = o.pct; });
+  c.pool.forEach(p => { groups[p.r] = { w: p.w, pct: odds[p.r] != null ? odds[p.r] : p.w * 100, ids: p.items }; });
+  const order = RAR_LIST;
+  const have = G.state.caseStock[caseId] || 0;
+  const keys = caseNeedsKey(c) ? (G.state.keyStock[caseId] || 0) : 0;
+  const openable = caseOpenable(caseId);
+  const freeN = caseFreeCnt(caseId);
+
+  document.querySelector('#cm-img').src = 'assets/img/' + c.img;
+  document.querySelector('#cm-title').textContent = c.nru;
+  const totalItems = c.pool.reduce((a, p) => a + p.items.length, 0);
+  document.querySelector('#cm-sub').textContent =
+    `${totalItems} скинов · ${c.date}${have ? ` · в инвентаре: ${have}` : ''}${keys ? ` · ключей: ${keys}` : ''}${freeN ? ` · бесплатных: ${freeN}` : ''}${c.desc ? ' · ' + c.desc : ''}`;
+  document.querySelector('#cm-odds').innerHTML = order.filter(r => groups[r]).map(r => {
+    const rr = rarityOf(r);
+    return `<span class="pill" style="color:${rr.color};border-color:${rr.color}44;background:${rr.color}10">${rr.ru} · ${groups[r].pct.toFixed(groups[r].pct < 1 ? 2 : 1)}%</span>`;
+  }).join('');
+
+  const body = document.querySelector('#cm-body');
+  body.innerHTML = order.filter(r => groups[r]).map(r => {
+    const rr = rarityOf(r);
+    return `<div style="margin-bottom:18px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px">
+        <span style="width:8px;height:8px;border-radius:50%;background:${rr.color};box-shadow:0 0 8px ${rr.color}"></span>
+        <b style="font-size:12px;letter-spacing:.3px;color:${rr.color}">${rr.ru}</b>
+        <span class="muted" style="font-size:10.5px;font-weight:700">${groups[r].pct.toFixed(groups[r].pct < 1 ? 2 : 1)}% · ${groups[r].ids.length} шт.</span>
+      </div>
+      <div class="skins-grid">
+        ${groups[r].ids.map(id => {
+          const it = G.items.get(id);
+          if (!it) return '';
+          return `<div class="skin-tile" style="--c:${rr.color}" data-item="${id}">
+            <img src="${itemImg(it)}" alt="" decoding="async">
+            <div class="w">${it.w}</div>
+            <div class="s">${it.s}</div>
+            <div class="p">${fmt(priceOfEx(it, 'FT', false, null))} ₽</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
+
+  const btn = document.querySelector('#cm-open');
+  const needsKey = caseNeedsKey(c);
+  const priceFull = c.price + (needsKey ? c.keyPrice : 0);
+  btn.textContent = openable > 0
+    ? `Открыть · ${openable} шт.`
+    : `Купить и открыть · ${fmt(priceFull)} ₽`;
+  btn.onclick = () => {
+    closeOverlay('ov-contents');
+    if (openable < 1) {
+      if (!spendMoney(priceFull)) return;
+      G.state.caseStock[caseId] = (G.state.caseStock[caseId] || 0) + 1;
+      if (needsKey) G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + 1;
+      toast(needsKey ? 'Кейс и ключ куплены' : 'Кейс куплен', 'Открываем…');
+    }
+    setTimeout(() => openCaseFlow(caseId), 120);
+  };
+
+  body.querySelectorAll('[data-item]').forEach(t => t.onclick = () => showItem(t.dataset.item, null, false));
+  openOverlay('ov-contents');
+}
+
+/* =========================================================
+   РЫНОК
+   ========================================================= */
+const marketUI = {
+  q: '', rarity: 'all', cat: 'all', sort: 'price-desc', wear: 'FT', page: 1, per: 60,
+  weapon: 'all',      // конкретное оружие: AK-47, AWP, Karambit…
+  st: 'any',          // any | only | no — StatTrak™
+  minP: '', maxP: '', // цена в рублях
+  owned: 'any',       // any | yes | no — есть ли у меня
+  floats: false,      // только с известным float
+  trend: 'any',       // any | up | down
+  adv: false,         // раскрыты ли расширенные фильтры
+};
+
+/* сколько всего на рынке по текущим фильтрам — для счётчиков в фильтрах */
+function marketWeaponList() {
+  const map = new Map();
+  for (const it of G.itemList) map.set(it.w, (map.get(it.w) || 0) + 1);
+  return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
+}
+
+const MARKET_ACTIVE = () => {
+  let n = 0;
+  if (marketUI.rarity !== 'all') n++;
+  if (marketUI.cat !== 'all') n++;
+  if (marketUI.weapon !== 'all') n++;
+  if (marketUI.st !== 'any') n++;
+  if (marketUI.owned !== 'any') n++;
+  if (marketUI.trend !== 'any') n++;
+  if (marketUI.floats) n++;
+  if (String(marketUI.minP).trim()) n++;
+  if (String(marketUI.maxP).trim()) n++;
+  return n;
+};
+
+function renderMarket() {
+  const box = document.querySelector('#p-market');
+  renderProfile();
+  const filtered = filterMarketItems();
+  const shown = filtered.slice(0, marketUI.page * marketUI.per);
+
+  const rarCount = {};
+  const catCount = {};
+  let all = G.itemList;
+  all.forEach(i => { rarCount[i.r] = (rarCount[i.r] || 0) + 1; catCount[i.c] = (catCount[i.c] || 0) + 1; });
+
+  const weapons = marketWeaponList();
+  const active = MARKET_ACTIVE();
+  const anyFilter = active > 0 || !!marketUI.q.trim();
+
+  box.innerHTML = `
+    <div class="market-layout">
+      <div class="filters">
+        <div class="f-head">
+          <h3>Фильтры${active ? ` <b class="f-cnt">${active}</b>` : ''}</h3>
+          ${anyFilter ? '<button class="f-reset" id="m-reset">Сбросить</button>' : ''}
+        </div>
+
+        <div class="f-group">
+          <h4>Поиск по названию</h4>
+          <div class="search f-search">
+            <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+            <input id="m-q" placeholder="AK-47, Karambit, Printstream…" value="${marketUI.q.replace(/"/g, '&quot;')}">
+          </div>
+        </div>
+
+        <div class="f-group">
+          <h4>Оружие <span class="f-mini">${weapons.length}</span></h4>
+          <select class="select f-select" id="m-weapon">
+            <option value="all">Любое оружие</option>
+            ${weapons.map(([w, c]) => `<option value="${w}" ${marketUI.weapon === w ? 'selected' : ''}>${w} · ${c}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="f-group">
+          <h4>Цена, ₽</h4>
+          <div class="f-price">
+            <input class="f-inp" id="m-minp" type="number" min="0" placeholder="от" value="${marketUI.minP}">
+            <span>—</span>
+            <input class="f-inp" id="m-maxp" type="number" min="0" placeholder="до" value="${marketUI.maxP}">
+          </div>
+          <div class="f-chips">
+            ${[[0, 500], [500, 2000], [2000, 10000], [10000, 100000], [100000, 0]].map(([a, b]) => {
+              const on = String(marketUI.minP) === String(a) && String(marketUI.maxP) === (b ? String(b) : '');
+              const lbl = b ? `${a}–${b >= 1000 ? (b / 1000) + 'к' : b}` : `${a >= 1000 ? (a / 1000) + 'к' : a}+`;
+              return `<button class="f-chip ${on ? 'on' : ''}" data-pr="${a}:${b}">${lbl}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="f-group">
+          <h4>Редкость</h4>
+          <div class="rarity-list">
+            <div class="f-item ${marketUI.rarity === 'all' ? 'on' : ''}" data-r="all"><span class="f-dot" style="background:#8e9ab0"></span>Все<span class="cnt">${all.length}</span></div>
+            ${RAR_LIST.map(r => {
+              const rr = rarityOf(r);
+              return `<div class="f-item ${marketUI.rarity === r ? 'on' : ''}" data-r="${r}"><span class="f-dot" style="background:${rr.color};color:${rr.color}"></span>${rr.ru}<span class="cnt">${rarCount[r] || 0}</span></div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="f-group">
+          <h4>Категория</h4>
+          <div class="rarity-list">
+            ${[['all', 'Все', all.length], ['knife', 'Ножи', catCount.knife || 0], ['gloves', 'Перчатки', catCount.gloves || 0], ['weapon', 'Оружие', catCount.weapon || 0]].map(([k, n, c]) =>
+              `<div class="f-item ${marketUI.cat === k ? 'on' : ''}" data-c="${k}">${n}<span class="cnt">${c}</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div class="f-group">
+          <h4>Осмотр</h4>
+          <div class="rarity-list">
+            ${G.data.wear.map(w => `<div class="f-item ${marketUI.wear === w.code ? 'on' : ''}" data-w="${w.code}"><span class="f-dot" style="background:${w.color};color:${w.color}"></span>${w.ru}<span class="cnt">${w.short}</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div class="f-group">
+          <h4>Дополнительно</h4>
+          <div class="f-toggle ${marketUI.st === 'only' ? 'on' : ''}" data-st="only"><span class="f-sw"></span>Только StatTrak™</div>
+          <div class="f-toggle ${marketUI.st === 'no' ? 'on' : ''}" data-st="no"><span class="f-sw"></span>Без StatTrak™</div>
+          <div class="f-toggle ${marketUI.owned === 'yes' ? 'on' : ''}" data-owned="yes"><span class="f-sw"></span>Есть в инвентаре</div>
+          <div class="f-toggle ${marketUI.owned === 'no' ? 'on' : ''}" data-owned="no"><span class="f-sw"></span>Нет в инвентаре</div>
+          <div class="f-toggle ${marketUI.trend === 'up' ? 'on' : ''}" data-trend="up"><span class="f-sw"></span>Растёт в цене</div>
+          <div class="f-toggle ${marketUI.trend === 'down' ? 'on' : ''}" data-trend="down"><span class="f-sw"></span>Падает в цене</div>
+          <div class="f-toggle ${marketUI.floats ? 'on' : ''}" data-floats="1"><span class="f-sw"></span>Только с float</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="toolbar">
+          <select class="select" id="m-sort">
+            <option value="price-desc">Дорогие</option>
+            <option value="price-asc">Дешёвые</option>
+            <option value="trend-desc">Растут сильнее</option>
+            <option value="trend-asc">Падают сильнее</option>
+            <option value="name">По названию</option>
+            <option value="rarity">По редкости</option>
+            <option value="wear">По quality</option>
+          </select>
+          <div class="pill">${filtered.length} лотов · ${wearOf(marketUI.wear).short}</div>
+          ${active ? `<div class="pill accent">${active} ${plural(active, 'фильтр', 'фильтра', 'фильтров')}</div>` : ''}
+        </div>
+        ${marketOrdersHtml()}
+        <div class="mkt-grid" id="m-grid">
+          ${shown.map(it => marketCard(it)).join('') || `<div class="empty-state">Ничего не найдено</div>`}
+        </div>
+        ${filtered.length > shown.length ? `<div style="text-align:center;margin-top:18px"><button class="btn ghost" id="m-more">Показать ещё ${Math.min(marketUI.per, filtered.length - shown.length)}</button></div>` : ''}
+      </div>
+    </div>
+  `;
+
+  const ms = document.querySelector('#m-sort'); ms.value = marketUI.sort;
+  ms.onchange = () => { marketUI.sort = ms.value; marketUI.page = 1; renderMarket(); };
+
+  /* поиск */
+  const mq = document.querySelector('#m-q');
+  mq.oninput = () => {
+    marketUI.q = mq.value; marketUI.page = 1;
+    const v = mq.value; renderMarket();
+    const n = document.querySelector('#m-q'); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); }
+  };
+
+  /* оружие */
+  const mw = document.querySelector('#m-weapon');
+  if (mw) mw.onchange = () => { marketUI.weapon = mw.value; marketUI.page = 1; renderMarket(); };
+
+  /* цена от/до: сетка перерисовывается сразу (без потери фокуса),
+     счётчики и кнопки — после паузы в наборе */
+  const minI = document.querySelector('#m-minp');
+  const maxI = document.querySelector('#m-maxp');
+  let priceTimer = 0;
+  const repaintGrid = () => {
+    const g = document.querySelector('#m-grid');
+    if (!g) return;
+    const f = filterMarketItems();
+    g.innerHTML = f.slice(0, marketUI.page * marketUI.per).map(marketCard).join('')
+      || '<div class="empty-state">Ничего не найдено</div>';
+    bindMarketCards();
+  };
+  const onPriceInput = () => {
+    marketUI.minP = minI ? minI.value : marketUI.minP;
+    marketUI.maxP = maxI ? maxI.value : marketUI.maxP;
+    marketUI.page = 1;
+    repaintGrid();
+    clearTimeout(priceTimer);
+    priceTimer = setTimeout(() => {
+      if (!document.querySelector('#p-market')) return;
+      const focused = document.activeElement && document.activeElement.id;
+      const pos = document.activeElement && document.activeElement.selectionStart;
+      renderMarket();
+      const n = focused ? document.querySelector('#' + focused) : null;
+      if (n && n.focus) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }
+    }, 700);
+  };
+  if (minI) minI.oninput = onPriceInput;
+  if (maxI) maxI.oninput = onPriceInput;
+  if (minI) minI.onchange = onPriceInput;
+  if (maxI) maxI.onchange = onPriceInput;
+
+  /* быстрые диапазоны цены */
+  box.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => {
+    const [a, z] = b.dataset.pr.split(':');
+    marketUI.minP = a === '0' ? '' : a;
+    marketUI.maxP = z === '0' ? '' : z;
+    marketUI.page = 1; renderMarket();
+  });
+
+  /* редкость / категория / осмотр */
+  box.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { marketUI.rarity = x.dataset.r; marketUI.page = 1; renderMarket(); });
+  box.querySelectorAll('[data-c]').forEach(x => x.onclick = () => { marketUI.cat = x.dataset.c; marketUI.page = 1; renderMarket(); });
+  box.querySelectorAll('[data-w]').forEach(x => x.onclick = () => { marketUI.wear = x.dataset.w; marketUI.page = 1; renderMarket(); });
+
+  /* переключатели: повторный клик по включённому — выключить */
+  box.querySelectorAll('[data-st]').forEach(x => x.onclick = () => {
+    marketUI.st = marketUI.st === x.dataset.st ? 'any' : x.dataset.st;
+    marketUI.page = 1; renderMarket();
+  });
+  box.querySelectorAll('[data-owned]').forEach(x => x.onclick = () => {
+    marketUI.owned = marketUI.owned === x.dataset.owned ? 'any' : x.dataset.owned;
+    marketUI.page = 1; renderMarket();
+  });
+  box.querySelectorAll('[data-trend]').forEach(x => x.onclick = () => {
+    marketUI.trend = marketUI.trend === x.dataset.trend ? 'any' : x.dataset.trend;
+    marketUI.page = 1; renderMarket();
+  });
+  box.querySelectorAll('[data-floats]').forEach(x => x.onclick = () => {
+    marketUI.floats = !marketUI.floats; marketUI.page = 1; renderMarket();
+  });
+
+  /* сброс всех фильтров */
+  const rst = document.querySelector('#m-reset');
+  if (rst) rst.onclick = () => {
+    marketUI.q = ''; marketUI.rarity = 'all'; marketUI.cat = 'all'; marketUI.weapon = 'all';
+    marketUI.st = 'any'; marketUI.minP = ''; marketUI.maxP = ''; marketUI.owned = 'any';
+    marketUI.floats = false; marketUI.trend = 'any'; marketUI.page = 1;
+    renderMarket();
+  };
+
+  const more = document.querySelector('#m-more');
+  if (more) more.onclick = () => { marketUI.page++; renderMarket(); };
+
+  bindMarketCards();
+}
+
+/* карточки рынка перерисовываются отдельно (фильтр по цене) — вешаем обработчик каждый раз */
+function bindMarketCards() {
+  document.querySelectorAll('#p-market .mkt-card').forEach(card => {
+    card.onclick = () => showItem(card.dataset.id, marketUI.wear, true);
+  });
+  document.querySelectorAll('#p-market [data-ord-x]').forEach(b => {
+    b.onclick = e => {
+      e.stopPropagation();
+      if (GameMarket.cancelOrder(b.dataset.ordX)) renderMarket();
+    };
+  });
+  document.querySelectorAll('#p-market [data-ord-open]').forEach(r => {
+    r.onclick = () => {
+      const o = GameMarket.myOrders().find(x => x.oid === r.dataset.ordOpen);
+      if (o) showItem(o.id, o.wear, true, o.st, o.phase, o.pat, o.flt);
+    };
+  });
+}
+
+/* активные лоты и заявки со своей ценой */
+function marketOrdersHtml() {
+  const list = GameMarket.myOrders();
+  if (!list.length) return '';
+  const rows = list.map(o => {
+    const it = G.items.get(o.id);
+    if (!it) return '';
+    const rr = rarityOf(it.r);
+    const ref = GameMarket.orderRef(o.kind, o.id, o.wear, o.st, o.phase, o.pat, o.flt);
+    const sec = GameMarket.waitSeconds(o.kind, o.price, ref);
+    const isSell = o.kind === 'sell';
+    const oit = it;
+    return `<div class="ord-row" style="--c:${rr.color}" data-ord-open="${o.oid}">
+      <div class="ord-img"><img src="${itemImg(it)}" alt="" decoding="async"></div>
+      <div class="ord-body">
+        <div class="ord-name">${it.w}${it.s ? ' | ' + it.s : ''}</div>
+        <div class="ord-sub">
+          <span class="ord-tag ${isSell ? 'sell' : 'buy'}">${isSell ? 'Лот' : 'Заявка'}</span>
+          ${o.wear ? `<span>${wearOf(o.wear).short}</span>` : ''}
+          ${o.st ? '<span style="color:#ff8a4c">ST</span>' : ''}
+          ${o.phase ? `<span>${o.phase}</span>` : ''}
+          ${o.pat != null || o.flt != null ? `<span class="pat-line">${patBadge(oit, o.wear, o.flt, o.pat, o.phase)}</span>` : ''}
+          <span>×${o.count}</span>
+        </div>
+      </div>
+      <div class="ord-right">
+        <div class="ord-price">${fmt(o.price)} ₽</div>
+        <div class="ord-wait">ждать ${GameMarket.waitText(sec)}</div>
+      </div>
+      <button class="ord-x" data-ord-x="${o.oid}" title="Снять">${ISVG('cross')}</button>
+    </div>`;
+  }).join('');
+
+  const sells = list.filter(o => o.kind === 'sell').length;
+  const buys = list.length - sells;
+
+  return `<div class="ord-box">
+    <div class="ord-head">
+      <h4>Твои заявки <span>${list.length}</span></h4>
+      <div class="ord-tot">
+        ${sells ? `<span>лотов: ${sells}</span>` : ''}
+        ${buys ? `<span>покупок: ${buys}</span>` : ''}
+      </div>
+    </div>
+    <div class="ord-list">${rows}</div>
+  </div>`;
+}
+
+function filterMarketItems() {
+  const q = marketUI.q.trim().toLowerCase();
+  const minP = parseFloat(String(marketUI.minP).replace(/[^\d.]/g, '')) || 0;
+  const maxP = parseFloat(String(marketUI.maxP).replace(/[^\d.]/g, '')) || 0;
+  const w = marketUI.wear;
+  let list = G.itemList.filter(it => {
+    if (marketUI.rarity !== 'all' && it.r !== marketUI.rarity) return false;
+    if (marketUI.cat !== 'all' && it.c !== marketUI.cat) return false;
+    if (marketUI.weapon !== 'all' && it.w !== marketUI.weapon) return false;
+    if (marketUI.st === 'only' && !it.st) return false;
+    if (marketUI.st === 'no' && it.st) return false;
+    if (q && !nameHay(it).includes(q)) return false;
+    if (marketUI.owned === 'yes' && ownedCountOf(it.id) < 1) return false;
+    if (marketUI.owned === 'no' && ownedCountOf(it.id) > 0) return false;
+    if (marketUI.floats && !(it.fmin > 0 || it.fmax > 0)) return false;
+    const price = priceOfEx(it, w, false, null);
+    if (minP && price < minP) return false;
+    if (maxP && price > maxP) return false;
+    if (marketUI.trend === 'up' && GameMarket.marketTrend(it.id) < 0) return false;
+    if (marketUI.trend === 'down' && GameMarket.marketTrend(it.id) > 0) return false;
+    return true;
+  });
+  const price = it => priceOfEx(it, w, false, null);
+  const sorters = {
+    'price-desc': (a, b) => price(b) - price(a),
+    'price-asc': (a, b) => price(a) - price(b),
+    'trend-desc': (a, b) => GameMarket.marketTrend(b.id) - GameMarket.marketTrend(a.id),
+    'trend-asc': (a, b) => GameMarket.marketTrend(a.id) - GameMarket.marketTrend(b.id),
+    'name': (a, b) => (a.w + a.s).localeCompare(b.w + b.s, 'ru'),
+    'rarity': (a, b) => (rarityOf(b.r).ord - rarityOf(a.r).ord) || price(b) - price(a),
+    'wear': (a, b) => (b.fmin || 0) - (a.fmin || 0),
+  };
+  list.sort(sorters[marketUI.sort] || sorters['price-desc']);
+  return list;
+}
+
+function marketCard(it) {
+  const rr = rarityOf(it.r);
+  const p = priceOfEx(it, marketUI.wear, false, null);
+  const tr = GameMarket.marketTrend(it.id);
+  const owned = ownedCountOf(it.id);
+  return `<div class="mkt-card" style="--c:${rr.color}" data-id="${it.id}">
+    ${owned ? `<div class="mkt-own">×${owned}</div>` : ''}
+    <div class="mkt-img"><img src="${itemImg(it)}" alt="" decoding="async"></div>
+    <div class="mkt-w">${it.w}</div>
+    <div class="mkt-s">${it.s}</div>
+    <div class="mkt-row">
+      <div class="mkt-price">${fmt(p)} ₽</div>
+      <div class="mkt-chg ${tr >= 0 ? 'up' : 'down'}">${tr >= 0 ? '+' : ''}${tr.toFixed(1)}%</div>
+    </div>
+  </div>`;
+}
+
+function ownedCountOf(id) {
+  let n = 0;
+  for (const k in G.state.inv) {
+    if (parseKey(k).id === id) n += G.state.inv[k];
+  }
+  return n;
+}
+
+/* =========================================================
+   КАТАЛОГ СКИНОВ
+   ========================================================= */
+const skinsUI = { q: '', cat: 'all', rarity: 'all', page: 1, per: 80 };
+
+function renderSkins() {
+  const box = document.querySelector('#p-skins');
+  const q = skinsUI.q.trim().toLowerCase();
+  let list = G.itemList.filter(it => {
+    if (skinsUI.cat !== 'all' && it.c !== skinsUI.cat) return false;
+    if (skinsUI.rarity !== 'all' && it.r !== skinsUI.rarity) return false;
+    if (q && !nameHay(it).includes(q)) return false;
+    return true;
+  }).sort((a, b) => rarityOf(b.r).ord - rarityOf(a.r).ord || b.p - a.p);
+  const shown = list.slice(0, skinsUI.page * skinsUI.per);
+
+  box.innerHTML = `
+    <div class="toolbar">
+      <div class="search" style="max-width:380px">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="s-q" placeholder="Поиск скина" value="${skinsUI.q}">
+      </div>
+      <div class="seg" id="s-cat">
+        ${[['all', 'Все'], ['weapon', 'Оружие'], ['knife', 'Ножи'], ['gloves', 'Перчатки']].map(([k, n]) => `<button data-c="${k}" class="${skinsUI.cat === k ? 'on' : ''}">${n}</button>`).join('')}
+      </div>
+      <div class="pill">${list.length} ${plural(list.length, 'скин', 'скина', 'скинов')}</div>
+    </div>
+    <div class="chips" id="s-rar">
+      <div class="chip ${skinsUI.rarity === 'all' ? 'on' : ''}" data-r="all">Все редкости</div>
+      ${RAR_LIST.map(r => {
+        const rr = rarityOf(r);
+        return `<div class="chip ${skinsUI.rarity === r ? 'on' : ''}" data-r="${r}" style="${skinsUI.rarity === r ? '' : 'color:' + rr.color}">${rr.ru}</div>`;
+      }).join('')}
+    </div>
+    <div class="skins-grid">
+      ${shown.map(it => {
+        const rr = rarityOf(it.r);
+        return `<div class="skin-tile" style="--c:${rr.color}" data-id="${it.id}">
+          <img src="${itemImg(it)}" alt="" decoding="async">
+          <div class="w">${it.w}</div>
+          <div class="s">${it.s}</div>
+          <div class="p">${fmt(priceOfEx(it, 'FT', false, null))} ₽</div>
+        </div>`;
+      }).join('') || `<div class="empty-state">Ничего не найдено</div>`}
+    </div>
+    ${list.length > shown.length ? `<div style="text-align:center;margin-top:18px"><button class="btn ghost" id="s-more">Показать ещё</button></div>` : ''}
+  `;
+
+  const sq = document.querySelector('#s-q');
+  sq.oninput = () => { skinsUI.q = sq.value; skinsUI.page = 1; const v = sq.value; renderSkins(); const n = document.querySelector('#s-q'); n.focus(); n.setSelectionRange(v.length, v.length); };
+  box.querySelectorAll('#s-cat button').forEach(b => b.onclick = () => { skinsUI.cat = b.dataset.c; skinsUI.page = 1; renderSkins(); });
+  box.querySelectorAll('#s-rar .chip').forEach(b => b.onclick = () => { skinsUI.rarity = b.dataset.r; skinsUI.page = 1; renderSkins(); });
+  const more = document.querySelector('#s-more');
+  if (more) more.onclick = () => { skinsUI.page++; renderSkins(); };
+  box.querySelectorAll('.skin-tile').forEach(t => t.onclick = () => showItem(t.dataset.id, 'FT', true));
+}
+
+/* =========================================================
+   НАКЛЕЙКИ
+   ========================================================= */
+const stkUI = { q: '', type: 'all', tab: 'catalog', target: null, page: 1, per: 60 };
+
+function renderStickers() {
+  const box = document.querySelector('#p-stickers');
+  if (!G.stickers.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:60px">Наклейки не загружены</div>`;
+    return;
+  }
+  const q = stkUI.q.trim().toLowerCase();
+  const own = stickerEntries();
+  const types = [...new Set(G.stickers.map(s => s.tru))];
+
+  let list, total;
+  if (stkUI.tab === 'own') {
+    list = own.filter(e => !q || e.st.n.toLowerCase().includes(q) || (e.st.tour || '').toLowerCase().includes(q));
+    total = list.length;
+  } else {
+    let all = G.stickers.filter(s => {
+      if (stkUI.type !== 'all' && s.tru !== stkUI.type) return false;
+      if (q && !(s.n + ' ' + (s.tour || '')).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    all.sort((a, b) => b.p - a.p);
+    total = all.length;
+    list = all.slice(0, stkUI.page * stkUI.per);
+  }
+
+  const target = stkUI.target;
+  const targetHtml = target ? `
+    <div class="stk-target">
+      <div class="stk-target-visual" id="stk-preview"></div>
+      <div class="stk-target-info">
+        <div class="lbl">Наклеиваю на</div>
+        <div class="nm">${target.it.w}${target.it.s ? ' | ' + target.it.s : ''}</div>
+        <div class="wt">${wearOf(target.wear).short}${target.st ? ' · StatTrak™' : ''}${target.pat != null || target.flt != null ? ' · ' + patText(target.it, target.wear, target.flt, target.pat, target.phase) : ''} · ${fmtMoney(priceOfEx(target.it, target.wear, target.st, target.phase, target.pat, target.flt))}</div>
+        <div class="muted" style="font-size:11px;margin-top:8px">${stickerInvCount()
+          ? (stkUI.tab === 'own' ? 'Выбери наклейку ниже — она сразу появится на оружии' : 'Купи наклейку — она сразу ляжет на этот скин')
+          : 'Сначала купи наклейку в каталоге'}</div>
+        ${stickerInvCount() ? '' : `<button class="btn primary" style="margin-top:10px;padding:6px 14px;font-size:11.5px" id="stk-go-cat">Открыть каталог</button>`}
+        <button class="btn ghost" style="margin-top:10px;padding:6px 12px;font-size:11.5px" id="stk-untarget">Отменить выбор</button>
+      </div>
+    </div>` : `
+    <div class="stk-hint">
+      <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      Выбери скин во вкладке «Применить», чтобы увидеть, как ляжет наклейка
+    </div>`;
+
+  box.innerHTML = `
+    <div class="stk-head">
+      <div class="seg" id="stk-tabs">
+        <button data-t="catalog" class="${stkUI.tab === 'catalog' ? 'on' : ''}">Каталог (${G.stickers.length})</button>
+        <button data-t="own" class="${stkUI.tab === 'own' ? 'on' : ''}">Мои наклейки (${stickerInvCount()})</button>
+        <button data-t="apply" class="${stkUI.tab === 'apply' ? 'on' : ''}">Применить</button>
+      </div>
+      <div class="stk-stats">
+        <div class="stk-stat"><span>В коллекции</span><b>${stickerInvCount()}</b></div>
+        <div class="stk-stat"><span>Стоимость</span><b class="gold">${fmtMoney(stickerInvValue())}</b></div>
+      </div>
+    </div>
+
+    ${stkUI.tab === 'apply' ? renderStickerApply() : `
+      ${targetHtml}
+      <div class="toolbar" style="margin-top:14px">
+        <div class="search" style="max-width:360px">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <input id="stk-q" placeholder="Поиск: команда, игрок, турнир" value="${stkUI.q}">
+        </div>
+        ${stkUI.tab === 'catalog' ? `<select class="select" id="stk-type">
+          <option value="all">Все типы</option>
+          ${types.map(t => `<option value="${t}" ${stkUI.type === t ? 'selected' : ''}>${STK_KIND_RU[t] || t}</option>`).join('')}
+        </select>` : ''}
+        <div class="pill">${total} ${stickersWord(total)}</div>
+      </div>
+      ${list.length ? `<div class="stk-grid" id="stk-grid">
+        ${list.map(e => stkTile(e)).join('')}
+      </div>` : `<div class="empty-state" style="padding:50px">
+        ${stkUI.tab === 'own' ? 'У тебя пока нет наклеек' : 'Ничего не найдено'}
+        ${stkUI.tab === 'own' ? `<div style="margin-top:14px"><button class="btn primary stk-cat-btn" id="stk-go-cat-empty">Открыть каталог</button></div>` : ''}
+      </div>`}
+      ${list.length && list.length < total ? `<div style="text-align:center;margin-top:18px"><button class="btn ghost" id="stk-more">Показать ещё</button></div>` : ''}
+    `}
+  `;
+
+  document.querySelectorAll('#stk-tabs button').forEach(b => b.onclick = () => {
+    stkUI.tab = b.dataset.t; stkUI.page = 1; renderStickers();
+  });
+
+  const sq = document.querySelector('#stk-q');
+  if (sq) sq.oninput = () => {
+    stkUI.q = sq.value; stkUI.page = 1;
+    const v = sq.value; renderStickers();
+    const n = document.querySelector('#stk-q'); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); }
+  };
+  const sel = document.querySelector('#stk-type');
+  if (sel) sel.onchange = () => { stkUI.type = sel.value; stkUI.page = 1; renderStickers(); };
+  const more = document.querySelector('#stk-more');
+  if (more) more.onclick = () => { stkUI.page++; renderStickers(); };
+  ['#stk-go-cat', '#stk-go-cat-empty'].forEach(s => {
+    const b = document.querySelector(s);
+    if (b) b.onclick = () => { stkUI.tab = 'catalog'; stkUI.page = 1; stkUI.q = ''; renderStickers(); };
+  });
+  const unt = document.querySelector('#stk-untarget');
+  if (unt) unt.onclick = () => { stkUI.target = null; renderStickers(); };
+
+  box.querySelectorAll('.stk-tile').forEach(t => {
+    t.onclick = () => onStickerClick(t.dataset.id, t.dataset.k || null);
+  });
+
+  if (stkUI.tab === 'apply') bindStickerApply();
+  else if (target) drawStickerPreview();
+}
+
+function stkTile(e) {
+  const own = e.count != null;
+  const s = own ? e.st : e;
+  const count = own ? e.count : (G.state.stickerInv[s.id] || 0);
+  const canApply = stkUI.target && count > 0;
+  const foot = canApply
+    ? `<span class="stk-apply">Наклеить</span>`
+    : (own ? '' : (count ? `<span class="stk-owned">В коллекции</span>` : ''));
+  return `<div class="stk-tile ${canApply ? 'can-apply' : ''}" data-id="${s.id}" data-k="${own ? e.k || '' : ''}" title="${s.n}">
+    ${count ? `<div class="stk-cnt">×${count}</div>` : ''}
+    <div class="stk-img"><img src="assets/img/${s.img}" alt="" decoding="async"></div>
+    <div class="stk-nm">${stkNameRu(s)}</div>
+    <div class="stk-meta">${STK_KIND_RU[s.tru] || s.tru}${s.tour ? ' · ' + s.tour : ''}</div>
+    <div class="stk-foot">
+      <span class="stk-price">${fmt(s.p)} ₽</span>
+      ${foot}
+    </div>
+  </div>`;
+}
+
+function onStickerClick(id, k) {
+  const s = G.stickerMap.get(id);
+  if (!s) return;
+  if (stkUI.target && G.state.stickerInv[id] > 0) {
+    applyStickerToTarget(id);
+    return;
+  }
+  showStickerDetail(s);
+}
+
+/* превью: оружие + наклейки поверх */
+function drawStickerPreview(highlightId) {
+  const host = document.querySelector('#stk-preview');
+  const t = stkUI.target;
+  if (!host || !t) return;
+  const rr = rarityOf(t.it.r);
+  const list = appliedStickers(t.k);
+  host.innerHTML = `
+    <div class="stk-gun" style="--c:${rr.color}">
+      <img src="${itemImg(t.it)}" alt="">
+      <div class="stk-overlay">
+        ${list.map(a => `<img class="stk-on-gun" src="assets/img/${a.st.img}" alt=""
+          style="left:${a.x}%;top:${a.y}%;transform:translate(-50%,-50%) rotate(${a.rot}deg) scale(${a.scale || 1})"
+          title="${a.st.n}">`).join('')}
+      </div>
+    </div>
+    <div class="stk-gun-meta">
+      <b>${t.it.w}${t.it.s ? ' | ' + t.it.s : ''}</b>
+      <span>${list.length ? list.length + ' ' + stickersWord(list.length) + ' · ' + fmtMoney(appliedValue(t.k)) : 'Наклеек нет'}</span>
+    </div>`;
+}
+
+function applyStickerToTarget(id) {
+  const s = G.stickerMap.get(id);
+  const t = stkUI.target;
+  if (!s || !t) return;
+  // максимум 4 наклейки (как в CS2) — но по слотам
+  const slots = [
+    { x: 41, y: 43, rot: -4, scale: 1 },
+    { x: 59, y: 40, rot: 5, scale: 1 },
+    { x: 46, y: 58, rot: -2, scale: .92 },
+    { x: 62, y: 60, rot: 7, scale: .92 },
+  ];
+  const cur = G.state.applied[t.k] || [];
+  if (cur.length >= 4) {
+    toast('Уже 4 наклейки', 'Больше на один скин не клеится', 'bad');
+    return;
+  }
+  const slot = slots[cur.length];
+  if (!removeSticker(id, 1)) { toast('Нет наклейки', '', 'bad'); return; }
+  cur.push({ id, x: slot.x, y: slot.y, rot: slot.rot, scale: slot.scale, wear: 0 });
+  G.state.applied[t.k] = cur;
+  G.state.stats.stickersApplied = (G.state.stats.stickersApplied || 0) + 1;
+  saveGame();
+  Audio2.click();
+  toast('Наклейка наклеена', s.n, 'good');
+  if (window.GameAch) window.GameAch.sync();
+  renderStickers();
+}
+
+/* русское описание наклейки вместо обрезанного английского текста из API */
+const STK_EFF_RU = {
+  Holo: 'Голографическая', Foil: 'Фольгированная', Gold: 'Золотая',
+  Glitter: 'С блёстками', Lenticular: 'Лентикулярная', Embroidered: 'Вышитая',
+  Other: 'Особая',
+};
+const STK_KIND_RU = {
+  Team: 'Командная наклейка', Autograph: 'Автограф игрока',
+  'Событие': 'Наклейка события', 'Другая': 'Особые наклейки', 'Наклейка': 'Обычная наклейка',
+};
+
+function stkDescRu(s) {
+  const kind = STK_KIND_RU[s.tru] || 'Наклейка';
+  const eff = (STK_EFF_RU[s.eff] || '').toLowerCase();
+  const head = [kind, eff].filter(Boolean).join(' ');
+  const tour = s.tour ? ` с турнира <b>${s.tour}</b>` : '';
+  const lines = [`${head[0].toUpperCase() + head.slice(1)}${tour}.`];
+  lines.push('Клеится на любое оружие из инвентаря — до 4 наклеек на один скин. Соскобленная наклейка выглядит более потёртой.');
+  return lines.join(' ');
+}
+
+/* эффект наклейки по-русски: Holo → Голография, Foil, Ranked → Фольга, с рейтингом */
+function stkEffRu(eff) {
+  if (!eff) return '';
+  return eff.split(',').map(p => {
+    const k = p.trim();
+    const map = {
+      Holo: 'Голография', Foil: 'Фольга', Gold: 'Золото', Glitter: 'Блёстки',
+      Lenticular: 'Лентикуляр', Embroidered: 'Вышивка', Ranked: 'с рейтингом',
+      Other: 'Особая',
+    };
+    return map[k] || k;
+  }).join(', ');
+}
+
+/* название наклейки: переводим только маркеры эффектов, имена команд/игроков оставляем */
+function stkNameRu(s) {
+  return s.n.replace(/^Sticker \| /, '')
+    .replace(/\((Holo|Foil|Gold|Glitter|Lenticular|Embroidered|Ranked|Other)(,\s*(Ranked))?\)/g, (m, a, b) =>
+      '(' + stkEffRu(b ? a + ', Ranked' : a) + ')');
+}
+
+function showStickerDetail(s) {
+  const count = G.state.stickerInv[s.id] || 0;
+  const ov = document.querySelector('#ov-sticker');
+  const canApply = !!stkUI.target;
+  document.querySelector('#stk-detail').innerHTML = `
+    <div class="stk-d-head">
+      <div class="stk-d-img"><img src="assets/img/${s.img}" alt=""></div>
+      <div>
+        <h2>${stkNameRu(s)}</h2>
+        <div class="muted" style="font-size:12px;margin-top:4px">${STK_KIND_RU[s.tru] || s.tru}${s.tour ? ' · ' + s.tour : ''}</div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+          <span class="pill" style="color:${s.col};border-color:${s.col}55;background:${s.col}14">${stkEffRu(s.eff) || s.t}</span>
+          ${count ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${count}</span>` : ''}
+        </div>
+      </div>
+      <button class="icon-btn" data-close="ov-sticker">${ISVG('cross')}</button>
+    </div>
+    <div class="stk-d-body">
+      <div class="stk-d-price">${fmtMoney(s.p)}</div>
+      ${`<p class="muted" style="font-size:11.5px;line-height:1.6;margin-top:8px">${stkDescRu(s)}</p>`}
+      <div class="stk-d-actions">
+        <button class="btn primary" id="stk-buy">${canApply ? 'Купить и наклеить' : 'Купить'} · ${fmtMoney(s.p)}</button>
+        ${count ? `<button class="btn ghost" id="stk-sell">Продать · ${fmtMoney(Math.round(s.p * 0.75))}</button>` : ''}
+      </div>
+    </div>`;
+  document.querySelector('#stk-buy').onclick = () => {
+    buyStickerFlow(s, canApply);
+  };
+  const sellBtn = document.querySelector('#stk-sell');
+  if (sellBtn) sellBtn.onclick = () => {
+    if (!removeSticker(s.id, 1)) return;
+    addMoney(Math.round(s.p * 0.75));
+    G.state.stats.earned += Math.round(s.p * 0.75);
+    saveGame(); Audio2.click();
+    toast('Наклейка продана', '+' + fmtMoney(Math.round(s.p * 0.75)), 'good');
+    closeOverlay('ov-sticker'); renderStickers();
+  };
+  document.querySelectorAll('#ov-sticker [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-sticker'));
+  openOverlay('ov-sticker');
+}
+
+/* покупка наклеек пачкой */
+function buyStickerFlow(s, canApply) {
+  closeOverlay('ov-sticker');
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, s.p)));
+  askQty({
+    title: 'Сколько наклеек купить?',
+    info: `<b style="color:#fff">${stkNameRu(s)}</b><br>${fmtMoney(s.p)} за штуку${canApply ? '<br><span style="color:#2fd16b">Одна сразу ляжет на скин</span>' : ''}`,
+    unit: s.p,
+    max: Math.min(999, Math.max(1, afford)),
+    onBuy: n => {
+      const total = s.p * n;
+      if (!spendMoney(total)) return;
+      addSticker(s.id, n);
+      saveGame(); Audio2.click();
+      incTask('buy', n);
+      if (canApply) {
+        const t = stkUI.target;
+        if (G.state.stickerInv[s.id] > 0) applyStickerToTarget(s.id);
+        toast('Наклейка наклеена', `${stkNameRu(s)} → ${t ? t.it.w : ''}`, 'good');
+      } else {
+        toast(`Куплено ×${n}`, `${stkNameRu(s)} · −${fmtMoney(total)}`, 'good');
+        renderStickers();
+      }
+      updateHeaderStats(); updateNavBadges();
+      if (window.GameAch) window.GameAch.sync();
+    },
+  });
+}
+
+/* вкладка «Применить»: выбрать скин из инвентаря */
+function renderStickerApply() {
+  const entries = invEntries().filter(e => e.it.c === 'weapon');
+  const t = stkUI.target;
+  return `
+    ${t ? `<div class="stk-target">
+      <div class="stk-target-visual" id="stk-preview"></div>
+      <div class="stk-target-info">
+        <div class="lbl">Наклеиваю на</div>
+        <div class="nm">${t.it.w}${t.it.s ? ' | ' + t.it.s : ''}</div>
+        <div class="wt">${wearOf(t.wear).short}${t.st ? ' · StatTrak™' : ''}</div>
+        <div class="muted" style="font-size:11px;margin-top:8px">${stickerInvCount() ? 'Перейди во вкладку «Мои наклейки» и выбери наклейку' : 'Сначала купи наклейку в каталоге'}</div>
+        ${stickerInvCount() ? '' : `<button class="btn primary" style="margin-top:10px;padding:6px 14px;font-size:11.5px" id="stk-go-cat">В каталог наклеек</button>`}
+      </div>
+    </div>
+    <div class="stk-applied-list">
+      ${(G.state.applied[t.k] || []).map((a, i) => {
+        const st = G.stickerMap.get(a.id);
+        return `<div class="stk-applied-row">
+          <img src="assets/img/${st.img}" alt="">
+          <div class="n">${stkNameRu(st)}</div>
+          <div class="p">${fmtMoney(st.p)}</div>
+          <button class="btn ghost" style="padding:5px 10px;font-size:11px" data-remove="${i}">Снять</button>
+        </div>`;
+      }).join('') || `<div class="muted" style="font-size:12px;margin-top:10px">На этом скине пока нет наклеек</div>`}
+    </div>` : ''}
+    <div class="section-title" style="margin:18px 0 12px"><h2 style="font-size:14px">Выбери скин</h2><span class="muted" style="font-size:11.5px">${entries.length} в инвентаре</span></div>
+    <div class="stk-gun-grid">
+      ${entries.map(e => {
+        const rr = rarityOf(e.it.r);
+        const cnt = (G.state.applied[e.k] || []).length;
+        return `<div class="stk-gun-tile ${t && t.k === e.k ? 'sel' : ''}" style="--c:${rr.color}" data-gk="${encodeURIComponent(e.k)}">
+          <img src="${itemImg(e.it)}" alt="" decoding="async">
+          <div class="w">${e.it.w}</div>
+          <div class="s">${e.it.s}</div>
+          <div class="f">${wearOf(e.wear).short}${cnt ? ` · ${cnt} накл.` : ''}</div>
+        </div>`;
+      }).join('') || `<div class="empty-state" style="padding:40px">В инвентаре нет оружия — открой кейс</div>`}
+    </div>`;
+}
+
+function bindStickerApply() {
+  const pv = document.querySelector('#stk-preview');
+  if (pv) drawStickerPreview();
+  document.querySelectorAll('[data-gk]').forEach(el => el.onclick = () => {
+    const k = decodeURIComponent(el.dataset.gk);
+    const p = parseKey(k);
+    stkUI.target = { k, ...p, it: G.items.get(p.id) };
+    stkUI.tab = 'own';
+    renderStickers();
+  });
+  document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
+    const t = stkUI.target;
+    if (!t) return;
+    const arr = G.state.applied[t.k] || [];
+    const idx = +b.dataset.remove;
+    const rm = arr.splice(idx, 1)[0];
+    if (rm) addSticker(rm.id, 1);
+    if (!arr.length) delete G.state.applied[t.k];
+    saveGame();
+    toast('Наклейка снята', '', 'good');
+    renderStickers();
+  });
+}
+
+/* =========================================================
+   ПОКУПКА НЕСКОЛЬКИХ ШТУК (общая модалка)
+   ========================================================= */
+let qtyState = { title: '', info: '', unit: 0, qty: 1, max: 999, onBuy: null, total: null };
+
+function askQty(opts) {
+  qtyState = {
+    title: opts.title || 'Сколько купить?',
+    info: opts.info || '',
+    unit: opts.unit || 0,
+    qty: 1,
+    max: opts.max || 999,
+    onBuy: opts.onBuy,
+    total: opts.total || null,   // своя функция подсчёта суммы (для набора «кейс+ключ»)
+  };
+  const t = document.querySelector('#qty-title');
+  if (t) t.textContent = qtyState.title;
+  const i = document.querySelector('#qty-info');
+  if (i) i.innerHTML = qtyState.info;
+
+  const presets = document.querySelector('#qty-presets');
+  presets.innerHTML = [1, 5, 10, 25].filter(n => n <= qtyState.max)
+    .map(n => `<button class="btn ghost" data-qty="${n}">${n}</button>`).join('');
+
+  const inp = document.querySelector('#qty-input');
+  inp.max = String(qtyState.max);
+  inp.value = '1';
+
+  const paint = () => {
+    const el = document.querySelector('#qty-total');
+    const sum = qtyState.total ? qtyState.total(qtyState.qty) : qtyState.unit * qtyState.qty;
+    el.innerHTML = `Итого: <b>${fmtMoney(sum)}</b>`;
+    document.querySelector('#qty-input').value = String(qtyState.qty);
+    document.querySelector('#qty-buy').disabled = qtyState.qty < 1 || qtyState.qty > qtyState.max;
+  };
+  qtyState.paint = paint;
+
+  inp.oninput = () => {
+    qtyState.qty = clamp(parseInt(inp.value) || 1, 1, qtyState.max);
+    paint();
+  };
+  document.querySelector('#qty-minus').onclick = () => { qtyState.qty = clamp(qtyState.qty - 1, 1, qtyState.max); paint(); };
+  document.querySelector('#qty-plus').onclick = () => { qtyState.qty = clamp(qtyState.qty + 1, 1, qtyState.max); paint(); };
+  presets.querySelectorAll('[data-qty]').forEach(b => b.onclick = () => {
+    qtyState.qty = clamp(+b.dataset.qty, 1, qtyState.max); paint();
+  });
+  document.querySelector('#qty-buy').onclick = () => {
+    const n = qtyState.qty;
+    closeOverlay('ov-qty');
+    if (qtyState.onBuy) qtyState.onBuy(n);
+  };
+  paint();
+  openOverlay('ov-qty');
+}
+
+/* =========================================================
+   КОНТЕЙНЕРЫ
+   Всё, что вскрывается: сувенирные наборы, стикер-капсулы,
+   капсулы автографов, граффити-боксы, наборы нашивок,
+   значки и музыкальные боксы.
+   ========================================================= */
+const capUI = { q: '', sort: 'price-asc', kind: 'all' };
+
+const CONTAINER_KINDS = [
+  ['all', 'Все'],
+  ['souvenir', 'Сувениры'],
+  ['sticker', 'Стикер-капсулы'],
+  ['agent', 'Агенты'],
+  ['graffiti', 'Граффити'],
+  ['patch', 'Нашивки'],
+  ['pin', 'Значки'],
+  ['music', 'Музыка'],
+];
+
+const CONTAINER_TABS_RU = {
+  souvenir: 'Сувенирный набор', sticker: 'Стикер-капсула', graffiti: 'Граффити-бокс',
+  patch: 'Набор нашивок', pin: 'Набор значков', music: 'Музыкальный бокс',
+  agent: 'Набор агентов',
+};
+
+/* контейнер по id: новый каталог + старые сохранения с cap-* */
+function containerById(id) {
+  return G.containerMap.get(id) || G.capsuleMap.get(id) || null;
+}
+
+function containerCount(c) {
+  if (c.count) return c.count;
+  return (c.pool || []).reduce((s, g) => s + g.items.length, 0);
+}
+
+/* описание предмета из контейнера: скин, наклейка, граффити, нашивка, значок, музыка */
+function contMeta(id) {
+  const it = G.items.get(id);
+  if (it) {
+    const rr = rarityOf(it.r);
+    return {
+      kind: 'skin', id, img: itemImg(it), name: it.w + (it.s ? ' | ' + it.s : ''),
+      price: it.p, color: rr.color, sub: rr.ru, it,
+    };
+  }
+  const st = G.stickerMap.get(id);
+  if (st) {
+    return {
+      kind: 'sticker', id, img: 'assets/img/' + st.img, name: stkNameRu(st),
+      price: st.p, color: st.col || '#b0c3d9',
+      sub: stkEffRu(st.eff) || STK_KIND_RU[st.tru] || 'Наклейка',
+    };
+  }
+  const mi = G.miscMap.get(id);
+  if (mi) {
+    return {
+      kind: mi.kind || 'misc', id, img: 'assets/img/' + mi.img, name: mi.n,
+      price: mi.p, color: mi.col || '#b0c3d9', sub: mi.rar || '', misc: mi,
+    };
+  }
+  const mu = G.musicMap.get(id);
+  if (mu) {
+    return {
+      kind: 'music', id, img: 'assets/img/' + mu.img,
+      name: mu.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''),
+      price: mu.p, color: mu.st ? '#cf6a32' : '#ffc531',
+      sub: mu.st ? 'StatTrak™ · музыка' : 'Музыкальный набор',
+    };
+  }
+  const ag = G.agentMap.get(id);
+  if (ag) {
+    return {
+      kind: 'agent', id, img: 'assets/img/' + ag.img, name: ag.n,
+      price: ag.p, color: ag.col, sub: `${ag.rar} · агент`,
+    };
+  }
+  return null;
+}
+
+/* случайный предмет из контейнера по весам редкостей */
+function contRoll(c) {
+  const pool = (c.pool || []).filter(g => g.items.length);
+  if (!pool.length) return null;
+  let total = pool.reduce((s, g) => s + (g.w || 1), 0);
+  let r = Math.random() * total;
+  let bucket = pool[pool.length - 1];
+  for (const g of pool) {
+    if (r < (g.w || 1)) { bucket = g; break; }
+    r -= (g.w || 1);
+  }
+  const id = pick(bucket.items);
+  const meta = contMeta(id);
+  if (!meta) return null;
+  const dict = (c.items || []).find(x => x.id === id);
+  return { ...meta, rarity: bucket.r, wear: bucket.r === 'souvenir' ? null : 'FN', p: meta.price };
+}
+
+function contAllItems(c) {
+  const seen = new Set();
+  const out = [];
+  for (const g of (c.pool || [])) {
+    for (const id of g.items) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const m = contMeta(id);
+      if (m) out.push({ ...m, rarity: g.r });
+    }
+  }
+  out.sort((a, b) => b.price - a.price);
+  return out;
+}
+
+function capsuleWord(n) { return plural(n, 'контейнер', 'контейнера', 'контейнеров'); }
+
+/* ---------- каталог контейнеров ---------- */
+function renderCapsules() {
+  const box = document.querySelector('#p-capsules');
+  const all = G.containers.length ? G.containers : G.capsules;
+  if (!all.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:60px">Контейнеры не загружены</div>`;
+    return;
+  }
+
+  const q = capUI.q.trim().toLowerCase();
+  let list = all.filter(c => {
+    if (capUI.kind !== 'all' && c.kind !== capUI.kind) return false;
+    if (!q) return true;
+    return (c.n + ' ' + (c.en || '') + ' ' + (c.type || '')).toLowerCase().includes(q);
+  });
+  const sorters = {
+    'price-asc': (a, b) => (a.p || 0) - (b.p || 0),
+    'price-desc': (a, b) => (b.p || 0) - (a.p || 0),
+    'name': (a, b) => a.n.localeCompare(b.n, 'ru'),
+    'items': (a, b) => containerCount(b) - containerCount(a),
+  };
+  list = list.slice().sort(sorters[capUI.sort] || sorters['price-asc']);
+
+  const owned = Object.values(G.state.capsuleStock || {}).reduce((a, b) => a + b, 0);
+  const uniq = new Set(all.flatMap(c => (c.pool || []).flatMap(g => g.items))).size;
+
+  box.innerHTML = `
+    <div class="toolbar">
+      <div class="search" style="max-width:320px">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="cap-q" placeholder="Поиск: Cobblestone, Katowice, граффити…" value="${capUI.q}">
+      </div>
+      <select class="select" id="cap-sort">
+        <option value="price-asc">Сначала дешёвые</option>
+        <option value="price-desc">Сначала дорогие</option>
+        <option value="name">По названию</option>
+        <option value="items">Больше предметов</option>
+      </select>
+      <div class="pill">${list.length} ${capsuleWord(list.length)}${owned ? ` · у тебя ${owned}` : ''}</div>
+      <div class="pill">${fmt(uniq)} предметов внутри</div>
+    </div>
+
+    <div class="seg" id="cap-kinds" style="margin-bottom:16px;flex-wrap:wrap">
+      ${CONTAINER_KINDS.map(([k, n]) => {
+        const cnt = k === 'all' ? all.length : all.filter(c => c.kind === k).length;
+        if (!cnt) return '';
+        return `<button data-ck="${k}" class="${capUI.kind === k ? 'on' : ''}">${n} <b style="opacity:.55">${cnt}</b></button>`;
+      }).join('')}
+    </div>
+
+    <div class="cap-grid">
+      ${list.map(c => {
+        const have = G.state.capsuleStock[c.id] || 0;
+        return `<div class="cap-card" data-cap="${c.id}">
+          ${have ? `<div class="case-have">×${have}</div>` : ''}
+          <div class="cap-img"><img src="assets/img/${c.img}" alt="" decoding="async"></div>
+          <div class="cap-name">${c.n}</div>
+          <div class="cap-sub">${containerCount(c)} ${plural(containerCount(c), 'предмет', 'предмета', 'предметов')}${c.date ? ' · ' + String(c.date).split('/')[0] : ''}</div>
+          <div class="cap-foot">
+            <div class="case-price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg>${fmt(c.p)}</div>
+            <div class="cap-btns">
+              <button class="btn ghost mini" data-cap-buy="${c.id}" title="Купить">
+                <svg viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6.2 5l1.5 8.4a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 5z" fill="currentColor"/></svg>
+              </button>
+              <button class="btn primary mini" data-cap-open="${c.id}" title="Открыть">Открыть</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+
+  const sq = document.querySelector('#cap-q');
+  sq.oninput = () => {
+    capUI.q = sq.value;
+    const v = sq.value;
+    renderCapsules();
+    const n = document.querySelector('#cap-q');
+    if (n) { n.focus(); n.setSelectionRange(v.length, v.length); }
+  };
+  const ss = document.querySelector('#cap-sort');
+  ss.value = capUI.sort;
+  ss.onchange = () => { capUI.sort = ss.value; renderCapsules(); };
+  box.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => {
+    capUI.kind = b.dataset.ck;
+    renderCapsules();
+  });
+
+  box.querySelectorAll('[data-cap]').forEach(card => {
+    card.onclick = e => {
+      if (e.target.closest('button')) return;
+      showCapsuleDetail(card.dataset.cap);
+    };
+  });
+  box.querySelectorAll('[data-cap-buy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyCapsuleFlow(b.dataset.capBuy);
+  });
+  box.querySelectorAll('[data-cap-open]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    openCapsuleFlow(b.dataset.capOpen);
+  });
+}
+
+function buyCapsuleFlow(id) {
+  const c = containerById(id);
+  if (!c) return;
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, c.p)));
+  askQty({
+    title: 'Сколько купить?',
+    info: `<b style="color:#fff">${c.n}</b> · ${fmtMoney(c.p)} за штуку`,
+    unit: c.p,
+    max: Math.min(999, Math.max(1, afford)),
+    onBuy: n => {
+      const total = c.p * n;
+      if (!spendMoney(total)) return;
+      G.state.capsuleStock[id] = (G.state.capsuleStock[id] || 0) + n;
+      G.state.stats.capsulesBought = (G.state.stats.capsulesBought || 0) + n;
+      saveGame(); Audio2.click();
+      toast(`Куплено ×${n}`, `${c.n} · −${fmtMoney(total)}`, 'good');
+      incTask('buy', n);
+      renderCapsules(); updateHeaderStats(); updateNavBadges();
+      if (window.GameAch) window.GameAch.sync();
+    },
+  });
+}
+
+function openCapsuleFlow(id) {
+  const c = containerById(id);
+  if (!c) return;
+  if (openBusy) return;
+  const have = G.state.capsuleStock[id] || 0;
+  if (have < 1) {
+    /* раньше здесь молча покупался один набор и сразу вскрывался —
+       из-за этого казалось, что «Купить» = «Открыть».
+       Теперь просто открываем выбор количества для покупки. */
+    toast('Набора нет в запасе', 'Выбери, сколько купить', 'bad');
+    buyCapsuleFlow(id);
+    return;
+  }
+  if (have === 1) { openContainers(id, 1); return; }
+  askQty({
+    title: 'Сколько открыть?',
+    info: `В наличии <b style="color:#fff">${have}</b> × ${c.n}`,
+    unit: 0,
+    max: have,
+    total: () => 0,
+    onBuy: n => openContainers(id, n),
+  });
+  const tot = document.querySelector('#qty-total');
+  if (tot) tot.innerHTML = 'Вскрываем из инвентаря — бесплатно';
+}
+
+/* выдача награды в нужный инвентарь */
+function contGive(drop) {
+  const s = G.state;
+  if (drop.kind === 'skin') {
+    const w = GameMarket.rollWearFor(drop.it);
+    const gp = window.GamePatterns;
+    const pat = gp ? gp.rollTemplate() : null;
+    const phase = gp ? gp.rollPhase(drop.it) : null;
+    const flt = gp ? gp.rollFloat(drop.it, w.wear) : null;
+    addItem(drop.id, w.wear, false, phase, pat, flt);
+    drop.pat = pat; drop.phase = phase; drop.flt = flt;
+    return w.wear;
+  }
+  if (drop.kind === 'sticker') { addSticker(drop.id, 1); return null; }
+  if (drop.kind === 'music') { s.musicOwned[drop.id] = (s.musicOwned[drop.id] || 0) + 1; return null; }
+  if (drop.kind === 'agent') { s.agentsOwned[drop.id] = (s.agentsOwned[drop.id] || 0) + 1; return null; }
+  s.miscInv[drop.id] = (s.miscInv[drop.id] || 0) + 1;
+  return null;
+}
+
+/* ---------- анимация прокрутки (общая для кейсов и капсул) ----------
+   Длительность одна для всех: и одиночная лента, и пачка из 10 крутятся
+   одинаково долго — раньше каждая следующая лента ехала дольше и это
+   выглядело рвано. */
+const REEL_DUR = 6800;
+
+function runReelOpen(cfg) {
+  const gen = openGen;
+  document.querySelector('#open-eyebrow').textContent = cfg.eyebrow || 'Открытие';
+  document.querySelector('#open-title').textContent = cfg.title || '';
+  document.querySelector('#open-rate').innerHTML = (cfg.rates || []).map(r =>
+    `<div class="rate-pill" style="color:${r.color}"><i></i>${r.label}</div>`).join('');
+  const reels = document.querySelector('#reels');
+  reels.innerHTML = '';
+  const res = document.querySelector('#open-result');
+  res.innerHTML = '';
+  res.classList.remove('show');
+  document.querySelector('#open-actions').innerHTML = `<button class="btn ghost" id="open-skip">Пропустить</button>`;
+  openOverlay('ov-open');
+
+  const winners = cfg.cards;
+  const single = winners.length === 1;
+  const reelEls = [];
+  for (let i = 0; i < winners.length; i++) {
+    const r = el('div', 'reel' + (single ? ' single' : ''));
+    r.innerHTML = `<div class="reel-track"></div><div class="reel-fade-l"></div><div class="reel-fade-r"></div><div class="reel-needle"></div>`;
+    reels.appendChild(r);
+    reelEls.push(r);
+  }
+
+  let finished = 0;
+  const skippable = [];
+  const total = cfg.totalRuns;
+
+  winners.forEach((win, idx) => {
+    const reel = reelEls[idx];
+    const track = reel.querySelector('.reel-track');
+    const cardW = single ? 142 : 84;
+    const gap = 8;
+    const step = cardW + gap;
+    const count = single ? 66 : 42;
+    const winIndex = single ? 34 : 26;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const it = i === winIndex ? win : pick(cfg.filler);
+      frag.appendChild(makeReelCardGeneric(it, i === winIndex, single));
+    }
+    track.appendChild(frag);
+
+    const vw = reel.clientWidth;
+    const winnerCenter = winIndex * step + cardW / 2;
+    const jitter = (Math.random() * 2 - 1) * (cardW * 0.28);
+    const targetX = vw / 2 - winnerCenter + jitter;
+    const dur = REEL_DUR;
+    const start = performance.now();
+
+    const state = { done: false };
+    state.finalize = () => {
+      if (state.done) return;
+      state.done = true;
+      if (gen !== openGen) return;
+      track.style.transform = `translateX(${targetX}px)`;
+      const winCard = track.children[winIndex];
+      if (winCard) winCard.classList.add('win');
+      finished++;
+      if (finished >= winners.length) setTimeout(() => { if (gen === openGen) cfg.onDone(); }, 650);
+    };
+    skippable.push(state);
+    setTimeout(() => state.finalize(), dur + 900);
+
+    function frame(now) {
+      if (state.done) return;
+      const p = Math.min((now - start) / dur, 1);
+      const e = 1 - Math.pow(1 - p, 4.6);
+      track.style.transform = `translateX(${targetX * e}px)`;
+      if (1 - p > 0.06 && Math.random() < 0.28) Audio2.tick(900 + Math.random() * 500, 0.018, 0.028);
+      if (p < 1) requestAnimationFrame(frame);
+      else state.finalize();
+    }
+    requestAnimationFrame(frame);
+  });
+
+  document.querySelector('#open-skip').onclick = () => skippable.forEach(s => s.finalize());
+  return { skip: () => skippable.forEach(s => s.finalize()) };
+}
+
+function makeReelCardGeneric(it, win, single) {
+  const e = el('div', 'r-card', `
+    <img src="${it.img}" alt="" decoding="async">
+    <div class="w">${it.w || ''}</div>
+    <div class="bar" style="background:${it.color || '#b0c3d9'}"></div>
+  `);
+  e.style.setProperty('--c', it.color || '#b0c3d9');
+  return e;
+}
+
+/* ---------- вскрытие ---------- */
+function openContainers(id, n) {
+  const c = containerById(id);
+  if (!c) return;
+  const have = G.state.capsuleStock[id] || 0;
+  n = Math.min(n, have);
+  if (n < 1) return;
+  if (openBusy) { closeOverlay('ov-pack'); return; }
+  openBusy = true;
+  const gen = openGen;
+
+  /* сначала выдаём всё, чтобы сейв был консистентен */
+  G.state.capsuleStock[id] -= n;
+  if (G.state.capsuleStock[id] <= 0) delete G.state.capsuleStock[id];
+
+  const drops = [];
+  for (let i = 0; i < n; i++) {
+    let d = null;
+    for (let t = 0; t < 8 && !d; t++) d = contRoll(c);
+    if (!d) continue;
+    d.wearGot = contGive(d);
+    drops.push(d);
+  }
+  if (!drops.length) { toast('В наборе нет предметов', '', 'bad'); openBusy = false; return; }
+
+  G.state.stats.opened += drops.length;
+  G.state.stats.capsulesOpened = (G.state.stats.capsulesOpened || 0) + drops.length;
+  G.state.stats.miscBought = G.state.stats.miscBought || 0;
+  addXP(6 * drops.length);
+  if (window.GameAch) window.GameAch.sync(true);
+  saveGame();
+  updateHeaderStats(); updateNavBadges();
+
+  const best = drops.slice().sort((a, b) => b.price - a.price)[0];
+
+  const showResults = () => {
+    openBusy = false;
+    Audio2.chime();
+    document.querySelector('#open-eyebrow').textContent = 'Результат';
+    document.querySelector('#open-title').textContent = `${c.n} · ${drops.length} шт.`;
+    document.querySelector('#reels').innerHTML = '';
+    const res = document.querySelector('#open-result');
+    res.innerHTML = drops.slice(0, 24).map((d, i) => `
+      <div class="res-card" style="--c:${d.color};animation-delay:${i * 45}ms">
+        <img src="${d.img}" alt="">
+        <div class="w">${d.name}</div>
+        <div class="muted" style="font-size:9px;font-weight:800">${d.wearGot || d.sub || ''}</div>
+        ${d.kind === 'skin' && d.it && (d.pat != null || d.flt != null) ? `<div class="pat-line" style="justify-content:center">${patBadge(d.it, d.wearGot, d.flt, d.pat, d.phase)}</div>` : ''}
+        <div class="p">${fmt(d.price)} ₽</div>
+      </div>`).join('');
+    res.classList.add('show');
+    const totalVal = drops.reduce((a, d) => a + d.price, 0);
+    document.querySelector('#open-actions').innerHTML = `
+      <div class="pill" style="font-size:12px">Всего: <b style="color:var(--acc);margin-left:4px">${fmtMoney(totalVal)}</b></div>
+      <button class="btn ghost" id="open-inv">В инвентарь</button>
+      <button class="btn primary" id="open-again">${(G.state.capsuleStock[id] || 0) > 0 ? 'Открыть ещё' : 'Купить ещё'}</button>
+    `;
+    if (best.price > 20000) toast('Крупная находка!', `${best.name} · ${fmtMoney(best.price)}`, 'gold');
+    document.querySelector('#open-inv').onclick = () => { closeOverlay('ov-open'); go('inventory'); };
+    document.querySelector('#open-again').onclick = () => {
+      closeOverlay('ov-open');
+      setTimeout(() => openCapsuleFlow(id), 140);
+    };
+    updateNavBadges(); updateHeaderStats();
+    if (currentPage === 'capsules') renderCapsules();
+    if (currentPage === 'inventory') renderInventory();
+  };
+
+  if (!G.state.settings.animations || G.state.settings.instantOpen) {
+    Audio2.playOpen();
+    if (G.state.settings.instantOpen) showResults();
+    else { openOverlay('ov-open'); showResults(); }
+    return;
+  }
+
+  Audio2.playOpen();
+  const filler = contAllItems(c).slice(0, 60);
+  runReelOpen({
+    eyebrow: CONTAINER_TABS_RU[c.kind] || 'Открытие',
+    title: n > 1 ? `${c.n} × ${n}` : c.n,
+    rates: (c.pool || []).map(g => ({ color: rarityOf(g.r).color, label: `${rarityOf(g.r).ru} ${(g.w * 100).toFixed(g.w * 100 < 1 ? 2 : 1)}%` })),
+    cards: drops.map(d => ({ img: d.img, w: d.name.split(' | ').slice(-1)[0], color: d.color })),
+    filler: filler.length ? filler.map(f => ({ img: f.img, w: f.name.split(' | ').slice(-1)[0], color: f.color })) : [{ img: 'assets/img/' + c.img, w: '', color: '#b0c3d9' }],
+    totalRuns: drops.length,
+    onDone: showResults,
+  });
+}
+
+/* ---------- детали контейнера ---------- */
+function showCapsuleDetail(id) {
+  const c = containerById(id);
+  if (!c) return;
+  const have = G.state.capsuleStock[id] || 0;
+  const items = contAllItems(c);
+  const best = items[0];
+  const groups = {};
+  for (const it of items) (groups[it.rarity] = groups[it.rarity] || []).push(it);
+  const totalW = (c.pool || []).reduce((s, g) => s + (g.w || 1), 0) || 1;
+
+  document.querySelector('#pack-modal').innerHTML = `
+    <div class="pm-head">
+      <div class="pm-case"><img src="assets/img/${c.img}" alt=""><div><h2>${c.n}</h2><p>${items.length} ${plural(items.length, 'предмет', 'предмета', 'предметов')} · ${fmtMoney(c.p)}${have ? ` · в инвентаре: ${have}` : ''}</p></div></div>
+      <button class="icon-btn" data-close="ov-pack">${ISVG('cross')}</button>
+    </div>
+    <div class="pm-body">
+      <div class="cap-detail-top">
+        <img class="cap-detail-img" src="assets/img/${c.img}" alt="">
+        <div class="cap-detail-info">
+          <div class="db-l">Лучшее внутри</div>
+          ${best ? `<div class="cap-best-row">
+            <img src="${best.img}" alt="">
+            <div><b>${best.name}</b><span>${fmtMoney(best.price)}</span></div>
+          </div>` : ''}
+          <div class="muted" style="font-size:11.5px;line-height:1.6;margin-top:8px">
+            ${CONTAINER_TABS_RU[c.kind] || 'Контейнер'} · ${items.length} ${plural(items.length, 'предмет', 'предмета', 'предметов')}.
+            Открытие даёт один случайный предмет.
+          </div>
+          <div class="pm-odds" style="margin-top:10px">
+            ${(c.pool || []).map(g => {
+              const rr = rarityOf(g.r);
+              return `<span class="pill" style="color:${rr.color};border-color:${rr.color}44;background:${rr.color}10">${rr.ru} · ${((g.w / totalW) * 100).toFixed((g.w / totalW) * 100 < 1 ? 2 : 1)}%</span>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="section-title" style="margin:16px 0 10px"><h2 style="font-size:13px">Содержимое</h2><span class="muted" style="font-size:11px">${items.length > 48 ? 'топ-48 по цене' : 'по цене'}</span></div>
+      <div class="stk-grid pack-scroll">
+        ${items.slice(0, 48).map(s => `<div class="stk-tile" data-cont-item="${s.id}">
+          <div class="stk-img"><img src="${s.img}" alt="" decoding="async"></div>
+          <div class="stk-nm">${s.name}</div>
+          <div class="stk-meta">${s.sub || ''}</div>
+          <div class="stk-foot"><span class="stk-price" style="color:${s.color}">${fmt(s.price)} ₽</span></div>
+        </div>`).join('')}
+      </div>
+      ${items.length > 48 ? `<div class="muted" style="font-size:11px;margin-top:8px">Показаны 48 самых дорогих из ${items.length}. Остальные тоже могут выпасть.</div>` : ''}
+    </div>
+    <div class="pm-foot">
+      <div class="pm-odds">
+        <span class="pill">Предметов: ${items.length}</span>
+        <span class="pill" style="color:#ffb020;border-color:#ffb02044">Цена: ${fmtMoney(c.p)}</span>
+      </div>
+      <div class="pm-btns">
+        <button class="btn ghost" data-close="ov-pack">Закрыть</button>
+        <button class="btn ghost" id="pack-buy">Купить${c.p ? ' · ' + fmt(c.p) : ''}</button>
+        <button class="btn primary" id="pack-open">${have ? `Открыть · ${have} шт.` : 'Купить'}</button>
+      </div>
+    </div>`;
+
+  document.querySelectorAll('#ov-pack [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-pack'));
+  document.querySelector('#pack-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyCapsuleFlow(id), 120); };
+  document.querySelector('#pack-open').onclick = () => {
+    closeOverlay('ov-pack');
+    /* если в запасе пусто — не открываем, а ведём в покупку */
+    if (!(G.state.capsuleStock[id] || 0)) { setTimeout(() => buyCapsuleFlow(id), 120); return; }
+    setTimeout(() => openCapsuleFlow(id), 120);
+  };
+
+  document.querySelectorAll('#ov-pack [data-cont-item]').forEach(t => t.onclick = () => {
+    const sid = t.dataset.contItem;
+    const st = G.stickerMap.get(sid);
+    if (st) { showStickerDetail(st); return; }
+    const it = G.items.get(sid);
+    if (it) { showItem(it.id, 'FT', true); return; }
+    const mu = G.musicMap.get(sid);
+    if (mu) { showMusicDetail(sid); return; }
+    const mi = G.miscMap.get(sid);
+    if (mi && typeof showMiscDetail === 'function') showMiscDetail(sid);
+  });
+  openOverlay('ov-pack');
+}
+
+
+/* ---- русские описания агентов и музыки ---- */
+const AG_COLL_RU = {
+  'Broken Fang Agents': 'агентов «Сломанный клык»',
+  'Operation Riptide Agents': 'агентов операции «Рифтайд»',
+  'Shattered Web Agents': 'агентов операции «Разбитая сеть»',
+};
+const AG_COLL_TITLE = {
+  'Broken Fang Agents': 'Сломанный клык',
+  'Operation Riptide Agents': 'Операция «Рифтайд»',
+  'Shattered Web Agents': 'Разбитая сеть',
+};
+
+function agentDescRu(a) {
+  const side = a.teamRu === 'Террористы' ? 'террорист' : 'боец спецназа';
+  const coll = AG_COLL_RU[a.coll] || 'агентов';
+  const name = a.n.split(' | ')[0];
+  const outfit = a.n.split(' | ')[1];
+  const lines = [];
+  lines.push(`${name} — ${side} из коллекции ${coll}${outfit ? `, отряд «${outfit}»` : ''}.`);
+  lines.push('Модель агента для игры за свою сторону: видна всем в матче и не влияет на баланс.');
+  return lines.join(' ');
+}
+
+function musicDescRu(m) {
+  const lines = [];
+  if (m.st) {
+    lines.push('StatTrak™-набор: считает официальные MVPs, пока набор надет.');
+  } else {
+    lines.push('Музыкальный набор заменяет музыку меню, конца раунда и победы в матче.');
+  }
+  lines.push('Звук слышишь только ты — остальные игроки слышат свой набор.');
+  return lines.join(' ');
+}
+
+/* =========================================================
+   АГЕНТЫ
+   ========================================================= */
+const agUI = { q: '', team: 'all', sort: 'price-desc' };
+
+function catIcon(c) {
+  return c === 'knife' ? ISVG('knife') : c === 'gloves' ? ISVG('gloves') : ISVG('gun');
+}
+
+function renderAgents() {
+  const box = document.querySelector('#p-agents');
+  if (!G.agents.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:60px">Агенты не загружены</div>`;
+    return;
+  }
+  const q = agUI.q.trim().toLowerCase();
+  let list = G.agents.filter(a => {
+    if (agUI.team !== 'all' && a.teamRu !== agUI.team) return false;
+    if (q && !(a.n + ' ' + (a.coll || '')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const sorters = {
+    'price-desc': (a, b) => b.p - a.p,
+    'price-asc': (a, b) => a.p - b.p,
+    'name': (a, b) => a.n.localeCompare(b.n),
+    'rarity': (a, b) => b.ord - a.ord || b.p - a.p,
+  };
+  list = list.slice().sort(sorters[agUI.sort] || sorters['price-desc']);
+  const owned = Object.values(G.state.agentsOwned || {}).reduce((a, b) => a + b, 0);
+
+  box.innerHTML = `
+    <div class="toolbar">
+      <div class="search" style="max-width:320px">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="ag-q" placeholder="Поиск агента или коллекции" value="${agUI.q}">
+      </div>
+      <div class="seg" id="ag-team">
+        ${[['all', 'Все'], ['Террористы', 'Террористы'], ['Спецназ', 'Спецназ']].map(([k, n]) =>
+          `<button data-team="${k}" class="${agUI.team === k ? 'on' : ''}">${n}</button>`).join('')}
+      </div>
+      <select class="select" id="ag-sort">
+        <option value="price-desc">Сначала дорогие</option>
+        <option value="price-asc">Сначала дешёвые</option>
+        <option value="rarity">По редкости</option>
+        <option value="name">По названию</option>
+      </select>
+      <div class="pill">${G.agents.length} ${plural(G.agents.length, 'агент', 'агента', 'агентов')}${owned ? ` · у тебя ${owned}` : ''}</div>
+    </div>
+
+    <div class="agent-grid">
+      ${list.map(a => {
+        const have = G.state.agentsOwned[a.id] || 0;
+        const worn = G.state.profile.av === a.id;
+        return `<div class="agent-card ${worn ? 'worn' : ''}" style="--c:${a.col}" data-ag="${a.id}">
+          ${have ? `<div class="case-have">×${have}</div>` : ''}
+          ${worn ? '<div class="agent-worn-tag">на аватаре</div>' : ''}
+          <div class="agent-img"><span class="agent-team ${a.teamRu === 'Террористы' ? 't' : 'ct'}">${a.teamRu === 'Террористы' ? 'T' : 'CT'}</span><img src="assets/img/${a.img}" alt="" decoding="async"></div>
+          <div class="agent-name">${a.n.split(' | ')[0]}</div>
+          <div class="agent-coll">${a.n.split(' | ')[1] || a.coll || ''}</div>
+          <div class="agent-rar" style="color:${a.col}">${a.rar}</div>
+          <div class="agent-foot">
+            <div class="case-price">${fmt(a.p)} ₽</div>
+            ${have
+              ? `<button class="btn ${worn ? 'ghost' : 'primary'} mini" data-ag-wear="${a.id}">${worn ? 'Надет' : 'Надеть'}</button>`
+              : `<button class="btn primary mini" data-ag-buy="${a.id}">Купить</button>`}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+
+  const sq = document.querySelector('#ag-q');
+  sq.oninput = () => { agUI.q = sq.value; const v = sq.value; renderAgents(); const n = document.querySelector('#ag-q'); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
+  document.querySelectorAll('#ag-team button').forEach(b => b.onclick = () => { agUI.team = b.dataset.team; renderAgents(); });
+  const ss = document.querySelector('#ag-sort');
+  ss.value = agUI.sort;
+  ss.onchange = () => { agUI.sort = ss.value; renderAgents(); };
+
+  box.querySelectorAll('[data-ag]').forEach(card => card.onclick = e => {
+    if (e.target.closest('button')) return;
+    showAgentDetail(card.dataset.ag);
+  });
+  box.querySelectorAll('[data-ag-buy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyAgentFlow(b.dataset.agBuy);
+  });
+  /* надеть агента аватаром прямо из каталога */
+  box.querySelectorAll('[data-ag-wear]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const A = ACH();
+    if (!A) return;
+    if (A.setAva(b.dataset.agWear) === false) { toast('Недоступно', 'Этого агента нет в коллекции', 'bad'); return; }
+    Audio2.click();
+    const a = G.agentMap.get(b.dataset.agWear);
+    toast('Агент надет', a ? a.n : '', 'good');
+    renderAgents(); renderProfile();
+  });
+}
+
+function buyAgentFlow(id) {
+  const a = G.agentMap.get(id);
+  if (!a) return;
+  const afford = Math.max(1, Math.floor(G.state.money / a.p));
+  askQty({
+    title: 'Сколько агентов купить?',
+    info: `<b style="color:#fff">${a.n}</b> · ${fmtMoney(a.p)} за штуку`,
+    unit: a.p,
+    max: Math.min(999, Math.max(1, afford)),
+    onBuy: n => {
+      const total = a.p * n;
+      if (!spendMoney(total)) return;
+      G.state.agentsOwned[id] = (G.state.agentsOwned[id] || 0) + n;
+      saveGame(); Audio2.click();
+      toast(`Куплено ×${n}`, `${a.n} · −${fmtMoney(total)}`, 'good');
+      incTask('buy', n);
+      renderAgents(); updateHeaderStats(); updateNavBadges();
+      if (window.GameAch) window.GameAch.sync();
+    },
+  });
+}
+
+function showAgentDetail(id) {
+  const a = G.agentMap.get(id);
+  if (!a) return;
+  const have = G.state.agentsOwned[id] || 0;
+  document.querySelector('#pack-modal').innerHTML = `
+    <div class="pm-head">
+      <div class="pm-case"><img src="assets/img/${a.img}" style="height:52px"><div><h2>${a.n.split(' | ')[0]}</h2><p>${a.n.split(' | ')[1] || ''}</p></div></div>
+      <button class="icon-btn" data-close="ov-pack">${ISVG('cross')}</button>
+    </div>
+    <div class="pm-body">
+      <div class="pack-detail">
+        <div class="pack-detail-img"><img src="assets/img/${a.img}" alt=""></div>
+        <div class="pack-detail-info">
+          <div class="pills">
+            <span class="pill" style="color:${a.col};border-color:${a.col}55;background:${a.col}14">${a.rar}</span>
+            <span class="pill">${a.teamRu}</span>
+            ${a.coll ? `<span class="pill">${AG_COLL_TITLE[a.coll] || a.coll}</span>` : ''}
+            ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
+          </div>
+          ${`<p class="muted" style="font-size:11.5px;line-height:1.65;margin-top:10px">${agentDescRu(a)}</p>`}
+          <div class="db-p" style="margin-top:14px">${fmtMoney(a.p)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-odds">${have ? 'Агент уже у тебя — можно поставить на аватар' : 'Агент открывает аватар в профиле'}</div>
+      <div class="pm-btns">
+        <button class="btn ghost" data-close="ov-pack">Закрыть</button>
+        ${have ? `<button class="btn primary" id="ag-do-wear">Надеть аватаром</button>` : ''}
+        <button class="btn ${have ? 'ghost' : 'primary'}" id="ag-do-buy">Купить</button>
+      </div>
+    </div>`;
+  document.querySelectorAll('#ov-pack [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-pack'));
+  document.querySelector('#ag-do-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyAgentFlow(id), 120); };
+  const wearBtn = document.querySelector('#ag-do-wear');
+  if (wearBtn) wearBtn.onclick = () => {
+    const A = ACH();
+    if (A && A.setAva(id) === false) { toast('Недоступно', 'Этого агента нет в коллекции', 'bad'); return; }
+    closeOverlay('ov-pack');
+    Audio2.click();
+    renderProfile();
+    toast('Агент надет', a.n, 'good');
+    go('profile');
+  };
+  openOverlay('ov-pack');
+}
+
+/* =========================================================
+   МУЗЫКАЛЬНЫЕ НАБОРЫ
+   ========================================================= */
+const muUI = { q: '', st: 'all', sort: 'price-desc', page: 1 };
+
+function renderMusic() {
+  const box = document.querySelector('#p-music');
+  if (!G.music.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:60px">Музыкальные наборы не загружены</div>`;
+    return;
+  }
+  const q = muUI.q.trim().toLowerCase();
+  let list = G.music.filter(m => {
+    if (muUI.st === 'st' && !m.st) return false;
+    if (muUI.st === 'normal' && m.st) return false;
+    if (q && !m.n.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const sorters = {
+    'price-desc': (a, b) => b.p - a.p,
+    'price-asc': (a, b) => a.p - b.p,
+    'name': (a, b) => a.n.localeCompare(b.n),
+  };
+  list = list.slice().sort(sorters[muUI.sort] || sorters['price-desc']);
+  const owned = Object.values(G.state.musicOwned || {}).reduce((a, b) => a + b, 0);
+  const shown = list.slice(0, muUI.page * 60);
+
+  box.innerHTML = `
+    <div class="toolbar">
+      <div class="search" style="max-width:320px">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="mu-q" placeholder="Поиск набора" value="${muUI.q}">
+      </div>
+      <div class="seg" id="mu-st">
+        ${[['all', 'Все'], ['normal', 'Обычные'], ['st', 'StatTrak™']].map(([k, n]) =>
+          `<button data-st="${k}" class="${muUI.st === k ? 'on' : ''}">${n}</button>`).join('')}
+      </div>
+      <select class="select" id="mu-sort">
+        <option value="price-desc">Сначала дорогие</option>
+        <option value="price-asc">Сначала дешёвые</option>
+        <option value="name">По названию</option>
+      </select>
+      <div class="pill">${G.music.length} ${plural(G.music.length, 'набор', 'набора', 'наборов')}${owned ? ` · у тебя ${owned}` : ''}</div>
+    </div>
+
+    <div class="music-grid">
+      ${shown.map(m => {
+        const have = G.state.musicOwned[m.id] || 0;
+        const playing = MusicPlayer.isPlaying(m.id);
+        return `<div class="music-card ${m.st ? 'st' : ''} ${playing ? 'playing' : ''}" data-mu="${m.id}">
+          ${have ? `<div class="case-have">×${have}</div>` : ''}
+          <div class="music-img">
+            <img src="assets/img/${m.img}" alt="" decoding="async">
+            <button class="mu-play" data-mu-play="${m.id}" title="${playing ? 'Остановить' : 'Слушать'}">
+              ${playing ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+                        : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>'}
+            </button>
+            ${playing ? '<div class="mu-eq"><i></i><i></i><i></i><i></i></div>' : ''}
+          </div>
+          <div class="music-name">${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</div>
+          <div class="music-sub">${m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
+          <div class="agent-foot">
+            <div class="case-price">${fmt(m.p)} ₽</div>
+            <button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    ${shown.length < list.length ? `<div style="text-align:center;margin-top:18px"><button class="btn ghost" id="mu-more">Показать ещё</button></div>` : ''}
+  `;
+
+  const sq = document.querySelector('#mu-q');
+  sq.oninput = () => { muUI.q = sq.value; muUI.page = 1; const v = sq.value; renderMusic(); const n = document.querySelector('#mu-q'); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
+  document.querySelectorAll('#mu-st button').forEach(b => b.onclick = () => { muUI.st = b.dataset.st; muUI.page = 1; renderMusic(); });
+  const ss = document.querySelector('#mu-sort');
+  ss.value = muUI.sort;
+  ss.onchange = () => { muUI.sort = ss.value; renderMusic(); };
+  const more = document.querySelector('#mu-more');
+  if (more) more.onclick = () => { muUI.page++; renderMusic(); };
+
+  box.querySelectorAll('[data-mu]').forEach(card => card.onclick = e => {
+    if (e.target.closest('[data-mu-buy]') || e.target.closest('[data-mu-play]')) return;
+    showMusicDetail(card.dataset.mu);
+  });
+  box.querySelectorAll('[data-mu-buy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyMusicFlow(b.dataset.muBuy);
+  });
+  box.querySelectorAll('[data-mu-play]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const id = b.dataset.muPlay;
+    const kit = G.musicMap.get(id);
+    if (!kit) return;
+    const on = MusicPlayer.toggle(kit);
+    Audio2.click();
+    renderMusic();
+    musicBarSync();
+    if (on) toast('Диск играет', kit.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''), 'good');
+  });
+}
+
+function buyMusicFlow(id) {
+  const m = G.musicMap.get(id);
+  if (!m) return;
+  const afford = Math.max(1, Math.floor(G.state.money / m.p));
+  askQty({
+    title: 'Сколько наборов купить?',
+    info: `<b style="color:#fff">${m.n}</b> · ${fmtMoney(m.p)} за штуку`,
+    unit: m.p,
+    max: Math.min(999, Math.max(1, afford)),
+    onBuy: n => {
+      const total = m.p * n;
+      if (!spendMoney(total)) return;
+      G.state.musicOwned[id] = (G.state.musicOwned[id] || 0) + n;
+      saveGame(); Audio2.click();
+      toast(`Куплено ×${n}`, `${m.n} · −${fmtMoney(total)}`, 'good');
+      incTask('buy', n);
+      renderMusic(); updateHeaderStats(); updateNavBadges();
+      if (window.GameAch) window.GameAch.sync();
+    },
+  });
+}
+
+function showMusicDetail(id) {
+  const m = G.musicMap.get(id);
+  if (!m) return;
+  const have = G.state.musicOwned[id] || 0;
+  const playing = MusicPlayer.isPlaying(id);
+  document.querySelector('#pack-modal').innerHTML = `
+    <div class="pm-head">
+      <div class="pm-case"><img src="assets/img/${m.img}" style="height:44px"><div><h2>${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</h2><p>${m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</p></div></div>
+      <button class="icon-btn" data-close="ov-pack">${ISVG('cross')}</button>
+    </div>
+    <div class="pm-body">
+      <div class="pk-music">
+        <div class="pk-music-art ${playing ? 'on' : ''}"><img src="assets/img/${m.img}" alt="">
+          <button class="pk-play" id="mu-play-detail">${playing
+            ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+            : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>'}</button>
+        </div>
+        <div class="pk-music-meta">
+          <div class="eq ${playing ? 'live' : ''}"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="muted" style="font-size:11.5px;line-height:1.65">${musicDescRu(m)}</div>
+          <div id="mu-track-info" style="font-size:11px;color:var(--muted);margin-top:10px"></div>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            ${m.st ? `<span class="pill" style="color:#cf6a32;border-color:#cf6a3255">StatTrak™</span>` : ''}
+            ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
+          </div>
+          <div class="db-p" style="margin-top:14px">${fmtMoney(m.p)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-odds"></div>
+      <div class="pm-btns">
+        <button class="btn ghost" data-close="ov-pack">Закрыть</button>
+        <button class="btn primary" id="mu-do-buy">Купить</button>
+      </div>
+    </div>`;
+  document.querySelectorAll('#ov-pack [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-pack'));
+  document.querySelector('#mu-do-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyMusicFlow(id), 120); };
+  const playBtn = document.querySelector('#mu-play-detail');
+  if (playBtn) playBtn.onclick = () => {
+    const on = MusicPlayer.toggle(m);
+    Audio2.click();
+    musicBarSync();
+    renderMusicDetailInfo(m);
+    playBtn.innerHTML = on
+      ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>';
+    const art = document.querySelector('.pk-music-art');
+    if (art) art.classList.toggle('on', on);
+    const eq = document.querySelector('.pk-music .eq');
+    if (eq) eq.classList.toggle('live', on);
+  };
+  openOverlay('ov-pack');
+  renderMusicDetailInfo(m);
+}
+
+/* описание «трека» набора */
+function musicTrackLine(m) {
+  const info = MusicPlayer.trackInfo();
+  if (!info || info.id !== m.id) return '';
+  if (info.real) {
+    const tr = (window.GameTracks || {})[m.audio];
+    const dur = tr && tr.dur ? ` · ${Math.floor(tr.dur / 60)}:${String(Math.round(tr.dur % 60)).padStart(2, '0')}` : '';
+    return `Трек: <b style="color:#fff">${tr ? tr.title : m.audio.replace(/^km-\d+-|\.mp3$/g, '')}</b>${tr ? ' · ' + tr.feel : ''}${dur}`;
+  }
+  const p = info.plan;
+  return `Тема диска · <b style="color:#fff">${p.scaleName}</b> · ${Math.round(p.tempo)} BPM`;
+}
+
+function renderMusicDetailInfo(m) {
+  const el2 = document.querySelector('#mu-track-info');
+  if (!el2) return;
+  const info = MusicPlayer.trackInfo();
+  if (info && info.id === m.id) {
+    el2.innerHTML = musicTrackLine(m);
+    el2.style.opacity = 1;
+  } else {
+    el2.innerHTML = MusicPlayer.hasRealTrack(m) ? 'Нажми ▶ — зазвучит настоящий трек' : 'Нажми ▶ — диск зазвучит';
+    el2.style.opacity = .7;
+  }
+}
+
+/* ----- нижняя панель проигрывания ----- */
+function musicBarSync() {
+  const bar = document.querySelector('#mu-bar');
+  if (!bar) return;
+  const info = MusicPlayer.trackInfo();
+  if (!info) { bar.classList.remove('on'); return; }
+  const kit = info.kit;
+  const name = kit.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
+  bar.classList.add('on');
+  bar.innerHTML = `
+    <div class="mub-art"><img src="assets/img/${kit.img}" alt=""></div>
+    <div class="mub-meta">
+      <div class="mub-name">${name}</div>
+      <div class="mub-sub">${kit.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'} · ${info.real ? 'настоящий трек' : info.plan.scaleName + ' · ' + Math.round(info.plan.tempo) + ' BPM'}</div>
+    </div>
+    <div class="mub-prog"><i id="mub-fill"></i></div>
+    <button class="mub-btn" id="mub-stop" title="Остановить">
+      <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>`;
+  const stop = document.querySelector('#mub-stop');
+  if (stop) stop.onclick = () => { MusicPlayer.stop(); musicBarSync(); renderMusic(); if (document.querySelector('#mu-play-detail')) renderMusicDetailInfo(kit); };
+  const art = bar.querySelector('.mub-art');
+  if (art) art.onclick = () => { if (document.querySelector('#p-music.on')) showMusicDetail(kit.id); };
+}
+
+function musicBarTick() {
+  const fill = document.querySelector('#mub-fill');
+  if (!fill) return;
+  const info = MusicPlayer.trackInfo();
+  if (!info) { musicBarSync(); return; }
+  const e = MusicPlayer.elapsed();
+  fill.style.width = (info.len ? ((e % info.len) / info.len) * 100 : 0).toFixed(2) + '%';
+}
+
+/* =========================================================
+   КОЛЛЕКЦИОННОЕ: ГРАФФИТИ, НАШИВКИ, БРЕЛОКИ, ЗНАЧКИ
+   ========================================================= */
+const misUI = { kind: 'graffiti', tab: 'catalog', q: '', rar: 'all', sort: 'price-desc', page: 1, per: 60 };
+
+const MIS_KIND_TITLE = { graffiti: 'Граффити', patches: 'Нашивки', charms: 'Брелоки', pins: 'Значки' };
+const MIS_KIND_ONE = { graffiti: 'граффити', patches: 'нашивка', charms: 'брелок', pins: 'значок' };
+
+function misKindCount(kind) { return miscList(kind).length; }
+function misOwnCount(kind) { return miscInvCount(kind); }
+
+function renderMisc() {
+  const box = document.querySelector('#p-misc');
+  const kind = misUI.kind;
+  const all = miscList(kind);
+  if (!all.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:60px">Коллекционные предметы не загружены</div>`;
+    return;
+  }
+  const q = misUI.q.trim().toLowerCase();
+  const rars = [...new Set(all.map(i => i.rar))];
+
+  let list;
+  if (misUI.tab === 'own') {
+    list = miscEntries(kind).filter(e => {
+      if (misUI.rar !== 'all' && e.it.rar !== misUI.rar) return false;
+      if (q && !e.it.n.toLowerCase().includes(q)) return false;
+      return true;
+    }).map(e => ({ ...e.it, _count: e.count }));
+  } else {
+    list = all.filter(it => {
+      if (misUI.rar !== 'all' && it.rar !== misUI.rar) return false;
+      if (q && !it.n.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const sorters = {
+      'price-desc': (a, b) => b.p - a.p,
+      'price-asc': (a, b) => a.p - b.p,
+      'name': (a, b) => a.n.localeCompare(b.n, 'ru'),
+      'rarity': (a, b) => b.ord - a.ord || b.p - a.p,
+    };
+    list = list.slice().sort(sorters[misUI.sort] || sorters['price-desc']);
+  }
+  const total = list.length;
+  const shown = list.slice(0, misUI.page * misUI.per);
+  const ownTotal = miscInvCount();
+  const ownValue = miscInvValue();
+
+  box.innerHTML = `
+    <div class="mis-head">
+      <div class="seg" id="mis-kinds">
+        ${MISC_TABS.map(([k, n]) => `<button data-k="${k}" class="${kind === k ? 'on' : ''}">${n} <b style="opacity:.55">${misKindCount(k)}</b></button>`).join('')}
+      </div>
+      <div class="mis-stats">
+        <div class="mis-stat"><span>В коллекции</span><b>${ownTotal}</b></div>
+        <div class="mis-stat"><span>Стоимость</span><b class="gold">${fmtMoney(ownValue)}</b></div>
+      </div>
+    </div>
+
+    <div class="toolbar" style="margin-top:12px">
+      <div class="seg" id="mis-tabs">
+        <button data-t="catalog" class="${misUI.tab === 'catalog' ? 'on' : ''}">Каталог</button>
+        <button data-t="own" class="${misUI.tab === 'own' ? 'on' : ''}">Моё (${misOwnCount(kind)})</button>
+      </div>
+      <div class="search" style="max-width:300px">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="mis-q" placeholder="Поиск — ${MIS_KIND_TITLE[kind].toLowerCase()}" value="${misUI.q}">
+      </div>
+      <select class="select" id="mis-rar">
+        <option value="all">Любая редкость</option>
+        ${rars.map(r => `<option value="${r}" ${misUI.rar === r ? 'selected' : ''}>${r}</option>`).join('')}
+      </select>
+      ${misUI.tab === 'catalog' ? `<select class="select" id="mis-sort">
+        <option value="price-desc">Сначала дорогие</option>
+        <option value="price-asc">Сначала дешёвые</option>
+        <option value="rarity">По редкости</option>
+        <option value="name">По названию</option>
+      </select>` : ''}
+      <div class="pill">${total} ${plural(total, 'предмет', 'предмета', 'предметов')}</div>
+    </div>
+
+    ${shown.length ? `<div class="mis-grid">
+      ${shown.map(it => {
+        const have = G.state.miscInv[it.id] || 0;
+        return `<div class="mis-card" style="--c:${it.col}" data-mi="${it.id}">
+          ${have ? `<div class="case-have">×${have}</div>` : ''}
+          <div class="mis-img"><img src="assets/img/${it.img}" alt="" decoding="async"></div>
+          <div class="mis-nm">${misShortName(it)}</div>
+          <div class="mis-rar" style="color:${it.col}">${it.rar}</div>
+          <div class="mis-foot">
+            <div class="mis-price">${fmt(it.p)} ₽</div>
+            <button class="btn primary mini" data-mi-buy="${it.id}">Купить</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>` : `<div class="empty-state" style="padding:50px">
+      ${misUI.tab === 'own' ? 'Здесь пока пусто — купи что-нибудь в каталоге' : 'Ничего не найдено'}
+    </div>`}
+    ${shown.length < total ? `<div style="text-align:center;margin-top:18px"><button class="btn ghost" id="mis-more">Показать ещё</button></div>` : ''}
+  `;
+
+  box.querySelectorAll('#mis-kinds button').forEach(b => b.onclick = () => {
+    misUI.kind = b.dataset.k; misUI.page = 1; misUI.q = ''; misUI.rar = 'all'; renderMisc();
+  });
+  box.querySelectorAll('#mis-tabs button').forEach(b => b.onclick = () => {
+    misUI.tab = b.dataset.t; misUI.page = 1; renderMisc();
+  });
+  const sq = document.querySelector('#mis-q');
+  if (sq) sq.oninput = () => {
+    misUI.q = sq.value; misUI.page = 1;
+    const v = sq.value; renderMisc();
+    const n = document.querySelector('#mis-q'); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); }
+  };
+  const rs = document.querySelector('#mis-rar');
+  if (rs) rs.onchange = () => { misUI.rar = rs.value; misUI.page = 1; renderMisc(); };
+  const ss = document.querySelector('#mis-sort');
+  if (ss) { ss.value = misUI.sort; ss.onchange = () => { misUI.sort = ss.value; renderMisc(); }; }
+  const more = document.querySelector('#mis-more');
+  if (more) more.onclick = () => { misUI.page++; renderMisc(); };
+
+  box.querySelectorAll('[data-mi]').forEach(card => card.onclick = e => {
+    if (e.target.closest('button')) return;
+    showMiscDetail(card.dataset.mi);
+  });
+  box.querySelectorAll('[data-mi-buy]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    buyMiscFlow(b.dataset.miBuy);
+  });
+}
+
+/* «Граффити | Bock Bock» → «Bock Bock», префикс показываем отдельно */
+function misSplitName(it) {
+  return it.n.split(' | ');
+}
+function misShortName(it) {
+  const parts = misSplitName(it);
+  return parts.length > 1 ? parts[1] : parts[0];
+}
+
+function buyMiscFlow(id) {
+  const it = G.miscMap.get(id);
+  if (!it) return;
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, it.p)));
+  askQty({
+    title: 'Сколько купить?',
+    info: `<b style="color:#fff">${it.n}</b> · ${fmtMoney(it.p)} за штуку`,
+    unit: it.p,
+    max: Math.min(999, Math.max(1, afford)),
+    onBuy: n => {
+      const total = it.p * n;
+      if (!spendMoney(total)) return;
+      addMisc(id, n);
+      G.state.stats.miscBought = (G.state.stats.miscBought || 0) + n;
+      saveGame(); Audio2.click();
+      toast(`Куплено ×${n}`, `${misShortName(it)} · −${fmtMoney(total)}`, 'good');
+      incTask('buy', n);
+      renderMisc(); updateHeaderStats(); updateNavBadges();
+      if (window.GameAch) window.GameAch.sync();
+    },
+  });
+}
+
+function showMiscDetail(id) {
+  const it = G.miscMap.get(id);
+  if (!it) return;
+  const have = G.state.miscInv[id] || 0;
+  const sell = Math.round(it.p * 0.75);
+  document.querySelector('#pack-modal').innerHTML = `
+    <div class="pm-head">
+      <div class="pm-case">
+        <div class="mis-d-icon"><img src="assets/img/${it.img}" alt=""></div>
+        <div><h2>${misShortName(it)}</h2><p>${MIS_KIND_TITLE[it.kind] || it.kind}</p></div>
+      </div>
+      <button class="icon-btn" data-close="ov-pack">${ISVG('cross')}</button>
+    </div>
+    <div class="pm-body">
+      <div class="mis-detail">
+        <div class="mis-d-img" style="--c:${it.col}"><img src="assets/img/${it.img}" alt=""></div>
+        <div class="mis-d-info">
+          <div class="pills">
+            <span class="pill" style="color:${it.col};border-color:${it.col}55;background:${it.col}14">${it.rar}</span>
+            <span class="pill">${MIS_KIND_TITLE[it.kind]}</span>
+            ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
+          </div>
+          <p class="muted" style="font-size:11.5px;line-height:1.65;margin-top:10px">${it.s}</p>
+          <div class="db-p" style="margin-top:14px">${fmtMoney(it.p)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-odds"></div>
+      <div class="pm-btns">
+        <button class="btn ghost" data-close="ov-pack">Закрыть</button>
+        ${have ? `<button class="btn ghost" id="mis-do-sell">Продать · ${fmtMoney(sell)}</button>` : ''}
+        <button class="btn primary" id="mis-do-buy">Купить</button>
+      </div>
+    </div>`;
+  document.querySelectorAll('#ov-pack [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-pack'));
+  document.querySelector('#mis-do-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyMiscFlow(id), 120); };
+  const sellBtn = document.querySelector('#mis-do-sell');
+  if (sellBtn) sellBtn.onclick = () => {
+    if (!removeMisc(id, 1)) return;
+    addMoney(sell);
+    saveGame(); Audio2.click();
+    toast('Продано', `${misShortName(it)} · +${fmtMoney(sell)}`, 'good');
+    closeOverlay('ov-pack'); renderMisc(); updateHeaderStats(); updateNavBadges();
+  };
+  openOverlay('ov-pack');
+}
+
+/* =========================================================
+   ИНВЕНТАРЬ
+   ========================================================= */
+const invUI = { tab: 'items', rarity: 'all', cat: 'all', sort: 'value', q: '' };
+
+function renderInventory() {
+  const box = document.querySelector('#p-inventory');
+  const entries = invEntries();
+  const casesCnt = Object.values(G.state.caseStock).reduce((a, b) => a + b, 0);
+
+  let list = entries.filter(e => {
+    if (invUI.rarity !== 'all' && e.it.r !== invUI.rarity) return false;
+    if (invUI.cat !== 'all' && e.it.c !== invUI.cat) return false;
+    if (invUI.q && !nameHay(e.it).includes(invUI.q.toLowerCase())) return false;
+    return true;
+  });
+  const val = e => priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
+  const sorters = {
+    value: (a, b) => val(b) * b.count - val(a) * a.count,
+    'value-asc': (a, b) => val(a) * a.count - val(b) * b.count,
+    rarity: (a, b) => rarityOf(b.it.r).ord - rarityOf(a.it.r).ord || val(b) - val(a),
+    name: (a, b) => a.it.n.localeCompare(b.it.n, 'ru'),
+    count: (a, b) => b.count - a.count,
+  };
+  list.sort(sorters[invUI.sort] || sorters.value);
+
+  const tabs = [['items', 'Скины'], ['cases', 'Кейсы'], ['keys', 'Ключи'], ['capsules', 'Контейнеры'], ['agents', 'Агенты'], ['music', 'Музыка']];
+  const capOwned = Object.values(G.state.capsuleStock || {}).reduce((a, b) => a + b, 0);
+  const agOwned = Object.values(G.state.agentsOwned || {}).reduce((a, b) => a + b, 0);
+  const muOwned = Object.values(G.state.musicOwned || {}).reduce((a, b) => a + b, 0);
+  const tabCount = k => k === 'items' ? invCount() : k === 'cases' ? casesCnt
+    : k === 'keys' ? Object.values(G.state.keyStock).reduce((a, b) => a + b, 0)
+    : k === 'capsules' ? capOwned : k === 'agents' ? agOwned : muOwned;
+
+  box.innerHTML = `
+    <div class="inv-head">
+      <div class="seg">${tabs.map(([k, n]) => `<button data-t="${k}" class="${invUI.tab === k ? 'on' : ''}">${n} ${tabCount(k)}</button>`).join('')}</div>
+      ${invUI.tab === 'items' ? `
+        <div class="search" style="max-width:260px;height:34px">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <input id="i-q" placeholder="Поиск" value="${invUI.q}">
+        </div>
+        <select class="select" id="i-sort" style="height:34px">
+          <option value="value">По стоимости</option>
+          <option value="value-asc">По возрастанию</option>
+          <option value="rarity">По редкости</option>
+          <option value="name">По названию</option>
+          <option value="count">По количеству</option>
+        </select>` : ''}
+      <div class="inv-summary">
+        <div class="inv-stat"><div class="l">Предметов</div><div class="v">${invCount()}</div></div>
+        <div class="inv-stat"><div class="l">Стоимость</div><div class="v">${fmtMoney(invValue())}</div></div>
+      </div>
+    </div>
+    ${invUI.tab === 'items' ? `
+      <div class="chips" id="i-rar">
+        <div class="chip ${invUI.rarity === 'all' ? 'on' : ''}" data-r="all">Все</div>
+        ${RAR_LIST.map(r => {
+          const rr = rarityOf(r);
+          const n = entries.filter(e => e.it.r === r).reduce((a, b) => a + b.count, 0);
+          return `<div class="chip ${invUI.rarity === r ? 'on' : ''}" data-r="${r}" style="${invUI.rarity === r ? '' : 'color:' + rr.color}">${rr.ru} ${n ? `<b style="opacity:.6">${n}</b>` : ''}</div>`;
+        }).join('')}
+      </div>
+      <div class="inv-grid">
+        ${list.map(e => {
+          const rr = rarityOf(e.it.r);
+          const we = wearOf(e.wear);
+          return `<div class="inv-card" style="--c:${rr.color}" data-k="${encodeURIComponent(e.k)}">
+            ${e.st ? '<div class="st-tag">ST</div>' : ''}
+            ${e.count > 1 ? `<div class="qty">×${e.count}</div>` : ''}
+            <img src="${itemImg(e.it)}" alt="" decoding="async">
+            <div class="w">${e.it.w}</div>
+            <div class="s">${e.it.s}${e.phase ? ' · ' + e.phase : ''}</div>
+            <div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>
+            <div class="foot"><div class="p">${fmt(val(e))} ₽</div><div class="wtag">${we.short}</div></div>
+          </div>`;
+        }).join('') || `<div class="empty-state">Пока пусто. Открой кейс или купи скин на рынке</div>`}
+      </div>` : ''}
+    ${invUI.tab === 'cases' ? `
+      <div class="inv-grid">
+        ${Object.entries(G.state.caseStock).filter(([id, n]) => n > 0).map(([id, n]) => {
+          const c = G.cases.get(id); if (!c) return '';
+          return `<div class="case-inv-card" data-c="${id}">
+            <div class="cnt">×${n}</div>
+            <div class="imgbox"><img src="assets/img/${c.img}" alt=""></div>
+            <div class="b">${c.nru}</div>
+          </div>`;
+        }).join('') || `<div class="empty-state">Кейсов нет — загляни в магазин</div>`}
+      </div>` : ''}
+    ${invUI.tab === 'keys' ? `
+      <div class="inv-grid">
+        ${Object.entries(G.state.keyStock).filter(([id, n]) => n > 0).map(([id, n]) => {
+          const c = G.cases.get(id); if (!c) return '';
+          return `<div class="case-inv-card" data-k2="${id}">
+            <div class="cnt">×${n}</div>
+            <div class="imgbox"><img src="assets/img/${c.keyImg || c.img}" alt=""></div>
+            <div class="b">Ключ · ${c.nru.replace(/^Кейс /, '')}</div>
+          </div>`;
+        }).join('') || `<div class="empty-state">Ключей нет</div>`}
+      </div>` : ''}
+    ${invUI.tab === 'capsules' ? `
+      <div class="inv-grid">
+        ${Object.entries(G.state.capsuleStock || {}).filter(([id, n]) => n > 0 && containerById(id)).map(([id, n]) => {
+          const c = containerById(id);
+          return `<div class="case-inv-card" data-cap-inv="${id}">
+            <div class="cnt">×${n}</div>
+            <div class="imgbox"><img src="assets/img/${c.img}" alt=""></div>
+            <div class="b">${c.n}</div>
+          </div>`;
+        }).join('') || `<div class="empty-state">Контейнеров нет — купи в разделе «Контейнеры»</div>`}
+      </div>` : ''}
+    ${invUI.tab === 'agents' ? `
+      <div class="inv-grid">
+        ${Object.entries(G.state.agentsOwned || {}).filter(([id, n]) => n > 0 && G.agentMap.get(id)).map(([id, n]) => {
+          const a = G.agentMap.get(id);
+          return `<div class="case-inv-card" data-ag-inv="${id}" style="--c:${a.col}">
+            <div class="cnt">×${n}</div>
+            <div class="imgbox" style="height:110px"><img src="assets/img/${a.img}" style="object-fit:contain;max-height:100px" alt=""></div>
+            <div class="b">${a.n.split(' | ')[0]}</div>
+          </div>`;
+        }).join('') || `<div class="empty-state">Агентов нет — загляни в раздел «Агенты»</div>`}
+      </div>` : ''}
+    ${invUI.tab === 'music' ? `
+      <div class="inv-grid">
+        ${Object.entries(G.state.musicOwned || {}).filter(([id, n]) => n > 0 && G.musicMap.get(id)).map(([id, n]) => {
+          const m = G.musicMap.get(id);
+          return `<div class="case-inv-card" data-mu-inv="${id}">
+            <div class="cnt">×${n}</div>
+            <div class="imgbox" style="height:110px"><img src="assets/img/${m.img}" style="object-fit:contain;max-height:100px" alt=""></div>
+            <div class="b">${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</div>
+          </div>`;
+        }).join('') || `<div class="empty-state">Наборов нет — загляни в раздел «Музыка»</div>`}
+      </div>` : ''}
+  `;
+
+  box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { invUI.tab = b.dataset.t; renderInventory(); });
+  const iq = document.querySelector('#i-q');
+  if (iq) iq.oninput = () => { invUI.q = iq.value; const v = iq.value; renderInventory(); const n = document.querySelector('#i-q'); n.focus(); n.setSelectionRange(v.length, v.length); };
+  const is = document.querySelector('#i-sort');
+  if (is) { is.value = invUI.sort; is.onchange = () => { invUI.sort = is.value; renderInventory(); }; }
+  box.querySelectorAll('#i-rar .chip').forEach(b => b.onclick = () => { invUI.rarity = b.dataset.r; renderInventory(); });
+  box.querySelectorAll('[data-k]').forEach(card => {
+    card.onclick = () => {
+      const k = decodeURIComponent(card.dataset.k);
+      const p = parseKey(k);
+      showItem(p.id, p.wear, false, p.st, p.phase, p.pat, p.flt);
+    };
+  });
+  box.querySelectorAll('[data-c]').forEach(card => card.onclick = () => showCaseContents(card.dataset.c));
+  box.querySelectorAll('[data-k2]').forEach(card => card.onclick = () => {
+    const id = card.dataset.k2;
+    if (!(G.state.caseStock[id] > 0)) {
+      toast('Ключ без кейса', 'Купи кейс в магазине', 'bad');
+      return;
+    }
+    openCaseFlow(id);
+  });
+  box.querySelectorAll('[data-cap-inv]').forEach(card => card.onclick = () => openCapsuleFlow(card.dataset.capInv));
+  box.querySelectorAll('[data-ag-inv]').forEach(card => card.onclick = () => showAgentDetail(card.dataset.agInv));
+  box.querySelectorAll('[data-mu-inv]').forEach(card => card.onclick = () => showMusicDetail(card.dataset.muInv));
+}
+
+/* =========================================================
+   КАРТОЧКА ПРЕДМЕТА (модалка)
+   ========================================================= */
+let itemModalState = { id: null, wear: 'FT', st: false, phase: null, pat: null, flt: null, buyQty: 1, sellQty: 1, buyPrice: 0, sellPrice: 0 };
+
+function showItem(id, wear, trade, st, phase, pat, flt) {
+  const it = G.items.get(id);
+  if (!it) return;
+  const pn = pat != null && pat !== '' && isFinite(Number(pat)) ? Number(pat) : null;
+  const fn = flt != null && flt !== '' && isFinite(Number(flt)) ? Number(flt) : null;
+  itemModalState = {
+    id, wear: wear || (it.c === 'knife' || it.c === 'gloves' ? 'MW' : 'FT'),
+    st: !!st, phase: phase || null, pat: pn, flt: fn, buyQty: 1, sellQty: 1,
+    buyPrice: 0, sellPrice: 0,
+  };
+  renderItemModal(true);
+  openOverlay('ov-item');
+}
+
+function ownedVariants(id) {
+  return invEntries().filter(e => e.id === id);
+}
+
+function renderItemModal(resetQty) {
+  const s = itemModalState;
+  const it = G.items.get(s.id);
+  const rr = rarityOf(it.r);
+  const price = priceOfEx(it, s.wear, s.st, s.phase, s.pat, s.flt);
+  const buyP = buyPriceEx(it, s.wear, s.st, null);
+  const sellP = sellPriceEx(it, s.wear, s.st, s.phase, s.pat, s.flt);
+  const variants = ownedVariants(it.id);
+  const curKey = invKey(it.id, s.wear, s.st, s.phase, s.pat, s.flt);
+  const own = G.state.inv[curKey] || 0;
+  const ownAll = variants.reduce((a, e) => a + e.count, 0);
+  const pinfo = window.GamePatterns ? GamePatterns.info(it, s.wear, s.flt, s.pat, s.phase) : null;
+  const m = GameMarket.marketGet(it.id);
+  const tr = GameMarket.marketTrend(it.id);
+  const casesWith = (G.itemCases.get(it.id) || []).slice(0, 3);
+  const market = s.wear ? true : false;
+  const canWear = it.c !== 'gloves' || true;
+
+  const wearAllowed = G.data.wear.filter(w => {
+    const fmin = it.fmin != null ? it.fmin : 0;
+    const fmax = it.fmax != null ? it.fmax : 1;
+    const ranges = { FN: [0, 0.07], MW: [0.07, 0.15], FT: [0.15, 0.38], WW: [0.38, 0.45], BS: [0.45, 1] };
+    const [a, b] = ranges[w.code];
+    return b > fmin && a < fmax;
+  });
+  const wearList = wearAllowed.length ? wearAllowed : G.data.wear;
+  if (!wearList.some(w => w.code === s.wear)) s.wear = wearList[wearList.length - 1].code;
+
+  let phases = it.phases || [];
+  if ((!phases || !phases.length) && window.GamePatterns && GamePatterns.familyOf(it) === 'doppler') {
+    phases = ['Phase 1', 'Phase 2', 'Phase 3', 'Phase 4', 'Emerald', 'Ruby', 'Sapphire', 'Black Pearl'];
+  }
+
+  document.querySelector('#item-modal').innerHTML = `
+    <div class="pm-head" style="border-bottom:0;padding-bottom:6px">
+      <div class="pm-case">
+        <div>
+          <h2 style="font-size:20px">${it.w}${it.s ? ' <span style="color:' + rr.color + '">| ' + it.s + '</span>' : ''}</h2>
+          <p>${catName(it.c)} · ${rr.ru}${s.phase ? ' · ' + s.phase : ''}${pinfo && pinfo.label && !s.phase ? ' · ' + pinfo.label : ''}${s.st ? ' · StatTrak™' : ''}</p>
+        </div>
+      </div>
+      <button class="icon-btn" id="im-close">${ISVG('cross')}</button>
+    </div>
+    <div class="pm-body">
+      <div class="item-detail">
+        <div>
+          <div class="id-visual" style="--c:${rr.color}">
+            ${s.st ? '<div class="st-tag" style="position:absolute;top:12px;right:12px">StatTrak™</div>' : ''}
+            <img src="${itemImg(it)}" alt="">
+            <div class="id-weapon">${it.w}</div>
+            <div class="id-skin">${it.s || 'Vanilla'}</div>
+            <div class="id-badges">
+              ${rarityBadge(it.r)}
+              <span class="pill">${wearOf(s.wear).ru}</span>
+              ${it.fmin != null ? `<span class="pill">Float ${it.fmin.toFixed(2)}–${it.fmax.toFixed(2)}</span>` : ''}
+              ${s.pat != null ? `<span class="pill">Шаблон #${s.pat}</span>` : ''}
+              ${s.flt != null ? `<span class="pill">Float ${GamePatterns.fmtFloat(s.flt)}</span>` : ''}
+              ${pinfo && pinfo.label ? `<span class="pill" style="color:var(--acc);border-color:rgba(255,176,32,.4)">${pinfo.label} · ×${pinfo.patternMult.toFixed(2)}</span>` : ''}
+            </div>
+          </div>
+          <div class="chart-box" style="margin-top:14px">
+            <div class="chart-title"><span>Динамика цены · 80 тиков</span><span id="im-trend" class="${tr >= 0 ? 'up' : 'down'}" style="color:${tr >= 0 ? 'var(--green)' : 'var(--red)'}">${tr >= 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(1)}%</span></div>
+            <svg class="chart-svg" id="im-chart" preserveAspectRatio="none"></svg>
+            <div class="chart-tip" id="im-tip"></div>
+          </div>
+        </div>
+        <div class="id-right">
+          <div class="price-box">
+            <div class="price-big">${fmt(price)} <small>₽ · ${wearOf(s.wear).short}${s.st ? ' ST' : ''}${s.pat != null || s.flt != null ? ' · паттерн' : ''}</small></div>
+            <div class="price-chg ${tr >= 0 ? 'up' : 'down'}">${tr >= 0 ? '+' : ''}${tr.toFixed(1)}% за последние тики</div>
+            <div class="price-grid">
+              <div class="price-cell"><div class="l">Купить</div><div class="v" style="color:var(--acc)">${fmt(buyP)} ₽</div></div>
+              <div class="price-cell"><div class="l">Продать${s.pat != null || s.flt != null ? ' (копия)' : ''}</div><div class="v" style="color:var(--green)">${fmt(sellP)} ₽</div></div>
+              <div class="price-cell"><div class="l">У тебя</div><div class="v">${ownAll} шт.</div></div>
+              <div class="price-cell"><div class="l">В кейсах</div><div class="v">${(G.itemCases.get(it.id) || []).length}</div></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="chart-title" style="margin-bottom:6px"><span>Износ</span><span style="color:var(--muted2);font-weight:700">цена зависит от состояния</span></div>
+            <div class="wear-tabs" id="im-wears">
+              ${wearList.map(w => `<button data-w="${w.code}" class="${s.wear === w.code ? 'on' : ''}" title="${w.ru}">${w.short}</button>`).join('')}
+            </div>
+          </div>
+
+          ${it.st ? `<div class="set-row" style="border:0;padding:0"><div><div class="lbl">StatTrak™</div><div class="dsc">Счётчик убийств · +42% к цене</div></div><div class="toggle ${s.st ? 'on' : ''}" id="im-st"></div></div>` : ''}
+
+          ${phases.length ? `<div>
+            <div class="chart-title" style="margin-bottom:6px"><span>Фаза / паттерн</span></div>
+            <div class="wear-tabs" id="im-phases" style="flex-wrap:wrap">
+              <button data-ph="" class="${!s.phase ? 'on' : ''}">Любая</button>
+              ${phases.map(p => `<button data-ph="${p}" class="${s.phase === p ? 'on' : ''}" title="×${(window.GamePatterns ? GamePatterns.phaseMult(p) : 1).toFixed(2)}">${p}</button>`).join('')}
+            </div>
+          </div>` : ''}
+
+          <div class="trade-row">
+            <div class="trade-col">
+              <h5>Купить</h5>
+              <div class="qty-line">
+                <button class="qty-btn" data-q="buy-">−</button>
+                <input type="number" min="1" value="${s.buyQty}" id="im-bq">
+                <button class="qty-btn" data-q="buy+">+</button>
+              </div>
+              <div class="own-price">
+                <label for="im-bp">Своя цена</label>
+                <div class="op-line">
+                  <input type="number" min="1" id="im-bp" value="${s.buyPrice || buyP}">
+                  <button class="op-reset" id="im-bp-reset" title="Вернуть цену рынка">${fmt(buyP)} ₽</button>
+                </div>
+                <div class="op-hint" id="im-bp-hint"></div>
+              </div>
+              <div class="total-line">Итого: <b>${fmtMoney((s.buyPrice || buyP) * s.buyQty)}</b></div>
+              <button class="btn primary full" id="im-buy">${s.buyPrice && s.buyPrice < buyP ? 'Создать заявку' : 'Купить'}</button>
+            </div>
+            <div class="trade-col">
+              <h5>Продать</h5>
+              <div class="qty-line">
+                <button class="qty-btn" data-q="sell-">−</button>
+                <input type="number" min="1" value="${Math.min(s.sellQty, own || 1)}" id="im-sq">
+                <button class="qty-btn" data-q="sell+">+</button>
+              </div>
+              <div class="own-price">
+                <label for="im-sp">Своя цена</label>
+                <div class="op-line">
+                  <input type="number" min="1" id="im-sp" value="${s.sellPrice || sellP}">
+                  <button class="op-reset" id="im-sp-reset" title="Вернуть цену рынка">${fmt(sellP)} ₽</button>
+                </div>
+                <div class="op-hint" id="im-sp-hint"></div>
+              </div>
+              <div class="total-line">Итого: <b style="color:var(--green)">${fmtMoney((s.sellPrice || sellP) * Math.min(s.sellQty, own))}</b></div>
+              <button class="btn green full" id="im-sell" ${own ? '' : 'disabled'}>${!own ? 'Нет в наличии' : (s.sellPrice && s.sellPrice > sellP ? 'Выставить лот' : 'Продать')}</button>
+            </div>
+          </div>
+
+          ${variants.length ? `<div>
+            <div class="chart-title" style="margin-bottom:4px"><span>Твои копии</span><span style="color:var(--muted2);font-weight:700">нажми, чтобы выбрать копию для продажи</span></div>
+            <div class="own-list">
+              ${variants.map(v => `<button class="own-row ${v.k === curKey ? 'sel' : ''}" data-var="${encodeURIComponent(v.k)}">
+                <span class="wtag">${wearOf(v.wear).short}</span>
+                ${v.st ? '<span class="wtag" style="color:#ff8a4c">ST</span>' : ''}
+                ${v.phase ? `<span class="wtag">${v.phase}</span>` : ''}
+                <span class="pat-line">${patBadge(v.it, v.wear, v.flt, v.pat, v.phase)}</span>
+                <span style="color:var(--muted2)">×${v.count}</span>
+                <span class="p">${fmt(priceOfEx(v.it, v.wear, v.st, v.phase, v.pat, v.flt))} ₽</span>
+              </button>`).join('')}
+            </div>
+          </div>` : ''}
+
+          ${casesWith.length ? `<div>
+            <div class="chart-title" style="margin-bottom:4px"><span>Выпадает из</span></div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              ${casesWith.map(cw => `<div class="pill" style="cursor:pointer" data-case-open="${cw.caseId}"><img src="assets/img/${G.cases.get(cw.caseId).img}" style="width:16px;height:16px;object-fit:contain">${G.cases.get(cw.caseId).nru}</div>`).join('')}
+            </div>
+          </div>` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.querySelector('#im-close').onclick = () => closeOverlay('ov-item');
+  document.querySelectorAll('#im-wears button').forEach(b => b.onclick = () => {
+    itemModalState.wear = b.dataset.w;
+    itemModalState.phase = null;
+    itemModalState.pat = null;
+    itemModalState.flt = null;
+    renderItemModal(true);
+  });
+  const stT = document.querySelector('#im-st');
+  if (stT) stT.onclick = () => {
+    itemModalState.st = !itemModalState.st;
+    itemModalState.pat = null;
+    itemModalState.flt = null;
+    renderItemModal(true);
+  };
+  document.querySelectorAll('#im-phases button').forEach(b => b.onclick = () => {
+    itemModalState.phase = b.dataset.ph || null;
+    itemModalState.pat = null;
+    itemModalState.flt = null;
+    renderItemModal(true);
+  });
+  document.querySelectorAll('#item-modal [data-var]').forEach(b => b.onclick = () => {
+    const v = parseKey(decodeURIComponent(b.dataset.var));
+    itemModalState.wear = v.wear || itemModalState.wear;
+    itemModalState.st = v.st;
+    itemModalState.phase = v.phase;
+    itemModalState.pat = v.pat;
+    itemModalState.flt = v.flt;
+    itemModalState.sellPrice = 0;
+    itemModalState.sellQty = 1;
+    renderItemModal(true);
+  });
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+    const [kind, dir] = b.dataset.q.startsWith('buy') ? ['buy', b.dataset.q.slice(3)] : ['sell', b.dataset.q.slice(4)];
+    const cur = kind === 'buy' ? itemModalState.buyQty : itemModalState.sellQty;
+    const next = clamp(cur + (dir === '+' ? 1 : -1), 1, 9999);
+    if (kind === 'buy') itemModalState.buyQty = next; else itemModalState.sellQty = next;
+    renderItemModal(false);
+  });
+  document.querySelector('#im-bq').oninput = e => { itemModalState.buyQty = clamp(parseInt(e.target.value) || 1, 1, 9999); refreshTradeUI(); };
+  document.querySelector('#im-sq').oninput = e => { itemModalState.sellQty = clamp(parseInt(e.target.value) || 1, 1, 9999); refreshTradeUI(); };
+
+  /* своя цена: пустое поле или 0 — значит «как на рынке» */
+  const bpI = document.querySelector('#im-bp');
+  const spI = document.querySelector('#im-sp');
+  bpI.oninput = () => { itemModalState.buyPrice = Math.max(0, Math.round(+bpI.value) || 0); refreshTradeUI(); };
+  spI.oninput = () => { itemModalState.sellPrice = Math.max(0, Math.round(+spI.value) || 0); refreshTradeUI(); };
+  bpI.onblur = () => { if (!itemModalState.buyPrice) { bpI.value = buyP; refreshTradeUI(); } };
+  spI.onblur = () => { if (!itemModalState.sellPrice) { spI.value = sellP; refreshTradeUI(); } };
+  document.querySelector('#im-bp-reset').onclick = () => {
+    itemModalState.buyPrice = 0; bpI.value = buyP; refreshTradeUI();
+  };
+  document.querySelector('#im-sp-reset').onclick = () => {
+    itemModalState.sellPrice = 0; spI.value = sellP; refreshTradeUI();
+  };
+
+  document.querySelector('#im-buy').onclick = () => {
+    /* покупка всегда по базовой цене износа — без паттерна и фазы,
+       иначе можно было бы купить Ruby/Sapphire по цене обычного скина */
+    const baseBuy = buyPriceEx(it, itemModalState.wear, itemModalState.st, null);
+    const ok = GameMarket.placeBuy(it.id, itemModalState.wear, itemModalState.st, null,
+      itemModalState.buyQty, itemModalState.buyPrice || baseBuy);
+    if (ok) {
+      itemModalState.buyPrice = 0;
+      renderItemModal(false);
+      updateHeaderStats(); updateNavBadges();
+      if (currentPage === 'market') renderMarket();
+      if (currentPage === 'inventory') renderInventory();
+      if (currentPage === 'home') renderHome();
+      updateHeaderStats();
+    }
+  };
+  document.querySelector('#im-sell').onclick = () => {
+    const k = invKey(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
+      itemModalState.pat, itemModalState.flt);
+    const have = G.state.inv[k] || 0;
+    if (!have) { toast('Нет такого варианта', 'Выбери износ, StatTrak™ или конкретную копию в списке «Твои копии»', 'bad'); }
+    else if (GameMarket.placeSell(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
+      Math.min(itemModalState.sellQty, have), itemModalState.sellPrice || sellP,
+      itemModalState.pat, itemModalState.flt)) {
+      itemModalState.sellPrice = 0;
+      renderItemModal(false);
+      updateHeaderStats(); updateNavBadges();
+      if (currentPage === 'market') renderMarket();
+      if (currentPage === 'inventory') renderInventory();
+      if (currentPage === 'home') renderHome();
+      updateHeaderStats();
+    }
+  };
+  document.querySelectorAll('[data-case-open]').forEach(p => p.onclick = () => {
+    closeOverlay('ov-item');
+    showCaseContents(p.dataset.caseOpen);
+  });
+
+  refreshTradeUI();
+  drawItemChart();
+}
+
+/* пересчёт «Итого», подписей кнопок и подсказок об ожидании */
+function refreshTradeUI() {
+  const s = itemModalState;
+  const it = G.items.get(s.id);
+  if (!it) return;
+  /* покупка базового износа без фазы/паттерна */
+  const buyP = buyPriceEx(it, s.wear, s.st, null);
+  /* продажа — по выбранной конкретной копии */
+  const sellP = sellPriceEx(it, s.wear, s.st, s.phase, s.pat, s.flt);
+  const curKey = invKey(it.id, s.wear, s.st, s.phase, s.pat, s.flt);
+  const own = G.state.inv[curKey] || 0;
+
+  const bp = s.buyPrice || buyP;
+  const sp = s.sellPrice || sellP;
+
+  const lines = document.querySelectorAll('#item-modal .total-line');
+  if (lines[0]) lines[0].innerHTML = `Итого: <b>${fmtMoney(bp * s.buyQty)}</b>`;
+  if (lines[1]) lines[1].innerHTML = `Итого: <b style="color:var(--green)">${fmtMoney(sp * Math.min(s.sellQty, own))}</b>`;
+
+  /* покупка: дешевле рынка = ждём исполнения */
+  const buyHint = document.querySelector('#im-bp-hint');
+  const buyBtn = document.querySelector('#im-buy');
+  if (buyHint) {
+    if (bp < buyP) {
+      const sec = GameMarket.waitSeconds('buy', bp, buyP);
+      const tot = bp * s.buyQty;
+      buyHint.className = 'op-hint wait';
+      buyHint.innerHTML = `Ниже рынка на ${fmtMoney(buyP - bp)} (${Math.round((1 - bp / buyP) * 100)}%). Исполнение: <b>${GameMarket.waitText(sec)}</b> на штуку. Деньги заморозятся: ${fmtMoney(tot)}`;
+    } else if (bp > buyP) {
+      buyHint.className = 'op-hint ok';
+      buyHint.textContent = 'Дороже рынка не переплачиваем — купим по рыночной цене сразу';
+    } else {
+      buyHint.className = 'op-hint ok';
+      buyHint.textContent = 'Цена рынка — покупка сразу';
+    }
+  }
+  if (buyBtn) buyBtn.textContent = bp < buyP ? 'Создать заявку' : 'Купить';
+
+  /* продажа: дороже рынка = лот висит, пока не купят */
+  const sellHint = document.querySelector('#im-sp-hint');
+  const sellBtn = document.querySelector('#im-sell');
+  if (sellHint && own) {
+    if (sp > sellP) {
+      const sec = GameMarket.waitSeconds('sell', sp, sellP);
+      sellHint.className = 'op-hint wait';
+      sellHint.innerHTML = `Выше рынка на ${fmtMoney(sp - sellP)} (+${Math.round((sp / sellP - 1) * 100)}%). Ждать покупателя: <b>${GameMarket.waitText(sec)}</b> за штуку. Заберёшь ${fmtMoney(sp * Math.min(s.sellQty, own))}`;
+    } else if (sp < sellP) {
+      sellHint.className = 'op-hint wait';
+      sellHint.textContent = 'Дешевле рынка — уйдёт мгновенно, но потеряешь в цене';
+    } else {
+      sellHint.className = 'op-hint ok';
+      sellHint.textContent = 'Цена рынка — продажа сразу';
+    }
+  } else if (sellHint) {
+    sellHint.className = 'op-hint';
+    sellHint.textContent = '';
+  }
+  if (sellBtn && own) sellBtn.textContent = sp > sellP ? 'Выставить лот' : 'Продать';
+}
+
+function drawItemChart() {
+  const s = itemModalState;
+  const it = G.items.get(s.id);
+  const m = GameMarket.marketGet(it.id);
+  const svg = document.querySelector('#im-chart');
+  if (!svg) return;
+  const h = m.history.slice(-80);
+  const curMult = h[h.length - 1] || 1;
+  const base = priceOfEx(it, s.wear, s.st, s.phase, s.pat, s.flt) / curMult;
+  const data = h.map(v => base * v);
+  const W = svg.clientWidth || 420, H = 150, pad = 6;
+  const mn = Math.min(...data), mx = Math.max(...data), rng = mx - mn || 1;
+  const pts = data.map((v, i) => {
+    const x = pad + (i / Math.max(1, data.length - 1)) * (W - pad * 2);
+    const y = H - pad - ((v - mn) / rng) * (H - pad * 2);
+    return [x, y];
+  });
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const area = line + ` L ${pts[pts.length - 1][0].toFixed(1)},${H} L ${pts[0][0].toFixed(1)},${H} Z`;
+  const up = data[data.length - 1] >= data[0];
+  const col = up ? '#2fd16b' : '#f0526a';
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `
+    <defs><linearGradient id="g${s.id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${col}" stop-opacity=".26"/>
+      <stop offset="100%" stop-color="${col}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${area}" fill="url(#g${s.id})"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="3" fill="${col}" stroke="#0d0f14" stroke-width="1.5"/>
+  `;
+  const box = svg.parentElement;
+  const tip = document.querySelector('#im-tip');
+  svg.onmousemove = e => {
+    const rect = svg.getBoundingClientRect();
+    const rel = (e.clientX - rect.left) / rect.width;
+    const idx = clamp(Math.round(rel * (data.length - 1)), 0, data.length - 1);
+    const [x, y] = pts[idx];
+    tip.style.opacity = 1;
+    tip.style.left = (x / W) * rect.width + 'px';
+    tip.style.top = (y / H) * rect.height + 'px';
+    tip.textContent = fmtMoney(data[idx]);
+  };
+  svg.onmouseleave = () => { tip.style.opacity = 0; };
+}
+
+/* =========================================================
+   ОТКРЫТИЕ КЕЙСОВ
+   ========================================================= */
+let opening = null;
+/* true, пока крутится открытие: не даём запустить второе поверх первого —
+   иначе старый цикл оставался жить и окно с дропом висело открытым */
+let openBusy = false;
+/* номер текущего открытия: старые анимации/таймауты после закрытия окна
+   не должны дописывать результат в новое */
+let openGen = 0;
+/* закрыть окно открытия и погасить все висящие анимации */
+function closeOpenScreen() {
+  openGen++;
+  openBusy = false;
+  closeOverlay('ov-open');
+  const reels = document.querySelector('#reels');
+  if (reels) reels.innerHTML = '';
+  const res = document.querySelector('#open-result');
+  if (res) { res.innerHTML = ''; res.classList.remove('show'); }
+}
+
+function openCaseFlow(caseId) {
+  const c = G.cases.get(caseId);
+  /* пока крутится предыдущее открытие — второй клик не должен плодить окна */
+  if (openBusy) return;
+  const maxCnt = caseOpenable(caseId);
+  if (maxCnt <= 0) {
+    toast(caseNeedsKey(c) ? 'Нужен кейс и ключ' : 'Нет кейса', 'Купи в разделе «Кейсы»', 'bad');
+    return;
+  }
+  openCountModal(caseId, maxCnt);
+}
+
+function openCountModal(caseId, max) {
+  const c = G.cases.get(caseId);
+  document.querySelector('#cnt-info').innerHTML = `В наличии: <b style="color:#fff">${max}</b> × ${c.nru}`;
+  const grid = document.querySelector('#cnt-grid');
+  grid.innerHTML = '';
+  for (let i = 1; i <= 10; i++) {
+    const b = el('button', '', i + '×');
+    b.disabled = i > max;
+    b.onclick = () => { closeOverlay('ov-count'); setTimeout(() => runOpen(caseId, i, false), 140); };
+    grid.appendChild(b);
+  }
+  document.querySelector('#cnt-fast').onclick = () => { closeOverlay('ov-count'); setTimeout(() => runOpen(caseId, max, true), 140); };
+  openOverlay('ov-count');
+}
+
+function runOpen(caseId, count, instant) {
+  const c = G.cases.get(caseId);
+  const maxCnt = caseOpenable(caseId);
+  count = Math.min(count, maxCnt);
+  if (count <= 0) return;
+
+  /* защита от двойного запуска: пока крутится предыдущее открытие,
+     второй вызов только запускал ещё один цикл и оставлял окно висеть */
+  if (openBusy) { closeOverlay('ov-count'); return; }
+  openBusy = true;
+  const gen = openGen;
+
+  /* сначала тратим бесплатные кейсы (подарок за вход), потом обычные с ключами */
+  let freeLeft = Math.min(caseTotalCnt(caseId), caseFreeCnt(caseId));
+  const cheapUsed = Math.min(freeLeft, count);
+  if (cheapUsed > 0) {
+    G.state.caseFree[caseId] = caseFreeCnt(caseId) - cheapUsed;
+    if (G.state.caseFree[caseId] <= 0) delete G.state.caseFree[caseId];
+    freeLeft -= cheapUsed;
+  }
+  const keyUsed = count - cheapUsed;
+  G.state.caseStock[caseId] = caseTotalCnt(caseId) - count;
+  if (G.state.caseStock[caseId] <= 0) delete G.state.caseStock[caseId];
+  if (keyUsed > 0 && caseNeedsKey(c)) {
+    G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) - keyUsed;
+    if (G.state.keyStock[caseId] <= 0) delete G.state.keyStock[caseId];
+  }
+
+  const drops = [];
+  for (let i = 0; i < count; i++) {
+    const d = makeDropSafe(caseId);
+    if (d) drops.push(d);
+  }
+  G.state.stats.opened += drops.length;
+  G.state.stats.openedByCase = G.state.stats.openedByCase || {};
+  G.state.stats.openedByCase[caseId] = (G.state.stats.openedByCase[caseId] || 0) + drops.length;
+  if (drops.length >= 10) G.state.stats.bursts = (G.state.stats.bursts || 0) + 1;
+  incTask('open', drops.length);
+  drops.forEach(d => {
+    addItem(d.it.id, d.wear, d.st, d.phase, d.pat, d.flt);
+    addXP(8 + rarityOf(d.it.r).ord * 4);
+    const val = priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt);
+    const bd = G.state.stats.bestDrop;
+    const bdIt = bd ? G.items.get(bd.id) : null;
+    if (!bd || !bdIt || val > priceOfEx(bdIt, bd.wear, bd.st, bd.phase, bd.pat, bd.flt)) {
+      G.state.stats.bestDrop = { id: d.it.id, wear: d.wear, st: d.st, phase: d.phase, pat: d.pat, flt: d.flt };
+    }
+
+    /* --- счётчики для достижений --- */
+    const S = G.state.stats;
+    S.seenRar = S.seenRar || {};
+    S.seenRar[d.it.r] = (S.seenRar[d.it.r] || 0) + 1;
+    if (val > (S.bestDropValue || 0)) S.bestDropValue = val;
+    if (d.it.c === 'knife') S.knives = (S.knives || 0) + 1;
+    if (d.it.c === 'gloves') S.gloves = (S.gloves || 0) + 1;
+    if (d.st) S.stattrak = (S.stattrak || 0) + 1;
+    if (d.phase) S.phases = (S.phases || 0) + 1;
+    if (d.it.id === 'skin-m4a4-howl' || /howl/i.test(d.it.w || '')) S.hasHowl = true;
+
+    if (rarityOf(d.it.r).ord >= 5) incTask('rare', 1);
+    G.state.recent.push({ id: d.it.id, wear: d.wear, st: d.st, phase: d.phase, pat: d.pat, flt: d.flt });
+    G.state.stats.totalDrops++;
+  });
+  if (G.state.recent.length > 30) G.state.recent = G.state.recent.slice(-30);
+  saveGame();
+  if (window.GameAch) window.GameAch.sync();
+
+  if (instant || !G.state.settings.animations) {
+    openBusy = false;
+    showOpenResults(c, drops, true);
+    return;
+  }
+
+  Audio2.playOpen();
+  document.querySelector('#open-eyebrow').textContent = 'Открытие кейса';
+  document.querySelector('#open-title').textContent = count > 1 ? `${c.nru} × ${count}` : c.nru;
+  const rateRow = document.querySelector('#open-rate');
+  rateRow.innerHTML = (GameMarket.caseOdds(caseId) || []).map(o => {
+    const rr = rarityOf(o.r);
+    const pc = o.pct;
+    return `<div class="rate-pill" style="color:${rr.color}"><i></i>${rr.ru} ${pc.toFixed(pc < 1 ? 2 : 1)}%</div>`;
+  }).join('');
+  const reels = document.querySelector('#reels');
+  reels.innerHTML = '';
+  document.querySelector('#open-result').innerHTML = '';
+  document.querySelector('#open-result').classList.remove('show');
+  document.querySelector('#open-actions').innerHTML = `<button class="btn ghost" id="open-skip">Пропустить</button>`;
+  openOverlay('ov-open');
+
+  const single = count === 1;
+  const reelEls = [];
+  for (let i = 0; i < count; i++) {
+    const r = el('div', 'reel' + (single ? ' single' : ''));
+    r.innerHTML = `<div class="reel-track"></div><div class="reel-fade-l"></div><div class="reel-fade-r"></div><div class="reel-needle"></div>`;
+    reels.appendChild(r);
+    reelEls.push(r);
+  }
+
+  let finished = 0;
+  const skippable = [];
+
+  drops.forEach((d, idx) => {
+    const reel = reelEls[idx];
+    const track = reel.querySelector('.reel-track');
+    const cardW = single ? 142 : 84;
+    const gap = 8;
+    const step = cardW + gap;
+    const total = single ? 66 : 42;
+    const winIndex = single ? 34 : 26;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < total; i++) {
+      const it = i === winIndex ? d.it : G.items.get(pick(c.pool.flatMap(p => p.items))) || d.it;
+      frag.appendChild(makeReelCard(it, i === winIndex, single));
+    }
+    track.appendChild(frag);
+
+    const vw = reel.clientWidth;
+    const winnerCenter = winIndex * step + cardW / 2;
+    const jitter = (Math.random() * 2 - 1) * (cardW * 0.28);
+    const targetX = vw / 2 - winnerCenter + jitter;
+    const dur = REEL_DUR;
+    const start = performance.now();
+
+    const state = { done: false, finalize: null };
+    state.finalize = () => {
+      if (state.done) return;
+      state.done = true;
+      if (gen !== openGen) return;
+      track.style.transform = `translateX(${targetX}px)`;
+      const winCard = track.children[winIndex];
+      if (winCard) winCard.classList.add('win');
+      finished++;
+      if (finished === drops.length) setTimeout(() => { if (gen === openGen) showOpenResults(c, drops, false); }, 650);
+    };
+    skippable.push(state);
+    // страховка: если rAF заморожен (фон/энергосбережение), результат всё равно покажется
+    setTimeout(() => state.finalize(), dur + 900);
+
+    let lastTick = 0;
+    function frame(now) {
+      if (state.done) return;
+      const p = Math.min((now - start) / dur, 1);
+      const e = 1 - Math.pow(1 - p, 4.6);
+      const x = targetX * e;
+      track.style.transform = `translateX(${x}px)`;
+      // тики
+      const speed = 1 - p;
+      if (speed > 0.06 && Math.random() < 0.28) Audio2.tick(900 + Math.random() * 500, 0.018, 0.028);
+      if (p < 1) requestAnimationFrame(frame);
+      else state.finalize();
+    }
+    requestAnimationFrame(frame);
+  });
+
+  document.querySelector('#open-skip').onclick = () => {
+    skippable.forEach(s => s.finalize());
+  };
+}
+
+function showOpenResults(c, drops, instant) {
+  openBusy = false;
+  document.querySelector('#open-eyebrow').textContent = instant ? 'Мгновенное открытие' : 'Результат';
+  document.querySelector('#open-title').textContent = `${c.nru} · ${drops.length} шт.`;
+  document.querySelector('#reels').innerHTML = '';
+  const res = document.querySelector('#open-result');
+  res.innerHTML = drops.map((d, i) => {
+    const rr = rarityOf(d.it.r);
+    return `<div class="res-card" style="--c:${rr.color};animation-delay:${i * 45}ms">
+      ${d.st ? '<div class="st-tag">ST</div>' : ''}
+      <img src="${itemImg(d.it)}" alt="">
+      <div class="w">${d.it.w}${d.it.s ? ' | ' + d.it.s : ''}</div>
+      <div class="muted" style="font-size:9px;font-weight:800">${wearOf(d.wear).short}${d.phase ? ' · ' + d.phase : ''}</div>
+      ${d.pat != null || d.flt != null ? `<div class="pat-line" style="justify-content:center">${patBadge(d.it, d.wear, d.flt, d.pat, d.phase)}</div>` : ''}
+      <div class="p">${fmt(priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt))} ₽</div>
+    </div>`;
+  }).join('');
+  res.classList.add('show');
+  const totalVal = drops.reduce((a, d) => a + priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt), 0);
+  const dropVal = d => priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt);
+  const best = drops.slice().sort((a, b) => dropVal(b) - dropVal(a))[0];
+  document.querySelector('#open-actions').innerHTML = `
+    <div class="pill" style="font-size:12px">Всего: <b style="color:var(--acc);margin-left:4px">${fmtMoney(totalVal)}</b></div>
+    <button class="btn ghost" id="open-inv">В инвентарь</button>
+    <button class="btn primary" id="open-again">Открыть ещё</button>
+  `;
+  if (!instant) {
+    Audio2.chime();
+    const br = rarityOf(best.it.r);
+    const patStr = patText(best.it, best.wear, best.flt, best.pat, best.phase);
+    if (br.ord >= 5) {
+      toast(`${ICO('🔥')} ${br.ru}!`, `${best.it.w} | ${best.it.s}${patStr ? ' · ' + patStr : ''}`, 'gold');
+    } else {
+      toast(`Дроп: ${best.it.w}`, `${best.it.s || ''}${patStr ? ' · ' + patStr : ''} · ${fmtMoney(dropVal(best))}`, 'good');
+    }
+  }
+  document.querySelector('#open-inv').onclick = () => { closeOverlay('ov-open'); go('inventory'); };
+  document.querySelector('#open-again').onclick = () => {
+    const id = c.id;
+    closeOverlay('ov-open');
+    setTimeout(() => openCaseFlow(id), 120);
+  };
+  if (instant) {
+    Audio2.playOpen();
+    openOverlay('ov-open');
+  }
+  updateNavBadges(); updateHeaderStats(); renderProfile();
+  if (currentPage === 'inventory') renderInventory();
+  if (currentPage === 'home') renderHome();
+}
+
+function makeReelCard(it, win, single) {
+  const rr = rarityOf(it.r);
+  const e = el('div', 'r-card', `
+    <img src="${itemImg(it)}" alt="" decoding="async">
+    <div class="w">${it.w}</div>
+    <div class="bar" style="background:${rr.color}"></div>
+  `);
+  e.style.setProperty('--c', rr.color);
+  return e;
+}
+
+function makeDropSafe(caseId) {
+  try { return GameMarket.makeDrop(caseId); } catch (e) { return null; }
+}
+
+/* =========================================================
+   АПГРЕЙД
+   ========================================================= */
+const upg = {
+  src: null, tgt: null,
+  wear: 'FN',
+  busy: false, last: null,
+  inv: { q: '', cat: 'all', rar: 'all', sort: 'desc', page: 1 },
+  catf: { q: '', cat: 'all', rar: 'all', sort: 'desc', page: 1 },
+};
+
+const UP_LIMIT = 60;
+/* быстрые множители цели — без ×50/×100: там шанс падает до 1–2 % и играть неинтересно */
+const UP_MULTS = [1.2, 1.5, 2, 3, 5, 10];
+
+/* апгрейд работает с четырьмя видами предметов: скины, наклейки, агенты, музыка */
+const UP_CATS = [
+  ['all', 'Все'], ['weapon', 'Оружие'], ['knife', 'Ножи'], ['gloves', 'Перчатки'],
+  ['sticker', 'Наклейки'], ['agent', 'Агенты'], ['music', 'Музыка'],
+];
+
+const upKindOf = e => e.kind || 'skin';
+const upKeyOf = e => e.kind === 'skin' ? 'skin:' + (e.k || e.id) : e.kind + ':' + e.id;
+
+function upValue(e) {
+  if (!e) return 0;
+  if (e.kind === 'sticker') return e.stk.p;
+  if (e.kind === 'agent') return e.ag.p;
+  if (e.kind === 'music') return e.mu.p;
+  return priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
+}
+const upSrcValue = () => upValue(upg.src);
+const upTgtValue = () => upValue(upg.tgt);
+const upChance = (a, b) => clamp((a / Math.max(1, b)) * 100, 0.5, 92);
+/* апгрейд имеет смысл только вверх по цене */
+const upReady = () => {
+  const a = upSrcValue(), b = upTgtValue();
+  return !!(upg.src && upg.tgt && a > 0 && b > a);
+};
+
+/* ----- быстрый подбор цели по множителю (×2, ×5, …) -----
+   Ищем в каталоге предмет, цена которого ближе всего к «свой предмет × множитель».
+   Сначала смотрим в текущей вкладке фильтра (категория), потом во всём каталоге. */
+function upPickForMult(mult) {
+  if (!upg.src) { toast('Сначала выбери свой предмет', 'Из инвентаря внизу страницы', 'bad'); return; }
+  const srcVal = upSrcValue();
+  if (srcVal <= 0) { toast('Нельзя оценить предмет', '', 'bad'); return; }
+  const want = srcVal * mult;
+  const weigh = e => {
+    const v = upValue(e);
+    if (v <= srcVal) return Infinity;
+    return Math.abs(Math.log(v / want));
+  };
+  const sortPool = arr => arr.slice().sort((a, b) => weigh(a) - weigh(b));
+
+  let pick = null;
+  const catf = upg.catf;
+  if (catf.cat && catf.cat !== 'all') {
+    const narrowed = upCatalogEntries().filter(e => upCatOf(e) === catf.cat);
+    pick = sortPool(narrowed)[0] || null;
+  }
+  if (!pick) pick = sortPool(upCatalogEntries())[0] || null;
+  if (!pick) { toast('Не нашлось подходящей цели', '', 'bad'); return; }
+
+  upg.tgt = pick;
+  upg.last = null;
+  renderUpgrade();
+  const realMult = upValue(pick) / Math.max(1, srcVal);
+  toast(
+    `Цель на ×${fmtMult(realMult)}`,
+    `${upMeta(pick).name} · шанс ${upChance(srcVal, upValue(pick)).toFixed(1)}%`,
+    'gold'
+  );
+}
+
+/* ----- «Рекомендуемое»: только цели с реальным шансом -----
+   Игроку неинтересно видеть ×50 и 2% — рекомендуем то, что действительно
+   может выпасть: шанс 40–88 %, множитель максимум ×2,5. */
+const UP_REC_CHANCES = [85, 76, 68, 60, 52, 44];
+const UP_REC_MIN = 40, UP_REC_MAX = 88;
+
+function upRecommended() {
+  if (!upg.src) return [];
+  const srcVal = upSrcValue();
+  if (srcVal <= 0) return [];
+  const pool = upCatalogEntries()
+    .filter(e => {
+      const v = upValue(e);
+      if (v <= srcVal) return false;
+      if (upg.catf.cat !== 'all' && upCatOf(e) !== upg.catf.cat) return false;
+      return true;
+    })
+    .map(e => {
+      const v = upValue(e);
+      return { e, v, mult: v / srcVal, chance: upChance(srcVal, v) };
+    })
+    .filter(x => x.chance >= UP_REC_MIN && x.chance <= UP_REC_MAX)
+    .sort((a, b) => b.v - a.v);
+
+  if (!pool.length) return [];
+
+  /* на каждый желаемый шанс берём ближайший по шансу предмет */
+  const out = [];
+  const used = new Set();
+  for (const want of UP_REC_CHANCES) {
+    let best = null, bestD = Infinity;
+    for (const x of pool) {
+      if (used.has(upKeyOf(x.e))) continue;
+      const d = Math.abs(x.chance - want);
+      if (d < bestD) { bestD = d; best = x; }
+    }
+    if (!best || bestD > 8) continue;
+    used.add(upKeyOf(best.e));
+    out.push(best);
+  }
+  if (!out.length) out.push(...pool.slice(0, 4));
+  return out.slice(0, 6).sort((a, b) => a.chance - b.chance);
+}
+
+function upRecHtml() {
+  if (!upg.src) {
+    return `<div class="uprec">
+      <div class="uprec-head">Рекомендуемое <span class="hint">выбери свой предмет — подскажем цели</span></div>
+      <div class="uprec-empty">${ISVG('sparkles')} Пока нечего рекомендовать</div>
+    </div>`;
+  }
+  const list = upRecommended();
+  if (!list.length) {
+    return `<div class="uprec">
+      <div class="uprec-head">Рекомендуемое</div>
+      <div class="uprec-empty">${ISVG('question')} Подходящих целей нет — подними цену своего предмета</div>
+    </div>`;
+  }
+  return `<div class="uprec">
+    <div class="uprec-head">Рекомендуемое <span class="hint">цели с реальным шансом · нажми, чтобы выбрать</span></div>
+    <div class="uprec-grid">
+      ${list.map(x => {
+        const m = upMeta(x.e);
+        return `<button class="uprec-card" style="--c:${m.color}" data-uprec="${encodeURIComponent(x.e.kind === 'skin' ? 'skin:' + x.e.id : x.e.kind + ':' + x.e.id)}" title="${m.name}">
+          <span class="uprec-mult">×${fmtMult(x.mult)}</span>
+          <span class="uprec-img"><img src="${m.img}" alt="" decoding="async"></span>
+          <span class="uprec-nm">${e2short(m.name)}</span>
+          <span class="uprec-pr">${fmtMoney(x.v)}</span>
+          <span class="uprec-ch">${x.chance.toFixed(1)}%</span>
+        </button>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+/* короткое имя для плиток рекомендаций */
+function e2short(s) {
+  const cut = String(s).replace(/^★\s*/, '');
+  return cut.length > 26 ? cut.slice(0, 25) + '…' : cut;
+}
+
+function upMeta(e) {
+  if (e.kind === 'sticker') {
+    return { img: 'assets/img/' + e.stk.img, name: stkNameRu(e.stk), sub: 'Наклейка', color: e.stk.col || '#b0c3d9', rar: STK_KIND_RU[e.stk.tru] || 'Наклейка' };
+  }
+  if (e.kind === 'agent') {
+    return { img: 'assets/img/' + e.ag.img, name: e.ag.n, sub: e.ag.teamRu, color: e.ag.col, rar: e.ag.rar };
+  }
+  if (e.kind === 'music') {
+    return {
+      img: 'assets/img/' + e.mu.img,
+      name: e.mu.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''),
+      sub: e.mu.st ? 'StatTrak™ · музыка' : 'Музыкальный набор',
+      color: e.mu.st ? '#cf6a32' : '#ffc531', rar: 'Музыка',
+    };
+  }
+  const it = e.it;
+  return {
+    img: itemImg(it), name: it.w + (it.s ? ' | ' + it.s : ''), sub: wearOf(e.wear).short,
+    color: rarityOf(it.r).color, rar: rarityOf(it.r).ru,
+  };
+}
+
+function upSlotHtml(side) {
+  const s = side === 'src' ? upg.src : upg.tgt;
+  if (!s) {
+    return `<div class="uga-slot empty" id="up-${side}">
+      <div class="ph">${side === 'src' ? '+' : '?'}</div>
+      <div class="hint-main">${side === 'src' ? 'Выбери свой предмет' : 'Выбери цель'}</div>
+      <div class="lbl">${side === 'src' ? 'из инвентаря снизу' : 'из каталога справа'}</div>
+    </div>`;
+  }
+  const m = upMeta(s);
+  const val = side === 'src' ? upSrcValue() : upTgtValue();
+  const sub = s.kind === 'skin'
+    ? `${wearOf(s.wear).short}${s.st ? ' · StatTrak™' : ''}${s.phase ? ' · ' + s.phase : ''}`
+    : m.sub;
+  const patLine = s.kind === 'skin' && (s.pat != null || s.flt != null)
+    ? `<div class="pat-line">${patBadge(s.it, s.wear, s.flt, s.pat, s.phase)}</div>` : '';
+  return `<div class="uga-slot filled" id="up-${side}" style="--c:${m.color}">
+    <div class="clr" id="up-${side}-clr">${ISVG('cross')}</div>
+    <div class="im"><img src="${m.img}" alt=""></div>
+    <div class="nm">${m.name}</div>
+    <div class="wt">${sub}</div>
+    ${patLine}
+    <div class="pr">${fmtMoney(val)}</div>
+    <div class="rr" style="color:${m.color}">${m.rar}</div>
+  </div>`;
+}
+
+/* все предметы инвентаря в одной модели */
+function upInvEntries() {
+  const out = [];
+  for (const e of invEntries()) {
+    out.push({ kind: 'skin', k: e.k, id: e.it.id, it: e.it, wear: e.wear, st: e.st, phase: e.phase, pat: e.pat, flt: e.flt, count: e.count });
+  }
+  for (const e of stickerEntries()) out.push({ kind: 'sticker', id: e.id, stk: e.st, count: e.count });
+  for (const id in G.state.agentsOwned) {
+    const n = G.state.agentsOwned[id]; const ag = G.agentMap.get(id);
+    if (n > 0 && ag) out.push({ kind: 'agent', id, ag, count: n });
+  }
+  for (const id in G.state.musicOwned) {
+    const n = G.state.musicOwned[id]; const mu = G.musicMap.get(id);
+    if (n > 0 && mu) out.push({ kind: 'music', id, mu, count: n });
+  }
+  return out;
+}
+
+/* весь каталог: скины + наклейки + агенты + музыка */
+function upCatalogEntries() {
+  const w = upg.wear || 'FN';
+  const out = G.itemList.map(it => ({
+    kind: 'skin', id: it.id, it,
+    wear: w, st: false, phase: null,
+  }));
+  for (const s of G.stickers) out.push({ kind: 'sticker', id: s.id, stk: s });
+  for (const a of G.agents) out.push({ kind: 'agent', id: a.id, ag: a });
+  for (const m of G.music) out.push({ kind: 'music', id: m.id, mu: m });
+  return out;
+}
+
+function upHay(e) {
+  if (e.kind === 'sticker') return (stkNameRu(e.stk) + ' ' + e.stk.n).toLowerCase();
+  if (e.kind === 'agent') return (e.ag.n + ' ' + (e.ag.coll || '')).toLowerCase();
+  if (e.kind === 'music') return e.mu.n.toLowerCase();
+  return nameHay(e.it);
+}
+
+function upCatOf(e) {
+  if (e.kind !== 'skin') return e.kind;
+  return e.it.c;
+}
+
+function fmtMult(x) {
+  if (!isFinite(x)) return '∞';
+  if (x >= 1000) return (x / 1000).toFixed(x >= 10000 ? 0 : 1).replace('.', ',') + 'к';
+  if (x >= 100) return x.toFixed(0);
+  return x.toFixed(2);
+}
+
+function renderUpgrade() {
+  const box = document.querySelector('#p-upgrade');
+  const src = upg.src, tgt = upg.tgt;
+  const srcVal = upSrcValue(), tgtVal = upTgtValue();
+  const both = !!(src && tgt);
+  const chance = both ? upChance(srcVal, tgtVal) : 0;
+  const mult = both ? tgtVal / Math.max(1, srcVal) : 0;
+  const ready = upReady();
+  const st = upg.wear;
+
+  box.innerHTML = `
+    ${upg.last ? `<div class="upg-last ${upg.last.win ? 'win' : 'lose'}">
+      <b>${upg.last.win ? 'Последний апгрейд удался' : 'Последний апгрейд провален'}</b>
+      <span>${upg.last.name} · ${fmtMoney(upg.last.value)}</span>
+    </div>` : ''}
+
+    <div class="uga">
+      <div class="uga-side">
+        <div class="uga-cap">Твой предмет</div>
+        ${upSlotHtml('src')}
+      </div>
+
+      <div class="uga-mid">
+        ${ugGaugeHtml(ready ? chance : 0, ready)}
+        <div class="uga-mult ${both ? (mult < 1 ? 'bad' : 'good') : 'dim'}">
+          ${both ? `×${fmtMult(mult)}` : '×—'}
+        </div>
+        <div class="uga-chances">
+          <span class="win"><i></i>${ready ? chance.toFixed(1) : '0'}%</span>
+          <span class="lose"><i></i>${ready ? (100 - chance).toFixed(1) : '100'}%</span>
+        </div>
+        <div class="uga-mults" id="up-mults">
+          ${UP_MULTS.map(m => `<button class="uga-multbtn" data-upmult="${m}" ${upg.src ? '' : 'disabled'}>×${fmtMult(m)}</button>`).join('')}
+        </div>
+        <div class="ug-result" id="ug-res"></div>
+        <button class="btn uga-go" id="up-do" ${!ready || upg.busy ? 'disabled' : ''}>
+          ${upg.busy ? 'Крутим…' : !both ? 'Выбери предмет и цель' : !ready ? 'Цель должна быть дороже' : 'Улучшить'}
+        </button>
+      </div>
+
+      <div class="uga-side">
+        <div class="uga-cap">Цель апгрейда</div>
+        ${upSlotHtml('tgt')}
+      </div>
+    </div>
+
+    ${upRecHtml()}
+
+    <div class="uga-tabs-row">
+      <div class="seg" id="up-wear">
+        ${G.data.wear.map(w => `<button data-w="${w.code}" class="${upg.wear === w.code ? 'on' : ''}">${w.short}</button>`).join('')}
+      </div>
+      <span class="hint">Износ цели — цены считаются по выбранному состоянию</span>
+    </div>
+
+    <div class="uga-cols">
+      <div class="uga-card">
+        <div class="uga-card-top">
+          <h3>Мой инвентарь <b>${upInvEntries().length}</b></h3>
+        </div>
+        <div class="search uga-search">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <input id="up-iq" placeholder="Поиск в инвентаре…" value="${upg.inv.q}">
+        </div>
+        <div class="uga-grid uga-grid-inv" id="up-inv"></div>
+        <div class="uga-more" id="up-inv-more"></div>
+      </div>
+
+      <div class="uga-card">
+        <div class="uga-card-top">
+          <h3>Прокачать до <b id="up-cnt">0</b></h3>
+          <select class="select" id="up-rar">
+            <option value="all">Любая редкость</option>
+            ${['extraordinary', 'covert', 'classified', 'restricted', 'milspec', 'industrial', 'consumer'].map(r =>
+              `<option value="${r}" ${upg.catf.rar === r ? 'selected' : ''}>${rarityOf(r).ru}</option>`).join('')}
+          </select>
+          <select class="select" id="up-sort">
+            <option value="asc" ${upg.catf.sort === 'asc' ? 'selected' : ''}>Сначала дешёвые</option>
+            <option value="desc" ${upg.catf.sort === 'desc' ? 'selected' : ''}>Сначала дорогие</option>
+          </select>
+        </div>
+        <div class="search uga-search">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <input id="up-cq" placeholder="Поиск цели: AK-47, Karambit…" value="${upg.catf.q}">
+        </div>
+        <div class="uga-grid uga-grid-cat" id="up-cat-grid"></div>
+        <div class="uga-more" id="up-cat-more"></div>
+      </div>
+    </div>
+  `;
+
+  /* износ */
+  document.querySelectorAll('#up-wear button').forEach(b => b.onclick = () => {
+    upg.wear = b.dataset.w;
+    upg.inv.page = 1; upg.catf.page = 1;
+    if (upg.tgt && upg.tgt.kind === 'skin') upg.tgt = { ...upg.tgt, wear: upg.wear };
+    renderUpgrade();
+  });
+
+  /* инвентарь */
+  const iq = document.querySelector('#up-iq');
+  iq.oninput = () => { upg.inv.q = iq.value; upg.inv.page = 1; renderUpPool(); };
+  iq.onkeydown = e => { if (e.key === 'Escape') { iq.value = ''; upg.inv.q = ''; renderUpPool(); } };
+
+  /* каталог */
+  const cq = document.querySelector('#up-cq');
+  cq.oninput = () => { upg.catf.q = cq.value; upg.catf.page = 1; renderUpPool(); };
+  cq.onkeydown = e => { if (e.key === 'Escape') { cq.value = ''; upg.catf.q = ''; renderUpPool(); } };
+  const rar = document.querySelector('#up-rar');
+  rar.onchange = () => { upg.catf.rar = rar.value; upg.catf.page = 1; renderUpPool(); };
+  const sort = document.querySelector('#up-sort');
+  sort.onchange = () => { upg.catf.sort = sort.value; upg.catf.page = 1; renderUpPool(); };
+
+  /* быстрые множители */
+  document.querySelectorAll('#up-mults [data-upmult]').forEach(b => b.onclick = () => {
+    if (b.disabled) return;
+    upPickForMult(Number(b.dataset.upmult));
+  });
+
+  /* карточки «Рекомендуемое» */
+  document.querySelectorAll('#p-upgrade [data-uprec]').forEach(b => b.onclick = () => {
+    const key = decodeURIComponent(b.dataset.uprec);
+    const e = upCatalogEntries().find(x => (x.kind === 'skin' ? 'skin:' + x.id : x.kind + ':' + x.id) === key);
+    if (!e) return;
+    upg.tgt = e;
+    upg.last = null;
+    renderUpgrade();
+  });
+
+  renderUpPool();
+
+  const clrS = document.querySelector('#up-src-clr');
+  if (clrS) clrS.onclick = e => { e.stopPropagation(); upg.src = null; upg.last = null; renderUpgrade(); };
+  const clrT = document.querySelector('#up-tgt-clr');
+  if (clrT) clrT.onclick = e => { e.stopPropagation(); upg.tgt = null; upg.last = null; renderUpgrade(); };
+  document.querySelector('#up-src').onclick = () => {
+    const el = document.querySelector('#up-iq');
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus(); }
+  };
+  document.querySelector('#up-tgt').onclick = () => {
+    const el = document.querySelector('#up-cq');
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus(); }
+  };
+  const doBtn = document.querySelector('#up-do');
+  if (doBtn) doBtn.onclick = doUpgrade;
+}
+
+function upFilteredList(which) {
+  const f = which === 'inv' ? upg.inv : upg.catf;
+  const q = f.q.trim().toLowerCase();
+  const cmp = (a, b) => f.sort === 'asc' ? a - b : b - a;
+
+  const match = e => {
+    if (q && !upHay(e).includes(q)) return false;
+    if (f.cat !== 'all' && upCatOf(e) !== f.cat) return false;
+    if (f.rar !== 'all') {
+      const r = e.kind === 'skin' ? e.it.r : '';
+      if (r !== f.rar) return false;
+    }
+    return true;
+  };
+
+  if (which === 'inv') {
+    const list = upInvEntries().filter(match);
+    list.sort((a, b) => cmp(upValue(a), upValue(b)));
+    return { list, total: list.length, page: f.page };
+  }
+
+  const all = upCatalogEntries().filter(match);
+  all.sort((a, b) => cmp(upValue(a), upValue(b)));
+  /* если источник выбран — справа сразу идут цели от цены своего предмета и выше,
+     всё, что дешевле, апгрейду не подходит и просто не показываем */
+  if (upg.src) {
+    const sv = upSrcValue();
+    const usable = all.filter(e => upValue(e) > sv);
+    usable.sort((a, b) => upValue(a) - upValue(b));
+    return { list: usable.slice(0, f.page * UP_LIMIT), total: usable.length, page: f.page };
+  }
+  return { list: all.slice(0, f.page * UP_LIMIT), total: all.length, page: f.page };
+}
+
+function upPoolCard(e, isInv) {
+  const m = upMeta(e);
+  const val = upValue(e);
+  const selKey = isInv ? upKeyOf(e) : (e.kind === 'skin' ? 'skin:' + e.id : e.kind + ':' + e.id);
+  const sel = isInv
+    ? (upg.src && upKeyOf(upg.src) === selKey)
+    : (upg.tgt && upKeyOf(upg.tgt) === selKey && (e.kind !== 'skin' || upg.tgt.wear === e.wear));
+  const tooCheap = !isInv && upg.src && val <= upSrcValue();
+  const chance = (!isInv && upg.src && !tooCheap) ? upChance(upSrcValue(), val) : null;
+  const wearLine = e.kind === 'skin'
+    ? `${wearOf(e.wear).short}${e.st ? ' ST' : ''}${e.phase ? ' · ' + e.phase : ''}`
+    : m.sub;
+  return `<div class="uga-item ${sel ? 'sel' : ''} ${tooCheap ? 'cheap' : ''}" style="--c:${m.color}" data-uk="${encodeURIComponent(selKey)}" title="${m.name}">
+    <img src="${m.img}" alt="" decoding="async">
+    <div class="w">${e.kind === 'skin' ? e.it.w : m.name}</div>
+    <div class="s">${e.kind === 'skin' ? (e.it.s || '') : m.rar}</div>
+    <div class="wear">${wearLine}${isInv ? ' ×' + e.count : ''}</div>
+    ${isInv && e.kind === 'skin' && (e.pat != null || e.flt != null) ? `<div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>` : ''}
+    <div class="p">${fmt(val)} ₽</div>
+    ${chance != null ? `<div class="ch">${chance.toFixed(1)}%</div>` : tooCheap ? '<div class="ch dim">дешевле</div>' : ''}
+  </div>`;
+}
+
+function renderUpPool() {
+  ['inv', 'cat'].forEach(which => {
+    const pool = document.querySelector(which === 'inv' ? '#up-inv' : '#up-cat-grid');
+    if (!pool) return;
+    const { list, total, page } = upFilteredList(which);
+
+    if (which === 'cat') {
+      const cnt = document.querySelector('#up-cnt');
+      if (cnt) cnt.textContent = total;
+    }
+
+    const moreWrap = document.querySelector(which === 'inv' ? '#up-inv-more' : '#up-cat-more');
+    if (moreWrap) {
+      moreWrap.innerHTML = list.length < total
+        ? `<button class="btn ghost" data-more="${which}">Показать ещё ${Math.min(UP_LIMIT, total - list.length)}</button>` : '';
+      const more = moreWrap.querySelector('button');
+      if (more) more.onclick = () => {
+        (which === 'inv' ? upg.inv : upg.catf).page++;
+        renderUpPool();
+      };
+    }
+
+    if (!list.length) {
+      pool.innerHTML = `<div class="empty-state" style="padding:26px;grid-column:1/-1">Ничего не найдено</div>`;
+      return;
+    }
+
+    const inv = which === 'inv';
+    pool.innerHTML = list.map(e => upPoolCard(e, inv)).join('');
+    pool.querySelectorAll('[data-uk]').forEach(t => t.onclick = () => {
+      const key = decodeURIComponent(t.dataset.uk);
+      const e = list.find(x => upKeyOf(x) === key);
+      if (!e) return;
+      if (inv) upg.src = e;
+      else upg.tgt = e;
+      upg.last = null;
+      renderUpgrade();
+    });
+  });
+}
+
+/* анимация стрелки: разгон вправо, затем плавное попадание в точку */
+function ugGaugeHtml(chance, active) {
+  const C = 150, R = 116, SWEEP = 270, START = 135;
+  const pt = (a, r) => {
+    const rad = (a * Math.PI) / 180;
+    return [C + r * Math.cos(rad), C + r * Math.sin(rad)];
+  };
+  const arc = (from, to, r) => {
+    const [x1, y1] = pt(from, r), [x2, y2] = pt(to, r);
+    const large = Math.abs(to - from) > 180 ? 1 : 0;
+    return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  };
+  const f = clamp(chance / 100, 0, 1);
+  const endA = START + SWEEP * f;
+  const [tx, ty] = pt(endA, R);
+
+  let ticks = '';
+  for (let i = 0; i <= 27; i++) {
+    const a = START + (SWEEP * i) / 27;
+    const major = i % 9 === 0;
+    const [ax, ay] = pt(a, R + 18);
+    const [bx, by] = pt(a, R + (major ? 27 : 22));
+    ticks += `<line class="ug-tick ${major ? 'major' : ''}" x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}"/>`;
+  }
+
+  return `<div class="ugage ${active ? '' : 'off'}" id="up-gauge">
+    <svg class="ugage-svg" viewBox="0 0 300 300">
+      <defs>
+        <linearGradient id="ug-grad" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stop-color="#ff9d18"/>
+          <stop offset="55%" stop-color="#ffc531"/>
+          <stop offset="100%" stop-color="#ffe680"/>
+        </linearGradient>
+        <filter id="ug-glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="4" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <!-- вся шкала = 100% -->
+      <path class="ug-track" d="${arc(START, START + SWEEP, R)}"/>
+      <!-- золотой сектор = шанс успеха -->
+      <path class="ug-filln" id="ug-fill" d="${f > 0.002 ? arc(START, endA, R) : 'M 0 0'}" style="opacity:${active ? 1 : .3}"/>
+      <!-- красный сектор = провал -->
+      <path class="ug-lose" id="ug-lose" d="${f < 0.998 ? arc(endA, START + SWEEP, R) : 'M 0 0'}" style="opacity:${active ? .85 : .25}"/>
+      <circle class="ug-inner" cx="${C}" cy="${C}" r="${R - 30}"/>
+      ${ticks}
+
+      <!-- граница сектора -->
+      <line class="ug-edge" x1="${pt(endA, R - 26)[0].toFixed(1)}" y1="${pt(endA, R - 26)[1].toFixed(1)}"
+            x2="${pt(endA, R + 12)[0].toFixed(1)}" y2="${pt(endA, R + 12)[1].toFixed(1)}"
+            style="opacity:${active && f > 0.002 && f < 0.998 ? 1 : 0}"/>
+
+      <!-- стрелка -->
+      <g id="ug-needle" transform="rotate(${START} ${C} ${C})" style="opacity:${active ? 1 : .25}">
+        <line x1="${C}" y1="${C}" x2="${C + R - 22}" y2="${C}" class="ug-needle-line"/>
+        <circle cx="${C + R - 22}" cy="${C}" r="5.5" class="ug-needle-tip"/>
+      </g>
+      <circle cx="${C}" cy="${C}" r="12" class="ug-hub"/>
+      <circle cx="${C}" cy="${C}" r="5" class="ug-hub-dot"/>
+    </svg>
+    <div class="ugage-center">
+      <div class="ugage-pct" id="ug-pct">${active ? chance.toFixed(1) + '%' : '—'}</div>
+      <div class="ugage-lbl">шанс успеха</div>
+    </div>
+  </div>`;
+}
+
+/* угол стрелки по проценту шкалы */
+function ugAngle(pct) {
+  const SWEEP = 270, START = 135;
+  return START + SWEEP * clamp(pct / 100, 0, 1);
+}
+
+function ugSetNeedle(pct) {
+  const g = document.querySelector('#ug-needle');
+  if (g) g.setAttribute('transform', `rotate(${ugAngle(pct).toFixed(2)} 150 150)`);
+}
+
+/* без ограничения 0–100: для раскрутки на несколько оборотов */
+function ugSetNeedleRaw(pct) {
+  const g = document.querySelector('#ug-needle');
+  if (g) g.setAttribute('transform', `rotate(${(135 + 270 * (pct / 100)).toFixed(2)} 150 150)`);
+}
+
+function ugSetArc(pct) {
+  ugSetNeedleRaw(pct);
+}
+
+/* анимация стрелки: несколько оборотов с торможением и точным попаданием */
+function animateUpNeedle(land, done) {
+  const gauge = document.querySelector('#up-gauge');
+  if (!gauge) { done(); return; }
+  const dur = 2600;
+  const turns = 4;                 // полных круга шкалы до остановки
+  const total = 100 * turns + land; // пройденный путь по шкале
+  const t0 = performance.now();
+  let lastTick = 0;
+  Audio2.tick(320, .05, .05, 'sine');
+  // setInterval, а не rAF: в фоновой вкладке rAF замирает и апгрейд зависает
+  const timer = setInterval(() => {
+    const t = clamp((performance.now() - t0) / dur, 0, 1);
+    // резкий старт, длинное торможение — как у настоящей рулетки
+    const e = 1 - Math.pow(1 - t, 4);
+    const pct = total * e;
+    ugSetArc(pct);
+    if (t < 1) {
+      if (performance.now() - lastTick > 55) {
+        lastTick = performance.now();
+        Audio2.tick(660 + (pct % 100) * 4, .016, .018, 'square');
+      }
+    } else {
+      clearInterval(timer);
+      ugSetArc(land);
+      Audio2.tick(380, .09, .05, 'sine');
+      done();
+    }
+  }, 16);
+}
+
+/* списать источник апгрейда */
+function upTakeSrc(s) {
+  if (s.kind === 'sticker') return removeSticker(s.id, 1);
+  if (s.kind === 'agent') {
+    const n = G.state.agentsOwned[s.id] || 0;
+    if (n <= 0) return false;
+    if (n <= 1) delete G.state.agentsOwned[s.id]; else G.state.agentsOwned[s.id] = n - 1;
+    return true;
+  }
+  if (s.kind === 'music') {
+    const n = G.state.musicOwned[s.id] || 0;
+    if (n <= 0) return false;
+    if (n <= 1) delete G.state.musicOwned[s.id]; else G.state.musicOwned[s.id] = n - 1;
+    return true;
+  }
+  return removeItem(s.k, 1);
+}
+function upHasSrc(s) {
+  if (s.kind === 'sticker') return (G.state.stickerInv[s.id] || 0) > 0;
+  if (s.kind === 'agent') return (G.state.agentsOwned[s.id] || 0) > 0;
+  if (s.kind === 'music') return (G.state.musicOwned[s.id] || 0) > 0;
+  return (G.state.inv[s.k] || 0) > 0;
+}
+/* выдать цель апгрейда */
+function upGiveTgt(t, got) {
+  if (t.kind === 'sticker') { addSticker(t.id, 1); return; }
+  if (t.kind === 'agent') { G.state.agentsOwned[t.id] = (G.state.agentsOwned[t.id] || 0) + 1; return; }
+  if (t.kind === 'music') { G.state.musicOwned[t.id] = (G.state.musicOwned[t.id] || 0) + 1; return; }
+  addItem(t.it.id, t.wear, t.st, got ? got.phase : t.phase, got ? got.pat : null, got ? got.flt : null);
+}
+
+function doUpgrade() {
+  if (!upg.src || !upg.tgt || upg.busy) return;
+  if (!upReady()) { toast('Цель должна быть дороже', 'Апгрейд — это повышение ценности', 'bad'); return; }
+  const s = upg.src, t = upg.tgt;
+  const srcVal = upSrcValue(), tgtVal = upTgtValue();
+  const chance = upChance(srcVal, tgtVal);
+
+  if (!upHasSrc(s)) { toast('Предмета нет', '', 'bad'); return; }
+  if (!upTakeSrc(s)) { toast('Предмета нет', '', 'bad'); return; }
+
+  /* бросок делаем сразу: исход фиксируется и сохраняется ДО анимации,
+     поэтому перезагрузка/закрытие окна посреди прокрутки не вернёт предмет */
+  const land = Math.random() * 100;
+  const win = land < chance;
+
+  const srcName = upMeta(s).name, tgtName = upMeta(t).name;
+
+  if (win) {
+    let got = null;
+    if (t.kind === 'skin') {
+      const gp = window.GamePatterns;
+      got = gp
+        ? { pat: gp.rollTemplate(), phase: gp.rollPhase(t.it), flt: gp.rollFloat(t.it, t.wear) }
+        : { pat: null, phase: t.phase || null, flt: null };
+    }
+    upGiveTgt(t, got);
+    addXP(25);
+    incTask('upgrade', 1);
+    G.state.stats.upWins = (G.state.stats.upWins || 0) + 1;
+    G.state.stats.bestUpValue = Math.max(G.state.stats.bestUpValue || 0, tgtVal);
+    upg._winGot = got;
+  } else {
+    G.state.stats.upLosses = (G.state.stats.upLosses || 0) + 1;
+    upg._winGot = null;
+  }
+  G.state.stats.upgrades = (G.state.stats.upgrades || 0) + 1;
+  saveGame();
+  if (window.GameAch) window.GameAch.sync();
+
+  upg.busy = true;
+  upg.last = null;
+  renderUpgrade();
+
+  animateUpNeedle(land, () => {
+    const bar = document.querySelector('#up-gauge');
+    if (bar) bar.classList.add(win ? 'hit-win' : 'hit-lose');
+    const res = document.querySelector('#ug-res');
+    const got = upg._winGot;
+    const patStr = win && got && t.kind === 'skin' ? patText(t.it, t.wear, got.flt, got.pat, got.phase) : '';
+    if (res) {
+      res.className = 'ug-result show ' + (win ? 'win' : 'lose');
+      res.innerHTML = win
+        ? `<b>Успех!</b> Стрелка в золотой зоне — ${tgtName}${patStr ? ' (' + patStr + ')' : ''} твой`
+        : `<b>Провал</b> Стрелка прошла мимо золотой зоны — ${srcName} сгорел`;
+    }
+
+    if (win) {
+      Audio2.chime();
+      toast('Апгрейд удался!', `${tgtName}${patStr ? ' · ' + patStr : ''} · ${fmtMoney(tgtVal)}`, 'gold');
+    } else {
+      Audio2.tick(150, .32, .06, 'sawtooth');
+      toast('Апгрейд провален', `Потерян ${srcName} · ${fmtMoney(srcVal)}`, 'bad');
+    }
+
+    upg.last = {
+      win,
+      name: win ? tgtName + (patStr ? ' · ' + patStr : '') : srcName,
+      value: win ? tgtVal : srcVal,
+    };
+
+    setTimeout(() => {
+      upg.src = null;
+      upg.tgt = null;
+      upg.busy = false;
+      upg._winGot = null;
+      renderUpgrade();
+      updateHeaderStats(); updateNavBadges(); renderProfile();
+    }, 2200);
+  });
+}
+
+/* =========================================================
+   КОНТРАКТЫ
+   ========================================================= */
+const con = { sel: [], busy: false, last: null };
+
+function renderContracts() {
+  const box = document.querySelector('#p-contracts');
+  const entries = invEntries().filter(e => e.it.r !== 'extraordinary' && e.it.r !== 'consumer');
+  const sel = con.sel;
+  const rarity = sel.length ? sel[0].it.r : null;
+  const rr = rarity ? rarityOf(rarity) : null;
+  const nextOrd = rarity ? rarityOf(rarity).ord + 1 : 0;
+  const nextRar = G.data.rarity && Object.keys(G.data.rarity).find(k => G.data.rarity[k].ord === nextOrd);
+
+  box.innerHTML = `
+    <div class="con-layout">
+      <div class="card" style="padding:20px">
+        <div class="section-title"><h2>Слоты контракта</h2><span class="hint">5 скинов одной редкости</span></div>
+        <div class="con-slots" id="con-slots"></div>
+        <div style="font-size:11.5px;color:var(--muted);font-weight:600" id="con-hint">
+          ${sel.length ? `Выбрано ${sel.length} / 5 · ${rr.ru}` : 'Выбери 5 скинов одной редкости'}
+        </div>
+      </div>
+      <div class="con-result" id="con-result"></div>
+    </div>
+    <div class="card" style="padding:18px;margin-top:18px">
+      <div class="section-title"><h2>Твои скины</h2><span class="hint">${entries.length} доступно</span></div>
+      <div class="pool-grid" id="con-pool" style="max-height:420px"></div>
+    </div>
+  `;
+
+  const slots = document.querySelector('#con-slots');
+  slots.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const s = el('div', 'con-slot');
+    if (sel[i]) {
+      const e = sel[i];
+      s.classList.add('filled');
+      s.style.setProperty('--c', rarityOf(e.it.r).color);
+      s.innerHTML = `<img src="${itemImg(e.it)}" alt=""><div class="rm">${ISVG('cross')}</div>`;
+      s.onclick = () => { con.sel.splice(i, 1); renderContracts(); };
+    } else s.textContent = '+';
+    slots.appendChild(s);
+  }
+
+  const res = document.querySelector('#con-result');
+  if (sel.length >= 5) {
+    const pool = G.itemList.filter(it => it.r === nextRar);
+    res.innerHTML = `
+      <div class="con-big-ic win">${ISVG('box')}</div>
+      <div class="t">Готово к обмену</div>
+      <div class="s">Получишь случайный скин редкости</div>
+      <div class="rar-line" style="color:${rarityOf(nextRar).color};background:${rarityOf(nextRar).color}14">${rarityOf(nextRar).ru}</div>
+      <button class="btn primary full" id="con-do">Создать контракт</button>
+    `;
+    document.querySelector('#con-do').onclick = doContract;
+  } else if (con.last && !con.busy) {
+    const l = con.last;
+    const rr = rarityOf(l.it.r);
+    res.innerHTML = `
+      <div class="con-last-badge">Получено</div>
+      <div class="con-last-img" style="--c:${rr.color}"><img src="${itemImg(l.it)}" alt=""></div>
+      <div class="t">${l.it.w}${l.it.s ? ' | ' + l.it.s : ''}</div>
+      <div class="s">${wearOf(l.wear).short}${l.st ? ' · StatTrak™' : ''}${l.phase ? ' · ' + l.phase : ''}</div>
+      ${l.pat != null || l.flt != null ? `<div class="pat-line" style="justify-content:center">${patBadge(l.it, l.wear, l.flt, l.pat, l.phase)}</div>` : ''}
+      <div class="rar-line" style="color:${rr.color};background:${rr.color}14">${rr.ru} · ${fmtMoney(priceOfEx(l.it, l.wear, l.st, l.phase, l.pat, l.flt))}</div>
+      <button class="btn ghost full" id="con-again">Собрать ещё</button>
+    `;
+    document.querySelector('#con-again').onclick = () => { con.last = null; con.sel = []; renderContracts(); };
+  } else {
+    res.innerHTML = `
+      <div class="con-big-ic">${ISVG('box')}</div>
+      <div class="t">Итоговый скин</div>
+      <div class="s">${sel.length ? `Ещё ${5 - sel.length} шт.` : 'Выбери скины слева'}</div>
+      <button class="btn ghost full" disabled>Создать контракт</button>
+    `;
+  }
+
+  const pool = document.querySelector('#con-pool');
+  let list = entries.filter(e => !rarity || e.it.r === rarity);
+  list.sort((a, b) => rarityOf(b.it.r).ord - rarityOf(a.it.r).ord || a.it.n.localeCompare(b.it.n));
+  pool.innerHTML = list.map(e => {
+    const r = rarityOf(e.it.r);
+    return `<div class="pool-item" style="--c:${r.color}" data-k="${encodeURIComponent(e.k)}">
+      <img src="${itemImg(e.it)}" alt="" decoding="async">
+      <div class="w">${e.it.w}</div>
+      <div class="muted" style="font-size:8.5px;font-weight:800">${wearOf(e.wear).short} × ${e.count}</div>
+      <div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>
+      <div class="p">${fmt(priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt))} ₽</div>
+    </div>`;
+  }).join('') || `<div class="empty-state">Нет подходящих скинов</div>`;
+  pool.querySelectorAll('[data-k]').forEach(t => t.onclick = () => {
+    if (con.sel.length >= 5) { toast('Максимум 5', '', 'bad'); return; }
+    const k = decodeURIComponent(t.dataset.k);
+    const p = parseKey(k);
+    const it = G.items.get(p.id);
+    if (con.sel.length && con.sel[0].it.r !== it.r) { toast('Нужна одна редкость', '', 'bad'); return; }
+    if (con.sel.filter(x => x.k === k).length >= (G.state.inv[k] || 0)) { toast('Больше нет копий', '', 'bad'); return; }
+    con.sel.push({ ...p, it, k });
+    renderContracts();
+  });
+}
+
+function doContract() {
+  if (con.sel.length < 5 || con.busy) return;
+  const rarity = con.sel[0].it.r;
+  const nextOrd = rarityOf(rarity).ord + 1;
+  const nextRar = Object.keys(G.data.rarity).find(k => G.data.rarity[k].ord === nextOrd);
+  if (!nextRar) { toast('Нельзя улучшить', '', 'bad'); return; }
+  const pool = G.itemList.filter(it => it.r === nextRar);
+  if (!pool.length) { toast('Нет предметов', '', 'bad'); return; }
+
+  // предметы списываем сразу, чтобы нельзя было отправить контракт дважды
+  const used = con.sel.slice();
+  used.forEach(e => removeItem(e.k, 1));
+  con.busy = true;
+
+  const win = pick(pool);
+  const w = GameMarket.rollWearFor(win);
+  const st = !!win.st && Math.random() < 0.1;
+  const gp = window.GamePatterns;
+  const pat = gp ? gp.rollTemplate() : null;
+  const phase = gp ? gp.rollPhase(win) : null;
+  const flt = gp ? gp.rollFloat(win, w.wear) : null;
+  const rr = rarityOf(nextRar);
+
+  /* исход и награда фиксируются сразу, до анимации */
+  addItem(win.id, w.wear, st, phase, pat, flt);
+  addXP(20);
+  incTask('contract', 1);
+  G.state.stats.contracts = (G.state.stats.contracts || 0) + 1;
+  G.state.stats.bestDropValue = Math.max(G.state.stats.bestDropValue || 0, priceOfEx(win, w.wear, st, phase, pat, flt));
+  saveGame();
+  if (window.GameAch) window.GameAch.sync();
+
+  const res = document.querySelector('#con-result');
+  const slotsBox = document.querySelector('#con-slots');
+  if (slotsBox) slotsBox.classList.add('merging');
+  if (res) {
+    res.classList.add('merging');
+    res.innerHTML = `
+      <div class="con-merge" id="con-merge">
+        <div class="con-merge-glow"></div>
+        <div class="con-merge-ring"></div>
+        ${used.map((e, i) => `<div class="con-fly" style="--i:${i};--a:${(i * 72 - 90)}deg">
+          <img src="${itemImg(e.it)}" alt="">
+        </div>`).join('')}
+        <div class="con-fly-core"></div>
+        <div class="con-flash"></div>
+      </div>
+      <div class="con-merge-txt" id="con-merge-txt">Сплавляем 5 предметов…</div>
+    `;
+  }
+  Audio2.tick(520, .12, .05, 'sine');
+  [1, 2, 3, 4].forEach((n, i) => setTimeout(() => Audio2.tick(620 + n * 90, .05, .04, 'triangle'), 220 + i * 230));
+  setTimeout(() => Audio2.chime(), 1500);
+
+  setTimeout(() => {
+    const txt = document.querySelector('#con-merge-txt');
+    if (txt) txt.textContent = 'Готово!';
+    const m = document.querySelector('#con-merge');
+    if (m) m.classList.add('burst');
+
+    setTimeout(() => {
+      con.sel = [];
+      con.busy = false;
+      con.last = { it: win, wear: w.wear, st, phase, pat, flt };
+      renderContracts();
+      updateHeaderStats(); updateNavBadges(); renderProfile();
+      const pStr = patText(win, w.wear, flt, pat, phase);
+      toast('Контракт создан!', `${win.w} | ${win.s} · ${wearOf(w.wear).short}${pStr ? ' · ' + pStr : ''}`, 'gold');
+      // подсветим результат
+      const again = document.querySelector('#con-result');
+      if (again) again.classList.add('fresh');
+    }, 620);
+  }, 1450);
+}
+
+/* =========================================================
+   ФОРТУНА (КОЛЕСО)
+   ========================================================= */
+const wheel = { spinning: false, rotation: 0 };
+
+/* призы колеса: у каждого — настоящая картинка (скин / кейс) или монеты */
+function wheelPrizes() {
+  const cases = G.caseList.slice().filter(c => c.price <= 1200);
+  const byRar = r => G.itemList.filter(i => i.r === r).sort((a, b) => b.p - a.p);
+  const skinOf = (r, skip) => {
+    const list = byRar(r);
+    const it = list[Math.min(skip, list.length - 1)];
+    return it ? { img: itemImg(it), name: `${it.w} | ${it.s || ''}`, rarity: r } : null;
+  };
+  const caseOf = (i) => {
+    const c = cases[Math.min(i, cases.length - 1)];
+    return { caseId: c.id, img: `assets/img/${c.img}`, name: c.nru };
+  };
+
+  const k1 = caseOf(1), k2 = caseOf(4), k3 = caseOf(7);
+  const s1 = skinOf('restricted', 3), s2 = skinOf('classified', 2), s3 = skinOf('covert', 1);
+
+  return [
+    { type: 'money', v: 1000, label: '+1 000', w: 18, tone: 'money' },
+    { type: 'case', caseId: k1.caseId, img: k1.img, name: k1.name, label: 'Кейс', w: 12, tone: 'item' },
+    { type: 'money', v: 5000, label: '+5 000', w: 8, tone: 'money' },
+    { type: 'skin', rarity: s1.rarity, img: s1.img, name: s1.name, label: 'Скин', w: 20, tone: 'item' },
+    { type: 'money', v: 500, label: '+500', w: 14, tone: 'money' },
+    { type: 'case', caseId: k2.caseId, img: k2.img, name: k2.name, label: 'Кейс', w: 11, tone: 'item' },
+    { type: 'money', v: 25000, label: '+25 000', w: 1, tone: 'money' },
+    { type: 'skin', rarity: s2.rarity, img: s2.img, name: s2.name, label: 'Скин', w: 5, tone: 'item' },
+    { type: 'case', caseId: k3.caseId, img: k3.img, name: k3.name, label: 'Кейс', w: 7, tone: 'item' },
+    { type: 'money', v: 2000, label: '+2 000', w: 12, tone: 'money' },
+    { type: 'skin', rarity: s3.rarity, img: s3.img, name: s3.name, label: 'Скин', w: 1, tone: 'item' },
+    { type: 'money', v: 10000, label: '+10 000', w: 4, tone: 'money' },
+  ];
+}
+
+function renderWheel() {
+  const box = document.querySelector('#p-wheel');
+  const prizes = wheelPrizes();
+  const nextFree = G.state.lastWheel + 86400000;
+  const free = Date.now() >= nextFree;
+  const paidCost = 2500;
+  const totalW = prizes.reduce((a, x) => a + (x.w || 1), 0);
+
+  box.innerHTML = `
+    <div class="wheel-hero">
+      <div class="wheel-hero-ic">${ISVG('wheel')}</div>
+      <div>
+        <h2>Фортуна</h2>
+        <p>Крути колесо и выигрывай крутые призы — один раз в сутки бесплатно!</p>
+      </div>
+    </div>
+
+    <div class="wheel-layout">
+      <div class="wheel-main">
+        <div class="wheel-wrap">
+          <div class="wheel-arrow"></div>
+          <div class="wheel-disc" id="wheel-disc"><canvas id="wheel-canvas" width="900" height="900"></canvas></div>
+          <div class="wheel-hub">
+            <svg viewBox="0 0 24 24"><path d="M12 2.6l2.6 6.6 7 .5-5.4 4.6 1.7 6.9L12 17.5 6.1 21.2l1.7-6.9L2.4 9.7l7-.5z"/></svg>
+          </div>
+          <div class="wheel-dots"></div>
+        </div>
+        <button class="spin-btn" id="spin-btn" ${wheel.spinning ? 'disabled' : ''}>
+          <svg viewBox="0 0 24 24"><path d="M12 4V2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8z"/></svg>
+          ${wheel.spinning ? 'Крутится…' : free ? 'Крутить бесплатно' : `Крутить колесо · ${fmtMoney(paidCost)}`}
+        </button>
+      </div>
+
+      <div class="wheel-side">
+        <div class="timer-card">
+          <span class="tc-ic">${ISVG('gift')}</span>
+          <div>
+            <div class="l">Доступно <b>1 раз в сутки!</b></div>
+            <div class="l2">Следующий спин через:</div>
+            <div class="v" id="wheel-timer">--:--:--</div>
+          </div>
+        </div>
+
+        <div class="wheel-prizes-card">
+          <div class="wp-head">Возможные призы</div>
+          <div class="wheel-prizes" id="wheel-prizes">
+            ${prizes.map((p, i) => `
+              <div class="wp-card ${p.tone === 'money' ? 'money' : ''}" title="${p.name || ''}">
+                ${p.tone === 'money'
+                  ? `<span class="wp-coins">${ISVG('money')}</span><span class="wp-val">${p.label}</span>`
+                  : `<span class="wp-img"><img src="${p.img}" alt="" decoding="async"></span>`}
+                <span class="wp-ch">${(((p.w || 1) * 100) / totalW).toFixed(1)}%</span>
+              </div>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  drawWheelDisc(prizes);
+  updateWheelTimer();
+  document.querySelector('#spin-btn').onclick = () => spinWheel(prizes, free, paidCost);
+}
+
+/* картинки призов один раз грузим и перерисовываем диск, когда доехали */
+const wheelImgs = new Map();
+function wheelImg(src) {
+  if (!src) return null;
+  if (wheelImgs.has(src)) return wheelImgs.get(src);
+  const im = new Image();
+  im.dataset.ready = '0';
+  im.onload = () => {
+    im.dataset.ready = '1';
+    if (currentPage === 'wheel') drawWheelDisc(wheelPrizes());
+  };
+  im.src = src;
+  wheelImgs.set(src, im);
+  return im;
+}
+
+/* монетки на канве: три золотых кружка стопкой */
+function drawCoins(ctx, x, y, s) {
+  const coin = (cy, r) => {
+    const g = ctx.createLinearGradient(x - r, cy - r, x + r, cy + r);
+    g.addColorStop(0, '#ffe9a8');
+    g.addColorStop(0.5, '#ffc43c');
+    g.addColorStop(1, '#e08a00');
+    ctx.beginPath();
+    ctx.ellipse(x, cy, r, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, r * 0.13);
+    ctx.strokeStyle = 'rgba(120,66,0,.7)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, cy - r * 0.08, r * 0.52, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.fill();
+  };
+  coin(y + s * 0.34, s);
+  coin(y, s);
+  coin(y - s * 0.3, s);
+}
+
+function drawWheelDisc(prizes) {
+  const cv = document.querySelector('#wheel-canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const N = prizes.length;
+  const R = cv.width / 2;
+  const seg = (Math.PI * 2) / N;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  for (let i = 0; i < N; i++) {
+    const a0 = i * seg - Math.PI / 2;
+    const a1 = a0 + seg;
+    const p = prizes[i];
+    const isMoney = p.tone === 'money';
+
+    ctx.beginPath();
+    ctx.moveTo(R, R);
+    ctx.arc(R, R, R - 6, a0, a1);
+    ctx.closePath();
+
+    const mid = a0 + seg / 2;
+    const gx = R + Math.cos(mid) * R * 0.55;
+    const gy = R + Math.sin(mid) * R * 0.55;
+    const g = ctx.createRadialGradient(gx, gy, R * 0.06, R, R, R);
+    if (isMoney) {
+      g.addColorStop(0, '#ffc43c');
+      g.addColorStop(0.45, '#f0a019');
+      g.addColorStop(1, '#b96d00');
+    } else {
+      g.addColorStop(0, '#4a3380');
+      g.addColorStop(0.5, '#35245f');
+      g.addColorStop(1, '#20153f');
+    }
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = isMoney ? 'rgba(255,235,180,.55)' : 'rgba(150,120,255,.35)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    /* картинка приза */
+    const cx = R + Math.cos(mid) * R * 0.62;
+    const cy = R + Math.sin(mid) * R * 0.62;
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    if (isMoney) {
+      drawCoins(ctx, 0, -R * 0.10, R * 0.085);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff8e2';
+      ctx.font = `900 ${Math.round(R * 0.082)}px Inter, Arial, sans-serif`;
+      ctx.shadowColor = 'rgba(90,45,0,.85)';
+      ctx.shadowBlur = 8;
+      ctx.fillText(p.label, 0, R * 0.10);
+      ctx.shadowBlur = 0;
+    } else {
+      const im = wheelImg(p.img);
+      const boxW = R * 0.40;
+      const boxH = R * 0.30;
+      if (im && im.dataset.ready === '1' && im.naturalWidth) {
+        /* оружие разворачиваем радиально, кейсы/ящики оставляем ровными */
+        const isCase = p.type === 'case';
+        if (!isCase) ctx.rotate(mid + Math.PI / 2);
+        const sc = Math.min(boxW / im.naturalWidth, boxH / im.naturalHeight) * 1.45;
+        const w = im.naturalWidth * sc;
+        const h = im.naturalHeight * sc;
+        ctx.shadowColor = 'rgba(0,0,0,.6)';
+        ctx.shadowBlur = 14;
+        ctx.drawImage(im, -w / 2, -h / 2, w, h);
+        ctx.shadowBlur = 0;
+      }
+    }
+    ctx.restore();
+  }
+
+  /* внутреннее кольцо под ступицу и внешний обод */
+  ctx.beginPath();
+  ctx.arc(R, R, R * 0.335, 0, Math.PI * 2);
+  ctx.fillStyle = '#150f28';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(255,176,32,.5)';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(R, R, R - 9, 0, Math.PI * 2);
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = 'rgba(255,176,32,.28)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(R, R, R - 16, 0, Math.PI * 2);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,214,120,.55)';
+  ctx.stroke();
+}
+
+function updateWheelTimer() {
+  const t = document.querySelector('#wheel-timer');
+  if (!t) return;
+  const next = G.state.lastWheel + 86400000;
+  const d = next - Date.now();
+  if (d <= 0) { t.textContent = 'Доступно!'; return; }
+  const h = Math.floor(d / 3600000), m = Math.floor((d % 3600000) / 60000), s = Math.floor((d % 60000) / 1000);
+  t.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function spinWheel(prizes, free, cost) {
+  if (wheel.spinning) return;
+  if (!free) {
+    if (!spendMoney(cost)) return;
+  } else {
+    G.state.lastWheel = Date.now();
+  }
+  G.state.stats.wheelSpins++;
+  incTask('wheel', 1);
+  wheel.spinning = true;
+  saveGame();
+
+  const N = prizes.length;
+  const totalW = prizes.reduce((a, p) => a + (p.w || 1), 0);
+  let roll = Math.random() * totalW, idx = 0;
+  for (let i = 0; i < N; i++) {
+    roll -= (prizes[i].w || 1);
+    if (roll <= 0) { idx = i; break; }
+  }
+  const seg = 360 / N;
+  const turns = 5 + Math.floor(Math.random() * 3);
+  // цель: центр сектора idx под стрелкой (стрелка сверху = -90deg)
+  const targetCenter = idx * seg + seg / 2;
+  const jitter = (Math.random() - 0.5) * (seg * 0.6);
+  const finalAngle = turns * 360 + (360 - targetCenter) + jitter;
+  wheel.rotation += finalAngle;
+  const disc = document.querySelector('#wheel-disc');
+  disc.style.transform = `rotate(${wheel.rotation}deg)`;
+  document.querySelector('#spin-btn').disabled = true;
+  document.querySelector('#spin-btn').textContent = 'Крутится…';
+
+  let ticks = 0;
+  const iv = setInterval(() => { Audio2.tick(1100 + Math.random() * 300, 0.02, 0.03); if (++ticks > 40) clearInterval(iv); }, 110);
+
+  setTimeout(() => {
+    clearInterval(iv);
+    const prize = prizes[idx];
+    applyWheelPrize(prize);
+    wheel.spinning = false;
+    Audio2.chime();
+    renderWheel();
+  }, 5600);
+}
+
+function applyWheelPrize(p) {
+  let title = '', img = '', sub = '', value = 0;
+  if (p.type === 'money') {
+    addMoney(p.v);
+    value = p.v;
+    title = `+${fmtMoney(p.v)}`;
+    sub = 'Денежный приз';
+  } else if (p.type === 'case') {
+    const c = G.cases.get(p.caseId);
+    G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 1;
+    if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 1;
+    title = c.nru;
+    sub = caseNeedsKey(c) ? 'Кейс + ключ' : 'Кейс — без ключа';
+    img = `assets/img/${c.img}`;
+    value = c.price + (caseNeedsKey(c) ? c.keyPrice : 0);
+  } else if (p.type === 'skin') {
+    const pool = G.itemList.filter(i => i.r === p.rarity);
+    const it = pick(pool);
+    const w = GameMarket.rollWearFor(it);
+    const gp = window.GamePatterns;
+    const pat = gp ? gp.rollTemplate() : null;
+    const phase = gp ? gp.rollPhase(it) : null;
+    const flt = gp ? gp.rollFloat(it, w.wear) : null;
+    addItem(it.id, w.wear, false, phase, pat, flt);
+    title = `${it.w} | ${it.s}`;
+    const pStr = patText(it, w.wear, flt, pat, phase);
+    sub = `${p.label} · ${wearOf(w.wear).short}${pStr ? ' · ' + pStr : ''}`;
+    img = itemImg(it);
+    value = priceOfEx(it, w.wear, false, phase, pat, flt);
+    if (rarityOf(it.r).ord >= 5) incTask('rare', 1);
+  }
+  saveGame();
+  updateHeaderStats(); updateNavBadges(); renderProfile();
+  const modal = document.querySelector('#result-modal');
+  modal.innerHTML = `
+    <div style="font-size:10.5px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc);margin-bottom:6px">Приз</div>
+    ${img ? `<img class="reward-img" src="${img}" alt="">` : `<div class="reward-money">${ISVG('money')}</div>`}
+    <div class="reward-name">${title}</div>
+    <div class="muted" style="font-size:12px;margin-top:3px">${sub}</div>
+    <div class="reward-price">${fmtMoney(value)}</div>
+    <button class="btn primary full" style="margin-top:18px" data-close="ov-result">Забрать</button>
+  `;
+  openOverlay('ov-result');
+  toast('Фортуна улыбнулась', title, 'gold');
+}
+
+/* =========================================================
+   ЗАДАНИЯ
+   ========================================================= */
+function renderTasks() {
+  const box = document.querySelector('#p-tasks');
+  const tasks = G.state.tasks;
+  const done = tasks.filter(t => t.prog >= t.target).length;
+  const allDone = done === tasks.length;
+
+  box.innerHTML = `
+    <div class="tasks-grid">
+      <div>
+        <div class="section-title"><h2>Ежедневные задания</h2><span class="hint">${done} / ${tasks.length} выполнено</span></div>
+        ${tasks.map(t => {
+          const pct = clamp((t.prog / t.target) * 100, 0, 100);
+          const complete = t.prog >= t.target;
+          return `<div class="task ${complete ? 'done' : ''}">
+            <div class="task-icon">${ICO(t.icon)}</div>
+            <div class="task-body">
+              <div class="task-name">${t.name}</div>
+              <div class="task-desc">${t.desc}</div>
+              <div class="task-bar"><i style="width:${pct}%"></i></div>
+              <div class="task-prog">${Math.min(t.prog, t.target)} / ${t.target}</div>
+            </div>
+            <div class="task-right">
+              <div class="task-rw">+${fmt(t.reward)}</div>
+              <button class="btn ${complete && !t.claimed ? 'primary' : 'ghost'}" data-task="${t.id}" ${!complete || t.claimed ? 'disabled' : ''} style="padding:8px 14px;font-size:11.5px">
+                ${t.claimed ? 'Получено' : complete ? 'Забрать' : 'В процессе'}
+              </button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="daily-card">
+        <div class="muted" style="font-size:10.5px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase">Награда за всё</div>
+        <img src="assets/img/${(G.caseList[G.caseList.length - 1]).img}" alt="">
+        <h4>${G.caseList[G.caseList.length - 1].nru}</h4>
+        <div class="sub">Выполни все задания и получи топовый кейс</div>
+        <div class="daily-bar"><i style="width:${(done / tasks.length) * 100}%"></i></div>
+        <div class="daily-cnt">${done} / ${tasks.length}</div>
+        <button class="btn ${allDone ? 'primary' : 'ghost'} full" style="margin-top:14px" id="task-all" ${!allDone ? 'disabled' : ''}>Забрать награду</button>
+      </div>
+    </div>
+  `;
+
+  box.querySelectorAll('[data-task]').forEach(b => b.onclick = () => {
+    const t = tasks.find(x => x.id === b.dataset.task);
+    if (!t || t.claimed || t.prog < t.target) return;
+    t.claimed = true;
+    addMoney(t.reward);
+    addXP(15);
+    G.state.stats.tasksDone = (G.state.stats.tasksDone || 0) + 1;
+    saveGame();
+    renderTasks();
+    updateNavBadges(); updateHeaderStats(); renderProfile();
+    toast('Награда получена', `+${fmtMoney(t.reward)}`, 'good');
+    if (window.GameAch) window.GameAch.sync();
+  });
+
+  const allBtn = document.querySelector('#task-all');
+  if (allBtn) allBtn.onclick = () => {
+    if (G.state.tasks.some(t => t.prog < t.target)) return;
+    if (allBtn.dataset.done) return;
+    allBtn.dataset.done = '1';
+    const c = G.caseList[G.caseList.length - 1];
+    G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 1;
+    if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 1;
+    addMoney(10000);
+    saveGame();
+    renderTasks();
+    updateNavBadges(); updateHeaderStats();
+    toast('Все задания выполнены!', `${c.nru} + 10 000 ₽`, 'gold');
+  };
+}
+
+/* =========================================================
+   БАТЛ-ПАСС (горизонтальный, в стиле CS2)
+   Слева — уровни, справа — превью награды,
+   ниже — две дорожки: FREE PASS и GOLD PASS.
+   ========================================================= */
+
+/* уровни пасса: XP пасса = уровень игрока × 100 + очки за задания */
+const BP_TIERS = 30;
+const BP_PREMIUM_PRICE = 499000;
+const BP_XP_PER_TIER = 1000;
+
+/* награды: бесплатный трек и премиум-трек */
+function bpTierRewards(tier, i) {
+  const free =
+    i === 0 ? { kind: 'money', value: 5000, label: '5 000 ₽' } :
+    i === 4 ? { kind: 'case', label: 'Кейс «Фрактура»', case: 'case-fracture' } :
+    i === 9 ? { kind: 'money', value: 25000, label: '25 000 ₽' } :
+    i === 14 ? { kind: 'sticker', label: '3 наклейки', value: 3 } :
+    i === 19 ? { kind: 'money', value: 60000, label: '60 000 ₽' } :
+    i === 24 ? { kind: 'case', label: 'Кейс «Сны и кошмары»', case: 'case-dreams' } :
+    i === 29 ? { kind: 'money', value: 200000, label: '200 000 ₽' } :
+    { kind: 'money', value: 3000 + i * 1500, label: fmt(3000 + i * 1500) + ' ₽' };
+  const premium =
+    i === 2 ? { kind: 'agent', label: 'Агент CS2' } :
+    i === 7 ? { kind: 'music', label: 'Музыкальный набор' } :
+    i === 12 ? { kind: 'case', label: 'Кейс «Революция»', case: 'case-revolution' } :
+    i === 17 ? { kind: 'money', value: 400000, label: '400 000 ₽' } :
+    i === 22 ? { kind: 'case', label: 'Кейс «Перчатки»', case: 'case-glove' } :
+    i === 26 ? { kind: 'money', value: 1500000, label: '1 500 000 ₽' } :
+    i === 29 ? { kind: 'case', label: 'Топ-кейс' } :
+    { kind: 'money', value: 12000 + i * 6000, label: fmt(12000 + i * 6000) + ' ₽' };
+  return { free, premium };
+}
+
+/* картинка награды для превью */
+function bpRewardImg(reward, i) {
+  if (!reward) return '';
+  if (reward.kind === 'case') {
+    const c = (reward.case && G.cases.get(reward.case)) || G.caseList[G.caseList.length - 1];
+    return c ? 'assets/img/' + c.img : '';
+  }
+  if (reward.kind === 'agent') {
+    const a = G.agents[i % Math.max(1, G.agents.length)];
+    return a ? 'assets/img/' + a.img : '';
+  }
+  if (reward.kind === 'music') {
+    const m = G.music[(i * 7) % Math.max(1, G.music.length)];
+    return m ? 'assets/img/' + m.img : '';
+  }
+  if (reward.kind === 'sticker') {
+    const st = G.stickers[(i * 3) % Math.max(1, G.stickers.length)];
+    return st ? 'assets/img/' + st.img : '';
+  }
+  return '';
+}
+
+/* сколько уровней пасса открыто: уровень игрока + бонус за задания и достижения */
+function bpProgress() {
+  const s = G.state;
+  const tasksDone = (s.tasks || []).filter(t => t.claimed).length;
+  const ach = Object.keys(s.achievements || {}).length;
+  const xp = (s.level - 1) + tasksDone * 0.6 + ach * 0.15;
+  const tier = clamp(Math.floor(xp) + 1, 1, BP_TIERS);
+  return {
+    tier,
+    into: clamp(xp - Math.floor(xp), 0, 1),
+    left: Math.max(0, BP_TIERS - tier),
+    tasksDone, ach,
+    pct: clamp((xp / BP_TIERS) * 100, 0, 100),
+    xpInTier: Math.round(clamp(xp - Math.floor(xp), 0, 1) * BP_XP_PER_TIER),
+  };
+}
+
+function bpClaimable() {
+  const s = G.state, p = bpProgress();
+  let n = 0;
+  for (let i = 1; i <= p.tier; i++) {
+    if (!s.bp.claimed['f' + i]) n++;
+    if (s.bp.premium && !s.bp.claimed['p' + i]) n++;
+  }
+  return n;
+}
+
+function bpGive(reward) {
+  const s = G.state;
+  if (reward.kind === 'money') { addMoney(reward.value || 0); return; }
+  if (reward.kind === 'case') {
+    const c = reward.case && G.cases.get(reward.case);
+    const pickCase = c || G.caseList[G.caseList.length - 1];
+    s.caseStock[pickCase.id] = (s.caseStock[pickCase.id] || 0) + 1;
+    if (caseNeedsKey(pickCase)) s.keyStock[pickCase.id] = (s.keyStock[pickCase.id] || 0) + 1;
+    return;
+  }
+  if (reward.kind === 'sticker') {
+    const pool = G.stickers.slice(0, 400);
+    for (let k = 0; k < (reward.value || 1); k++) {
+      const st = pool[(Math.random() * pool.length) | 0];
+      if (st) addSticker(st.id, 1);
+    }
+    return;
+  }
+  if (reward.kind === 'agent') {
+    const a = G.agents[(Math.random() * G.agents.length) | 0];
+    if (a) s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1;
+    return;
+  }
+  if (reward.kind === 'music') {
+    const m = G.music[(Math.random() * G.music.length) | 0];
+    if (m) s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1;
+  }
+}
+
+const bpUI = { tab: 'reward', sel: 0 };
+
+/* карточка уровня в горизонтальной ленте */
+function bpTierCell(n, p, prem) {
+  const i = n - 1;
+  const { free, premium } = bpTierRewards(n, i);
+  const unlocked = n <= p.tier;
+  const claimedF = !!G.state.bp.claimed['f' + n];
+  const claimedP = !!G.state.bp.claimed['p' + n];
+  const cur = n === p.tier;
+
+  const cell = (r, paid) => {
+    const claimed = paid ? claimedP : claimedF;
+    const can = paid ? (prem && unlocked && !claimed) : (unlocked && !claimed);
+    const img = bpRewardImg(r, i);
+    const locked = paid && !prem;
+    return `<button class="bp-cell ${paid ? 'gold' : 'free'} ${unlocked ? '' : 'locked'} ${claimed ? 'taken' : ''} ${can ? 'can' : ''} ${bpUI.sel === i ? 'sel' : ''}"
+        data-bptier="${n}" ${unlocked ? '' : 'disabled'} title="${r.label}">
+      ${img ? `<img src="${img}" alt="" decoding="async">` : `<span class="bp-coin">₽</span>`}
+      ${claimed ? `<i class="bp-cell-ok">${ISVG('check')}</i>` : ''}
+      ${locked && !claimed ? `<i class="bp-cell-lock">${ISVG('lock')}</i>` : ''}
+      ${can ? '<i class="bp-cell-glow"></i>' : ''}
+    </button>`;
+  };
+
+  return `<div class="bp-col ${unlocked ? 'on' : ''} ${cur ? 'cur' : ''}">
+    <div class="bp-col-n">${unlocked ? n : ISVG('lock')}</div>
+    ${cell(premium, true)}
+    ${cell(free, false)}
+  </div>`;
+}
+
+/* вкладка «Задания» внутри пасса */
+function bpTasksHtml() {
+  const tasks = G.state.tasks || [];
+  const done = tasks.filter(t => t.prog >= t.target).length;
+  return `<div class="bp-tasks">
+    <div class="bp-tasks-head">
+      <b>Ежедневные задания</b>
+      <span>${done} / ${tasks.length} · за задания дают очки пасса</span>
+    </div>
+    <div class="bp-tasks-list">
+      ${tasks.map(t => {
+        const complete = t.prog >= t.target;
+        const pct = clamp((t.prog / t.target) * 100, 0, 100);
+        return `<div class="bp-task ${complete ? 'done' : ''}">
+          <div class="bp-task-ic">${ICO(t.icon)}</div>
+          <div class="bp-task-b">
+            <div class="bp-task-n">${t.name}</div>
+            <div class="bp-task-bar"><i style="width:${pct}%"></i></div>
+            <div class="bp-task-p">${Math.min(t.prog, t.target)} / ${t.target}</div>
+          </div>
+          <div class="bp-task-r">
+            <span class="bp-task-rw">+${fmt(t.reward)} ₽</span>
+            <button class="bp-task-btn ${complete && !t.claimed ? 'on' : ''}"
+              data-bptask="${t.id}" ${complete && !t.claimed ? '' : 'disabled'}>
+              ${t.claimed ? 'Получено' : complete ? 'Забрать' : 'В процессе'}
+            </button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+function renderBattlepass() {
+  const box = document.querySelector('#p-battlepass');
+  const s = G.state;
+  const p = bpProgress();
+  const prem = s.bp.premium;
+  const claimable = bpClaimable();
+
+  if (!G.state.bp) G.state.bp = { claimed: {}, premium: false };
+  if (bpUI.sel >= BP_TIERS) bpUI.sel = Math.max(0, p.tier - 1);
+
+  const selN = clamp(bpUI.sel + 1, 1, BP_TIERS);
+  const sel = bpTierRewards(selN, selN - 1);
+  const selUnlocked = selN <= p.tier;
+  const selClaimedF = !!s.bp.claimed['f' + selN];
+  const selClaimedP = !!s.bp.claimed['p' + selN];
+  const selImg = bpRewardImg(sel.free, selN - 1);
+  const selImgGold = bpRewardImg(sel.premium, selN - 1);
+
+  box.innerHTML = `
+    <div class="bp-h">
+      <div class="bp-h-head">
+        <div class="bp-tabs">
+          <button class="bp-tab ${bpUI.tab === 'reward' ? 'on' : ''}" data-bptab="reward">НАГРАДА</button>
+          <button class="bp-tab ${bpUI.tab === 'tasks' ? 'on' : ''}" data-bptab="tasks">ЗАДАНИЯ</button>
+        </div>
+        <div class="bp-season">
+          <div class="bp-season-t">DIA DE MUERTOS</div>
+          <div class="bp-season-s">Сезон 1 · Батл-пасс</div>
+        </div>
+        <div class="bp-head-r">
+          <div class="pill">Доступно: <b>${claimable}</b></div>
+          <button class="btn ghost mini" id="bp-all" ${claimable ? '' : 'disabled'}>Забрать всё</button>
+        </div>
+      </div>
+
+      ${bpUI.tab === 'tasks' ? bpTasksHtml() : `
+      <div class="bp-h-top">
+        <div class="bp-h-prog">
+          <div class="bp-lvl">
+            <svg viewBox="0 0 24 24"><path d="M12 2l8 4.5v9L12 22 4 15.5v-9z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7l4 2.2v4.4L12 16l-4-2.4V9.2z" opacity=".55"/></svg>
+            <b>${p.tier}</b>
+          </div>
+          <div class="bp-prog-main">
+            <div class="bp-xp-line"><b>${fmt(p.xpInTier)}</b> | ${fmt(BP_XP_PER_TIER)} BP</div>
+            <div class="bp-bar"><i style="width:${p.pct}%"></i></div>
+            <div class="bp-xp-sub">до конца сезона ${p.left} ур. · ${p.tasksDone} заданий · ${p.ach} достижений</div>
+          </div>
+          <button class="bp-gold-btn ${prem ? 'on' : ''}" id="bp-prem" ${prem ? 'disabled' : ''}>
+            ${prem ? 'GOLD PASS АКТИВЕН' : `ПОЛУЧИТЬ GOLD PASS · ${fmtMoney(BP_PREMIUM_PRICE)}`}
+          </button>
+        </div>
+
+        <div class="bp-h-detail">
+          <div class="bp-detail-head">
+            <div>
+              <div class="bp-detail-t">Уровень ${selN}</div>
+              <div class="bp-detail-s">${selUnlocked ? 'Открыт' : 'Закрыт'} · ${selN === p.tier ? 'текущий' : ''}</div>
+            </div>
+            <div class="bp-detail-ic">
+              ${selImg
+                ? `<img src="${selImg}" alt="" decoding="async">`
+                : `<span>₽</span>`}
+            </div>
+          </div>
+          <div class="bp-detail-rows">
+            <div class="bp-drow gold">
+              <span class="bp-drow-tag">GOLD</span>
+              <span class="bp-drow-t">${sel.premium.label}</span>
+              ${selClaimedP ? `<b class="bp-ok">${ISVG('check')}</b>`
+                : (prem && selUnlocked)
+                  ? `<button class="bp-take" data-bp="p${selN}">Забрать</button>`
+                  : `<b class="bp-lock">${prem ? 'закрыт' : 'нужен Gold'}</b>`}
+            </div>
+            <div class="bp-drow free">
+              <span class="bp-drow-tag">FREE</span>
+              <span class="bp-drow-t">${sel.free.label}</span>
+              ${selClaimedF ? `<b class="bp-ok">${ISVG('check')}</b>`
+                : selUnlocked
+                  ? `<button class="bp-take" data-bp="f${selN}">Забрать</button>`
+                  : '<b class="bp-lock">закрыт</b>'}
+            </div>
+          </div>
+          ${selImgGold ? `<div class="bp-detail-extra"><span>Gold-награда:</span><img src="${selImgGold}" alt="" decoding="async"></div>` : ''}
+          <div class="bp-detail-note">Открой уровень, чтобы забрать награду. Gold Pass открывает вторую дорожку.</div>
+        </div>
+      </div>
+
+      <div class="bp-h-pass">
+        <div class="bp-h-labels">
+          <div class="bp-h-label-spacer"></div>
+          <div class="bp-h-label gold"><span>GOLD<br>PASS</span></div>
+          <div class="bp-h-label free"><span>FREE<br>PASS</span></div>
+        </div>
+        <div class="bp-h-scroll" id="bp-scroll">
+          <div class="bp-h-cols">
+            ${Array.from({ length: BP_TIERS }, (_, i) => bpTierCell(i + 1, p, prem)).join('')}
+          </div>
+        </div>
+      </div>`}
+    </div>
+  `;
+
+  /* вкладки */
+  box.querySelectorAll('[data-bptab]').forEach(b => b.onclick = () => {
+    bpUI.tab = b.dataset.bptab;
+    Audio2.click();
+    renderBattlepass();
+  });
+
+  /* премиум */
+  const premBtn = document.querySelector('#bp-prem');
+  if (premBtn && !prem) premBtn.onclick = () => {
+    if (!spendMoney(BP_PREMIUM_PRICE)) { toast('Не хватает денег', fmtMoney(BP_PREMIUM_PRICE), 'bad'); return; }
+    s.bp.premium = true;
+    saveGame(); Audio2.chime();
+    toast('Gold Pass активирован', 'Теперь доступны обе награды', 'gold');
+    renderBattlepass(); updateNavBadges(); updateHeaderStats();
+  };
+
+  /* выбор уровня в ленте */
+  box.querySelectorAll('[data-bptier]').forEach(b => b.onclick = () => {
+    const n = Number(b.dataset.bptier);
+    if (!n) return;
+    if (bpUI.sel === n - 1) {
+      // повторный клик по выбранному уровню — забрать доступную награду
+      const code = (prem && s.bp.claimed['f' + n] && !s.bp.claimed['p' + n]) ? 'p' + n : 'f' + n;
+      if (!s.bp.claimed[code] && n <= p.tier) { claimBpTier(code); return; }
+      return;
+    }
+    bpUI.sel = n - 1;
+    Audio2.click();
+    renderBattlepass();
+  });
+
+  /* забрать награду */
+  box.querySelectorAll('[data-bp]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    claimBpTier(b.dataset.bp);
+  });
+
+  function claimBpTier(code) {
+    const paid = code[0] === 'p';
+    const n = Number(code.slice(1));
+    if (s.bp.claimed[code]) return;
+    if (paid && !s.bp.premium) return;
+    if (n > bpProgress().tier) return;
+    const { free, premium } = bpTierRewards(n, n - 1);
+    const reward = paid ? premium : free;
+    bpGive(reward);
+    s.bp.claimed[code] = 1;
+    saveGame();
+    Audio2.chime();
+    toast('Награда пасса', reward.label, 'gold');
+    renderBattlepass(); updateNavBadges(); updateHeaderStats();
+    if (window.GameAch) window.GameAch.sync();
+  }
+
+  /* задания внутри пасса */
+  box.querySelectorAll('[data-bptask]').forEach(b => b.onclick = () => {
+    const t = (G.state.tasks || []).find(x => x.id === b.dataset.bptask);
+    if (!t || t.claimed || t.prog < t.target) return;
+    t.claimed = true;
+    addMoney(t.reward);
+    addXP(15);
+    G.state.stats.tasksDone = (G.state.stats.tasksDone || 0) + 1;
+    saveGame();
+    toast('Награда получена', `+${fmtMoney(t.reward)}`, 'good');
+    renderBattlepass(); updateNavBadges(); updateHeaderStats();
+    if (window.GameAch) window.GameAch.sync();
+  });
+
+  /* забрать всё */
+  const allBtn = document.querySelector('#bp-all');
+  if (allBtn) allBtn.onclick = () => {
+    let got = 0;
+    for (let n = 1; n <= bpProgress().tier; n++) {
+      for (const paid of [false, true]) {
+        if (paid && !s.bp.premium) continue;
+        const code = (paid ? 'p' : 'f') + n;
+        if (s.bp.claimed[code]) continue;
+        const { free, premium } = bpTierRewards(n, n - 1);
+        bpGive(paid ? premium : free);
+        s.bp.claimed[code] = 1;
+        got++;
+      }
+    }
+    if (!got) return;
+    saveGame(); Audio2.chime();
+    toast('Награды пасса забраны', `${got} шт.`, 'gold');
+    renderBattlepass(); updateNavBadges(); updateHeaderStats();
+    if (window.GameAch) window.GameAch.sync();
+  };
+
+  /* прокрутка ленты к текущему уровню */
+  const sc = document.querySelector('#bp-scroll');
+  if (sc) {
+    const cur = sc.querySelector('.bp-col.cur');
+    if (cur) sc.scrollLeft = Math.max(0, cur.offsetLeft - sc.clientWidth / 2 + cur.offsetWidth / 2);
+  }
+}
+
+/* =========================================================
+   ТОПЫ ИГРОКОВ
+   ========================================================= */
+const topsUI = { tab: 'opened' };
+
+/* боты-соперники: детерминированные, чтобы таблица не «прыгала» при каждом заходе */
+const TOP_BOTS = [
+  { n: 's1mple_fan', av: 'S', opened: 2841, money: 48200000, best: 'AWP | Драконий огонь', lvl: 84 },
+  { n: 'NiKo_2024', av: 'N', opened: 1977, money: 31400000, best: 'AK-47 | Огненный змей', lvl: 71 },
+  { n: 'Zeus_Major', av: 'Z', opened: 1654, money: 27800000, best: '★ Керамбит | Градиент', lvl: 66 },
+  { n: 'drop_hunter', av: 'D', opened: 1520, money: 19400000, best: 'M4A4 | Азимов', lvl: 62 },
+  { n: 'Katyusha', av: 'K', opened: 1388, money: 16100000, best: '★ Бабочка | Убийство', lvl: 58 },
+  { n: 'cheap_skins', av: 'C', opened: 1204, money: 8900000, best: 'AWP | Азимов', lvl: 54 },
+  { n: 'frag_master', av: 'F', opened: 1043, money: 12400000, best: 'USP-S | Убийство подтверждено', lvl: 49 },
+  { n: 'no_scope_69', av: 'N', opened: 912, money: 6100000, best: 'AK-47 | Красная линия', lvl: 44 },
+  { n: 'eco_round', av: 'E', opened: 760, money: 4300000, best: 'Glock-18 | Фадеев', lvl: 38 },
+  { n: 'silver_hero', av: 'S', opened: 588, money: 2900000, best: 'AWP | Мятежник', lvl: 31 },
+  { n: 'boom_headshot', av: 'B', opened: 421, money: 2100000, best: 'Desert Eagle | Кодовый красный', lvl: 26 },
+  { n: 'just_playing', av: 'J', opened: 267, money: 1150000, best: 'M4A1-S | Игра в прятки', lvl: 19 },
+];
+
+function topRows(kind) {
+  const st = G.state;
+  const bd = st.stats.bestDrop;
+  const bestIt = bd ? G.items.get(bd.id) : null;
+  const me = {
+    n: 'Ты', av: 'Я', me: true,
+    opened: st.stats.opened,
+    money: st.stats.earned,
+    best: bestIt ? (bestIt.w + (bestIt.s ? ' | ' + bestIt.s : '')) : '—',
+    lvl: st.level,
+  };
+  const all = TOP_BOTS.concat([me]);
+  const key = kind === 'money' ? 'money' : kind === 'level' ? 'lvl' : 'opened';
+  all.sort((a, b) => (b[key] || 0) - (a[key] || 0));
+  return all;
+}
+
+/* =========================================================
+   ОБЩИЙ РЕЙТИНГ (Nostr) + ДРУЗЬЯ ПО ID
+   ========================================================= */
+const ratingUI = { friendsOnly: false, busy: false, loaded: false, entries: [], at: 0, online: false, source: '', error: '', req: 0 };
+
+const escRating = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+function ratingMySnap() {
+  const O = window.GameOnline;
+  if (!O) return null;
+  try { return O.buildSnapshot(); } catch (e) { return null; }
+}
+
+function ratingRows() {
+  const O = window.GameOnline;
+  const friends = O ? O.friendsList() : [];
+  const myId = G.state.playerId;
+  let rows = (ratingUI.entries || []).slice();
+  if (ratingUI.friendsOnly) {
+    const set = new Set(friends); set.add(myId);
+    rows = rows.filter(e => set.has(e.id));
+  }
+  rows.sort((a, b) => (b.wealth - a.wealth) || (b.at - a.at));
+  return { rows, friends, myId };
+}
+
+function ratingTime(at) {
+  if (!at) return '—';
+  try {
+    const d = new Date(at);
+    return d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return '—'; }
+}
+
+function renderRating() {
+  const box = document.querySelector('#p-rating');
+  if (!box) return;
+  const O = window.GameOnline;
+  const my = ratingMySnap();
+  const myId = G.state.playerId;
+
+  if (!O) {
+    box.innerHTML = `<div class="rating-card"><div class="rating-empty"><b>Рейтинг недоступен</b><span>Не загрузился модуль онлайн-рейтинга (js/online.js). Игра работает офлайн, прогресс не потерян.</span></div></div>`;
+    return;
+  }
+
+  if (!ratingUI.loaded && !ratingUI.busy) {
+    setTimeout(() => refreshRating(false), 30);
+  }
+
+  const { rows, friends } = ratingRows();
+  const myRank = rows.findIndex(r => r.id === myId) + 1;
+  const friendSet = new Set(friends);
+  const total = rows.length;
+
+  const statusText = ratingUI.busy
+    ? 'Синхронизация с релеями…'
+    : ratingUI.online
+      ? `Онлайн · обновлено ${ratingTime(ratingUI.at)}`
+      : ratingUI.loaded
+        ? `${ratingUI.source === 'cache' ? 'Офлайн-кэш' : 'Офлайн'} · обновлено ${ratingTime(ratingUI.at)}${ratingUI.error ? ' · ' + escRating(ratingUI.error) : ''}`
+        : 'Готовим рейтинг…';
+
+  const myPub = (() => { try { return O.getPub(); } catch (e) { return ''; } })();
+  const relayList = (O.RELAYS || []).map(r => String(r).replace(/^wss:\/\//, '')).join(' · ');
+
+  box.innerHTML = `
+    <div class="rating-hero">
+      <div class="rating-me">
+        <div class="rating-av">Я</div>
+        <div class="rating-me-info">
+          <div class="rating-me-name">${escRating((G.state.profile && G.state.profile.name) || 'Игрок')} <span class="rt-id-pill">${escRating(myId)}</span></div>
+          <div class="rating-me-sub">Богатство: <b class="gold">${my ? fmtMoney(my.wealth) : '—'}</b> · уровень ${G.state.level} · открыто ${fmt((G.state.stats && G.state.stats.opened) || 0)} кейсов</div>
+          <div class="rating-me-id">
+            <span>ID: <b>${escRating(myId)}</b></span>
+            <button class="btn ghost small" id="rt-copy">Копировать ID</button>
+            <button class="btn ghost small" id="rt-friend-copy">ID для друзей</button>
+          </div>
+        </div>
+      </div>
+      <div class="rating-hero-stats">
+        <div class="rating-cell"><span>Твоё место</span><b class="gold">${myRank ? '#' + myRank : '—'}</b></div>
+        <div class="rating-cell"><span>Игроков</span><b>${total}</b></div>
+        <div class="rating-cell"><span>Друзей</span><b>${friends.length}</b></div>
+      </div>
+    </div>
+
+    <div class="rating-bar">
+      <div class="rating-status ${ratingUI.online ? 'on' : (ratingUI.busy ? 'wait' : 'off')}"><i></i><span>${statusText}</span></div>
+      <div class="rating-actions">
+        <label class="rating-chk"><input type="checkbox" id="rt-friends-only" ${ratingUI.friendsOnly ? 'checked' : ''}><span>Только друзья</span></label>
+        <button class="btn ghost small" id="rt-publish" ${ratingUI.busy ? 'disabled' : ''}>Опубликовать</button>
+        <button class="btn primary small" id="rt-refresh" ${ratingUI.busy ? 'disabled' : ''}>${ratingUI.busy ? 'Обновляем…' : 'Обновить рейтинг'}</button>
+      </div>
+    </div>
+
+    <div class="rating-friends">
+      <div class="rating-friends-head">
+        <div class="rating-friends-txt">
+          <b>Друзья по ID</b>
+          <span>Добавь ID друга — он подсветится в таблице, а «Только друзья» оставит в рейтинге лишь тебя и друзей. Список хранится локально.</span>
+        </div>
+        <div class="rating-friend-add">
+          <input class="admin-input" id="rt-friend-in" maxlength="13" placeholder="CS2-XXXX-XXXX" autocomplete="off" spellcheck="false">
+          <button class="btn primary small" id="rt-friend-add">Добавить</button>
+        </div>
+      </div>
+      ${friends.length ? `<div class="rating-chips">
+        ${friends.map(id => `<span class="rt-chip">${escRating(id)}<button data-rt-rm="${escRating(id)}" title="Убрать из друзей">✕</button></span>`).join('')}
+      </div>` : `<div class="rating-nofriends">Пока никого нет. Попроси друга скинуть его ID из профиля или настроек.</div>`}
+    </div>
+
+    <div class="rating-table">
+      <div class="rt-row head">
+        <div class="rt-rank">#</div>
+        <div class="rt-player">Игрок</div>
+        <div class="rt-val">Богатство</div>
+        <div class="rt-extra">Уровень · кейсы</div>
+        <div class="rt-best">Лучший дроп</div>
+      </div>
+      ${ratingUI.busy && !total ? `<div class="rating-loading"><div class="rating-spin"></div><span>Запрашиваем рейтинг у релеев Nostr…</span></div>` : ''}
+      ${rows.map((e, i) => {
+        const isMe = e.id === myId;
+        const isFr = friendSet.has(e.id);
+        const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+        const nm = escRating(e.name || 'Игрок');
+        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal}">
+          <div class="rt-rank">${i + 1}</div>
+          <div class="rt-player">
+            <div class="rt-av" style="--a:${avatarHue(e.name || 'Игрок')}">${escRating((e.name || 'И').slice(0, 1).toUpperCase())}</div>
+            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
+            <div class="rt-id">${escRating(e.id)}</div>
+          </div>
+          <div class="rt-val">${fmtMoney(e.wealth)}</div>
+          <div class="rt-extra">ур. ${e.level} · ${fmt(e.opened)}</div>
+          <div class="rt-best">${escRating(e.bestDrop || '—')}</div>
+        </div>`;
+      }).join('')}
+      ${ratingUI.loaded && !rows.length ? `<div class="rating-empty"><b>${ratingUI.friendsOnly ? 'Среди друзей пока пусто' : 'В рейтинге пока никого'}</b><span>${ratingUI.friendsOnly ? 'Проверь ID друзей или выключи фильтр.' : 'Нажми «Опубликовать» — твой результат появится в таблице.'}</span></div>` : ''}
+    </div>
+
+    <div class="rating-foot">
+      <div><b>Как это работает:</b> игра подписывает твой результат ключом устройства и отправляет в публичные релеи Nostr (${escRating(relayList)}). Никто не может подделать чужой результат без ключа, а без сети показывается последний кэш.</div>
+      <div class="rating-pub">Ключ подписи: <b>${myPub ? escRating(myPub.slice(0, 16)) + '…' : '—'}</b></div>
+    </div>
+  `;
+
+  const copyId = () => copyPlayerId();
+  const cp1 = box.querySelector('#rt-copy'); if (cp1) cp1.onclick = copyId;
+  const cp2 = box.querySelector('#rt-friend-copy'); if (cp2) cp2.onclick = copyId;
+  const btnR = box.querySelector('#rt-refresh'); if (btnR) btnR.onclick = () => refreshRating(true);
+  const btnP = box.querySelector('#rt-publish'); if (btnP) btnP.onclick = async () => {
+    if (ratingUI.busy) return;
+    ratingUI.busy = true; renderRating();
+    try { await O.publishSnapshot(true); toast('Результат опубликован', 'Рейтинг обновится при синхронизации', 'good'); }
+    catch (e) { toast('Не удалось опубликовать', 'Проверь интернет', 'bad'); }
+    ratingUI.busy = false;
+    if (currentPage === 'rating') renderRating();
+  };
+  const chk = box.querySelector('#rt-friends-only'); if (chk) chk.onchange = () => { ratingUI.friendsOnly = !!chk.checked; renderRating(); };
+
+  const addFriend = () => {
+    const inp = box.querySelector('#rt-friend-in');
+    if (!inp) return;
+    const res = O.addFriend(inp.value);
+    if (!res || !res.ok) { toast('Не добавлен', (res && res.msg) || 'Проверь ID', 'bad'); inp.focus(); return; }
+    toast('Друг добавлен', inp.value.trim().toUpperCase(), 'good');
+    renderRating();
+  };
+  const fbtn = box.querySelector('#rt-friend-add'); if (fbtn) fbtn.onclick = addFriend;
+  const finp = box.querySelector('#rt-friend-in');
+  if (finp) finp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFriend(); } };
+  box.querySelectorAll('[data-rt-rm]').forEach(b => b.onclick = () => {
+    O.removeFriend(b.dataset.rtRm);
+    toast('Убран из друзей', b.dataset.rtRm, 'info');
+    renderRating();
+  });
+}
+
+async function refreshRating(publishFirst) {
+  const O = window.GameOnline;
+  if (!O || ratingUI.busy) return;
+  ratingUI.busy = true;
+  ratingUI.req++;
+  const req = ratingUI.req;
+  if (currentPage === 'rating') renderRating();
+  try {
+    if (publishFirst) { try { await O.publishSnapshot(true); } catch (e) {} }
+    const res = await O.fetchBoard({ force: true });
+    if (req !== ratingUI.req) return;
+    ratingUI.entries = res.entries || [];
+    ratingUI.at = res.at || 0;
+    ratingUI.online = !!res.online;
+    ratingUI.source = res.source || '';
+    ratingUI.error = res.online ? '' : (res.error === 'timeout' ? 'релеи не ответили' : '');
+    ratingUI.loaded = true;
+  } catch (e) {
+    if (req !== ratingUI.req) return;
+    ratingUI.loaded = true;
+    ratingUI.online = false;
+    ratingUI.error = String((e && e.message) || e || '');
+  }
+  ratingUI.busy = false;
+  if (currentPage === 'rating') renderRating();
+}
+
+function renderTops() {
+  const box = document.querySelector('#p-tops');
+  const kind = topsUI.tab;
+  const rows = topRows(kind);
+  const myRank = rows.findIndex(r => r.me) + 1;
+  const myOpened = G.state.stats.opened;
+
+  const tabs = [
+    ['opened', 'По кейсам', 'открыто'],
+    ['money', 'По заработку', 'заработано'],
+    ['level', 'По уровню', 'уровень'],
+  ];
+  const unitOf = k => k === 'money' ? (v => fmtMoney(v)) : k === 'level' ? (v => String(v)) : (v => fmt(v) + ' шт');
+
+  box.innerHTML = `
+    <div class="tops-hero">
+      <div class="tops-me">
+        <div class="tops-av">Я</div>
+        <div>
+          <div class="tops-me-name">Твоя позиция</div>
+          <div class="tops-me-sub">${myRank} ${plural(myRank, 'место', 'места', 'мест')} из ${rows.length} · открыто ${fmt(myOpened)}</div>
+        </div>
+      </div>
+      <div class="tops-hero-stats">
+        <div class="tops-cell"><span>Открыто кейсов</span><b>${fmt(myOpened)}</b></div>
+        <div class="tops-cell"><span>Заработано</span><b class="gold">${fmtMoney(G.state.stats.earned)}</b></div>
+        <div class="tops-cell"><span>Уровень</span><b>${G.state.level}</b></div>
+      </div>
+    </div>
+
+    <div class="seg tops-tabs" id="tops-tabs">
+      ${tabs.map(([k, n]) => `<button data-tt="${k}" class="${kind === k ? 'on' : ''}">${n}</button>`).join('')}
+    </div>
+
+    <div class="tops-table">
+      <div class="tops-row head">
+        <div class="tr-rank">#</div>
+        <div class="tr-player">Игрок</div>
+        <div class="tr-val">${kind === 'money' ? 'Заработано' : kind === 'level' ? 'Уровень' : 'Кейсов'}</div>
+        <div class="tr-best">Лучший дроп</div>
+      </div>
+      ${rows.map((r, i) => {
+        const val = kind === 'money' ? r.money : kind === 'level' ? r.lvl : r.opened;
+        const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+        return `<div class="tops-row ${r.me ? 'me' : ''} ${medal}">
+          <div class="tr-rank">${i + 1}</div>
+          <div class="tr-player">
+            <div class="tr-av" style="--a:${avatarHue(r.n)}">${r.av}</div>
+            <div class="tr-nm">${r.n}${r.me ? ' <span class="me-tag">это ты</span>' : ''}</div>
+            <div class="tr-lvl">ур. ${r.lvl}</div>
+          </div>
+          <div class="tr-val">${unitOf(kind)(val)}</div>
+          <div class="tr-best">${r.best}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+
+  box.querySelectorAll('#tops-tabs button').forEach(b => b.onclick = () => {
+    topsUI.tab = b.dataset.tt; renderTops();
+  });
+}
+
+function avatarHue(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+  return h;
+}
+
+/* =========================================================
+   ДОСТИЖЕНИЯ
+   ========================================================= */
+const achUI = { cat: 'all', hideDone: false };
+
+function renderAch() {
+  const box = document.querySelector('#p-ach');
+  const A = ACH();
+  if (!A) { box.innerHTML = '<div class="empty-state">Не загружено</div>'; return; }
+  A.sync(true);
+  const cats = A.catProgress();
+  const done = A.doneCount();
+
+  let items = A.list(achUI.cat === 'all' ? null : achUI.cat);
+  if (achUI.hideDone) items = items.filter(a => !a.done);
+  // внутри категории — сначала невыполненные, порядок остаётся как в списке
+  items.sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1));
+
+  box.innerHTML = `
+    <div class="ach-hero">
+      <div class="ach-ring" style="--p:${(done / A.total) * 100}">
+        <div class="ach-ring-in">
+          <b>${done}</b>
+          <span>из ${A.total}</span>
+        </div>
+      </div>
+      <div class="ach-hero-info">
+        <div class="ach-hero-t">Прогресс достижений</div>
+        <div class="ach-hero-s">Выполнено ${done} из ${A.total} · ${((done / A.total) * 100).toFixed(1)}%</div>
+        <div class="ach-bar"><i style="width:${(done / A.total) * 100}%"></i></div>
+        <div class="ach-cats">
+          ${[['all', 'Все', '🏆', { done, total: A.total }]].concat(
+            A_ACH_CATS.map(([k, n, ic]) => [k, n, ic, cats[k] || { done: 0, total: 0 }])
+          ).map(([k, n, ic, pr]) => `
+            <button class="ach-cat ${achUI.cat === k ? 'on' : ''}" data-ac="${k}">
+              <span class="ic">${ICO(ic)}</span>
+              <span class="nm">${n}</span>
+              <span class="pr">${pr.done}/${pr.total}</span>
+            </button>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="ach-tools">
+      <div class="ach-count">${items.length} ${plural(items.length, 'достижение', 'достижения', 'достижений')}</div>
+      <label class="ach-chk">
+        <input type="checkbox" id="ach-hide" ${achUI.hideDone ? 'checked' : ''}>
+        <span>Скрыть выполненные</span>
+      </label>
+    </div>
+
+    <div class="ach-grid">
+      ${items.map(a => {
+        const secret = a.secret && !a.done;
+        return `<div class="ach-card ${a.done ? 'done' : ''} ${secret ? 'secret' : ''}">
+          <div class="ach-ic">${secret ? ISVG('question') : ICO(a.icon)}</div>
+          <div class="ach-body">
+            <div class="ach-nm">${secret ? 'Секретное достижение' : a.name}</div>
+            <div class="ach-ds">${secret ? 'Скрыто до выполнения' : a.desc}</div>
+            <div class="ach-prog"><i style="width:${secret ? 0 : a.pct}%"></i></div>
+          </div>
+          <div class="ach-val">
+            ${a.done ? `<span class="ach-ok">${ISVG('check')}</span>` : secret ? '???' : `${fmt(a.raw)}/${fmt(a.target)}`}
+          </div>
+        </div>`;
+      }).join('') || '<div class="empty-state">Тут пусто</div>'}
+    </div>
+  `;
+
+  box.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => {
+    achUI.cat = b.dataset.ac;
+    renderAch();
+  });
+  const hide = document.querySelector('#ach-hide');
+  if (hide) hide.onchange = () => { achUI.hideDone = hide.checked; renderAch(); };
+}
+
+const A_ACH_CATS = (window.GameAch && window.GameAch.cats) || [];
+
+/* =========================================================
+   МЕДАЛИ
+   ========================================================= */
+const medalUI = { tab: 'service' };
+
+/* короткие подписи для покупных медалей-монет */
+const MEDAL_SHORT = {
+  'b-bronze': 'Бр', 'b-silver': 'Ср', 'b-gold': 'Зл', 'b-plat': 'Пл',
+  'b-obsidian': 'Об', 'b-diamond': 'Ал',
+};
+/* эмодзи-квадраты выглядят убого — такие медали рисуем монетой с буквами */
+const BAD_EMOJI = new Set(['🟫', '⬜', '🟡', '⬛', '💠', '🟩', '🟦', '🟥', '🟪', '🔲', '🔳']);
+
+/* единый вид медали: настоящие CS2-медали — картинкой, «плоские» эмодзи — рисунком */
+function medalGlyph(m, cls) {
+  if (!m) return '';
+  if (m.img) {
+    return `<i class="md-img ${cls || ''}" style="--c:${m.color || '#8a94a8'}"><img src="${m.img}" alt="" decoding="async"></i>`;
+  }
+  if (m.kind === 'buy' && BAD_EMOJI.has(m.icon)) {
+    const s = MEDAL_SHORT[m.id] || m.name.slice(0, 2);
+    return `<i class="md-dot ${cls || ''}" style="--c:${m.color || '#8a94a8'}">${s}</i>`;
+  }
+  return `<span class="md-em ${cls || ''}">${ICO(m.icon || '🏅')}</span>`;
+}
+
+const MEDAL_TABS = [
+  ['service', 'Служебные'],
+  ['op', 'Операции'],
+  ['pickem', 'Мейджоры'],
+  ['veteran', 'Ветеранские'],
+  ['ach', 'За достижения'],
+  ['buy', 'Магазин'],
+];
+
+function renderMedals() {
+  const box = document.querySelector('#p-medals');
+  const A = ACH();
+  if (!A) { box.innerHTML = '<div class="empty-state">Не загружено</div>'; return; }
+  A.sync(true);
+  const all = A.medalList();
+  const owned = all.filter(m => m.owned);
+  const list = all.filter(m => m.kind === medalUI.tab);
+
+  const card = m => {
+    const price = m.price || 0;
+    const ico = medalGlyph(m, 'lg');
+    const progress = !m.owned && m.target > 0
+      ? `<div class="md-prog"><i style="width:${m.pct}%"></i></div>
+         <div class="md-prg-t">${fmt(m.raw)} / ${fmt(m.target)} ${m.metricLabel || ''}</div>`
+      : '';
+    return `<div class="md-card ${m.owned ? 'owned' : ''}" style="--c:${m.color || '#8a94a8'}">
+      <div class="md-shine"></div>
+      ${ico}
+      <div class="md-nm">${m.name}</div>
+      <div class="md-ds">${m.desc || (m.type || '')}</div>
+      ${progress}
+      <div class="md-foot">
+        ${m.owned
+          ? `<span class="md-tag got">Получена</span>
+             <button class="btn ${G.state.profile.medals.includes(m.id) ? 'primary' : 'ghost'} md-btn" data-wear="${m.id}">
+               ${G.state.profile.medals.includes(m.id) ? 'Надета' : 'Надеть'}</button>`
+          : m.kind === 'buy'
+            ? `<button class="btn ${G.state.money >= price ? 'primary' : 'ghost'} md-btn" data-buy="${m.id}" ${G.state.money < price ? 'disabled' : ''}>${fmtMoney(price)}</button>`
+            : `<span class="md-tag lock">${m.can ? 'Открывается' : 'Закрыта'}</span>`}
+      </div>
+    </div>`;
+  };
+
+  box.innerHTML = `
+    <div class="md-hero">
+      <div class="md-hero-l">
+        <div class="md-big">${ISVG('medal')}</div>
+        <div>
+          <div class="md-hero-t">Медалей собрано: ${owned.length} из ${all.length}</div>
+          <div class="md-hero-s">Все настоящие медали CS2: служебные, операции, мейджоры и ветеранские. Надень до 5 — они видны в профиле</div>
+        </div>
+      </div>
+      <div class="md-worn">
+        ${Array.from({ length: 5 }, (_, i) => {
+          const id = G.state.profile.medals[i];
+          const m = id ? A.medalMap.get(id) : null;
+          return `<div class="md-slot ${m ? 'on' : ''}" style="--c:${m ? (m.color || '#8a94a8') : '#2a3240'}">
+            ${m ? medalGlyph(m, 'lg') : '<span class="ph">+</span>'}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="seg md-tabs" id="md-tabs">
+      ${MEDAL_TABS.map(([k, label]) => {
+        const n = all.filter(m => m.kind === k).length;
+        const o = all.filter(m => m.kind === k && m.owned).length;
+        return `<button data-mt="${k}" class="${medalUI.tab === k ? 'on' : ''}">${label} <b>${o}/${n}</b></button>`;
+      }).join('')}
+    </div>
+
+    <div class="md-grid">${list.map(card).join('') || '<div class="empty-state">Пусто</div>'}</div>
+  `;
+
+  box.querySelectorAll('#md-tabs button').forEach(b => b.onclick = () => {
+    medalUI.tab = b.dataset.mt; renderMedals();
+  });
+  box.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+    if (A.buyMedal(b.dataset.buy)) { renderMedals(); updateHeaderStats(); renderProfile(); }
+  });
+  box.querySelectorAll('[data-wear]').forEach(b => b.onclick = () => {
+    if (A.toggleWearMedal(b.dataset.wear)) { renderMedals(); renderProfile(); }
+  });
+}
+
+/* =========================================================
+   ПРОФИЛЬ
+   ========================================================= */
+/* плеер фоновой музыки в профиле: свой диск играет на всех страницах */
+/* =========================================================
+   «ЛЮБИМОЕ» В ПРОФИЛЕ — скин, кейс, агент
+   ========================================================= */
+function pfFavSkinOptions() {
+  /* только скины из инвентаря, сгруппированные: один вариант на предмет+износ */
+  const seen = new Map();
+  for (const e of invEntries()) {
+    if (seen.has(e.it.id)) continue;
+    seen.set(e.it.id, e);
+  }
+  return [...seen.values()].sort((a, b) =>
+    priceOfEx(b.it, b.wear, b.st, b.phase) - priceOfEx(a.it, a.wear, a.st, a.phase));
+}
+
+function pfFavHtml() {
+  const p = G.state.profile;
+  const fav = p.fav || {};
+  const favSkin = fav.skin ? G.items.get(fav.skin) : null;
+  const favCase = fav.case ? G.cases.get(fav.case) : null;
+  const favAgent = fav.agent ? G.agentMap.get(fav.agent) : null;
+  const favMusic = (p.fav && p.fav.music) ? G.musicMap.get(p.fav.music) : null;
+  const skins = pfFavSkinOptions();
+  const ownedAgents = Object.keys(G.state.agentsOwned || {}).filter(id => G.state.agentsOwned[id] > 0 && G.agentMap.get(id));
+
+  const slot = (cls, img, title, sub, empty, attr) => `
+    <button class="pf-fav ${img ? 'has' : 'empty'} ${cls}" ${attr}>
+      <span class="pf-fav-img">${img ? `<img src="${img}" alt="" decoding="async">` : (cls === 'is-case' ? ISVG('box') : cls === 'is-agent' ? ISVG('agent') : cls === 'is-music' ? ISVG('disc') : ISVG('gun'))}</span>
+      <span class="pf-fav-txt">
+        <b>${title || empty}</b>
+        <i>${sub || ''}</i>
+      </span>
+      <span class="pf-fav-edit">${img ? 'сменить' : 'выбрать'}</span>
+    </button>`;
+
+  const musicName = m => m ? m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '') : '';
+
+  return `<div class="pf-sec-t">Любимое <span class="hint">твоя витрина в профиле</span></div>
+  <div class="pf-favs">
+    ${slot('is-skin', favSkin ? itemImg(favSkin) : '', favSkin ? `${favSkin.w}${favSkin.s ? ' | ' + favSkin.s : ''}` : '', favSkin ? 'любимый скин' : '', 'Выбрать любимый скин', 'data-fav="skin"')}
+    ${slot('is-case', favCase ? `assets/img/${favCase.img}` : '', favCase ? favCase.nru : '', favCase ? `${fmt(favCase.price)} ₽ · кейс` : '', 'Выбрать любимый кейс', 'data-fav="case"')}
+    ${slot('is-agent', favAgent ? `assets/img/${favAgent.img}` : '', favAgent ? favAgent.n.split(' | ')[0] : '', favAgent ? (favAgent.n.split(' | ')[1] || '') : '', 'Выбрать любимого агента', 'data-fav="agent"')}
+    ${slot('is-music', favMusic ? `assets/img/${favMusic.img}` : '', musicName(favMusic), favMusic ? (favMusic.st ? 'StatTrak™ · пластинка' : 'музыкальный набор') : '', 'Выбрать любимую музыку', 'data-fav="music"')}
+  </div>
+  <div class="pf-fav-hint">
+    ${skins.length ? '' : 'Скины появятся после первого открытия кейса. '}
+    ${ownedAgents.length ? '' : 'Агентов пока нет — загляни в раздел «Агенты». '}
+    ${G.state.settings.bg ? '' : 'Пластинку можно включить на фон — выбери её здесь или в разделе «Музыка».'}
+  </div>`;
+}
+
+/* модалка выбора любимого */
+function openFavPicker(kind) {
+  const box = document.querySelector('#fav-modal');
+  if (!box) return;
+  const p = G.state.profile;
+  p.fav = p.fav || { skin: '', case: '', agent: '' };
+  const cur = p.fav[kind] || '';
+
+  const tile = (id, img, name, sub, extra) => `
+    <button class="fav-tile ${cur === id ? 'on' : ''}" data-favpick="${id}">
+      <span class="fav-tile-img"><img src="${img}" alt="" decoding="async"></span>
+      <span class="fav-tile-nm">${name}</span>
+      <span class="fav-tile-sub">${sub || ''}</span>
+      ${extra || ''}
+    </button>`;
+
+  let title = '', search = '', body = '';
+  if (kind === 'skin') {
+    title = 'Любимый скин';
+    search = 'Поиск по инвентарю…';
+    const list = pfFavSkinOptions();
+    body = list.length
+      ? `<div class="fav-grid">${list.map(e => tile(
+          e.it.id, itemImg(e.it),
+          `${e.it.w}${e.it.s ? ' | ' + e.it.s : ''}`,
+          `${wearOf(e.wear).short} · ${fmtMoney(priceOfEx(e.it, e.wear, e.st, e.phase))}`
+        )).join('')}</div>`
+      : `<div class="empty-state" style="padding:34px">Инвентарь пуст — открой пару кейсов</div>`;
+  } else if (kind === 'case') {
+    title = 'Любимый кейс';
+    search = 'Поиск по кейсам…';
+    body = `<div class="fav-grid fav-grid-wide">${G.caseList.slice().sort((a, b) => b.price - a.price).map(c => tile(
+      c.id, `assets/img/${c.img}`, c.nru.replace(/^Кейс /, ''), `${fmtMoney(c.price)}`
+    )).join('')}</div>`;
+  } else if (kind === 'agent') {
+    title = 'Любимый агент';
+    search = 'Поиск по коллекции…';
+    const ids = Object.keys(G.state.agentsOwned || {}).filter(id => G.state.agentsOwned[id] > 0 && G.agentMap.get(id));
+    const list = ids.map(id => G.agentMap.get(id));
+    body = list.length
+      ? `<div class="fav-grid">${list.map(a => tile(
+          a.id, `assets/img/${a.img}`, a.n.split(' | ')[0], (a.n.split(' | ')[1] || a.rar)
+        )).join('')}</div>`
+      : `<div class="empty-state" style="padding:34px">Агентов нет — купи в разделе «Агенты»</div>`;
+  } else {
+    /* музыка */
+    title = 'Любимая музыка';
+    search = 'Поиск среди твоих наборов…';
+    const ids = Object.keys(G.state.musicOwned || {}).filter(id => G.state.musicOwned[id] > 0 && G.musicMap.get(id));
+    const list = ids.map(id => G.musicMap.get(id));
+    body = list.length
+      ? `<div class="fav-grid">${list.map(m => tile(
+          m.id, `assets/img/${m.img}`,
+          m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''),
+          m.st ? 'StatTrak™' : 'набор'
+        )).join('')}</div>`
+      : `<div class="empty-state" style="padding:34px">Музыкальных наборов нет — загляни в раздел «Музыка»</div>`;
+  }
+
+  box.innerHTML = `
+    <div class="pm-head">
+      <div class="pm-case" style="gap:10px">
+        <div><h2>${title}</h2><p class="muted" style="margin:4px 0 0;font-size:11px">Нажми на предмет, чтобы поставить</p></div>
+      </div>
+      <button class="icon-btn" data-close="ov-fav">✕</button>
+    </div>
+    <div class="pm-body">
+      <div class="search" style="margin-bottom:14px">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="fav-q" placeholder="${search}">
+      </div>
+      <div id="fav-list">${body}</div>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-odds"><span class="muted">Можно снять выбор — «Любимое» необязательно</span></div>
+      <div class="pm-btns">
+        <button class="btn ghost" id="fav-clear">Убрать</button>
+        <button class="btn ghost" data-close="ov-fav">Готово</button>
+      </div>
+    </div>`;
+  openOverlay('ov-fav');
+
+  const bindTiles = () => {
+    box.querySelectorAll('[data-favpick]').forEach(t => t.onclick = () => {
+      p.fav[kind] = t.dataset.favpick;
+      /* любимую музыку сразу ставим на фон — как «любимую пластинку» */
+      if (kind === 'music') {
+        try { window.GameCore.Ambient.setBg(t.dataset.favpick); } catch (e) {}
+        try { window.GamePages.musicBarSync(); } catch (e) {}
+      }
+      saveGame();
+      Audio2.click();
+      closeOverlay('ov-fav');
+      renderProfilePage();
+      toast('Любимое обновлено', title, 'good');
+    });
+  };
+  bindTiles();
+
+  const q = box.querySelector('#fav-q');
+  if (q) q.oninput = () => {
+    const v = q.value.trim().toLowerCase();
+    box.querySelectorAll('.fav-tile').forEach(t => {
+      const hay = (t.querySelector('.fav-tile-nm').textContent + ' ' + t.querySelector('.fav-tile-sub').textContent).toLowerCase();
+      t.style.display = !v || hay.includes(v) ? '' : 'none';
+    });
+  };
+  box.querySelector('#fav-clear').onclick = () => {
+    p.fav[kind] = '';
+    if (kind === 'music') {
+      try { window.GameCore.Ambient.setBg(''); } catch (e) {}
+      try { window.GamePages.musicBarSync(); } catch (e) {}
+    }
+    saveGame();
+    closeOverlay('ov-fav');
+    renderProfilePage();
+    toast('Любимое очищено', '', 'good');
+  };
+}
+
+function pfMusicHtml() {  const s = G.state.settings;
+  const owned = [];
+  for (const id in (G.state.musicOwned || {})) {
+    if (G.state.musicOwned[id] > 0) {
+      const m = G.musicMap.get(id);
+      if (m) owned.push(m);
+    }
+  }
+  const cur = s.bg ? G.musicMap.get(s.bg) : null;
+  const vol = s.ambientVol != null ? s.ambientVol : 30;
+
+  const card = m => {
+    const on = s.bg === m.id;
+    const nm = m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
+    return `<button class="pfm-card ${on ? 'on' : ''}" data-pfm="${m.id}" title="${nm}">
+      <span class="pfm-img"><img src="assets/img/${m.img}" alt="" decoding="async"></span>
+      <span class="pfm-nm">${nm}</span>
+      <span class="pfm-st">${m.st ? 'StatTrak™' : 'Набор'}</span>
+      ${on ? `<span class="pfm-live">${ISVG('music')} играет</span>` : ''}
+    </button>`;
+  };
+
+  return `<div class="pf-sec-t">Музыка профиля <span class="hint">
+      ${owned.length ? `${owned.length} наборов · выбери диск, он зазвучит везде` : 'сначала купи музыкальный набор'}
+    </span></div>
+    <div class="pf-music">
+      <div class="pfm-now">
+        <div class="pfm-disc ${cur ? 'on' : ''}">
+          ${cur ? `<img src="assets/img/${cur.img}" alt="" decoding="async">` : ISVG('disc')}
+        </div>
+        <div class="pfm-info">
+          <div class="pfm-t">${cur ? cur.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '') : 'Тихий фон'}</div>
+          <div class="pfm-s">${cur ? 'Играет на всех страницах · тихо, под игру' : 'Фоновая музыка не выбрана'}</div>
+          <div class="pfm-vrow">
+            <span>Громкость</span>
+            <input type="range" id="pf-mvol" min="0" max="100" value="${vol}">
+            <b id="pf-mvolv">${vol}%</b>
+          </div>
+        </div>
+        <button class="btn ${cur ? 'ghost' : 'primary'} small pfm-off" id="pf-moff" ${cur ? '' : 'disabled'}>
+          ${cur ? 'Выключить' : 'Не выбран'}
+        </button>
+      </div>
+      ${owned.length
+        ? `<div class="pfm-grid">${owned.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(card).join('')}</div>`
+        : `<div class="pfm-empty">${ISVG('music')} Музыкальных наборов пока нет — загляни в раздел «Музыка»</div>`}
+    </div>`;
+}
+
+function renderProfilePage() {
+  const box = document.querySelector('#p-profile');
+  const A = ACH();
+  if (!A) { box.innerHTML = '<div class="empty-state">Не загружено</div>'; return; }
+  const s = G.state;
+  const p = s.profile;
+  const customAv = A.customAv();
+  const curAva = A.avaOf(p.av);
+  /* если надет аватар агента, которого больше нет в коллекции — откатываем на «свой» */
+  const avActive = (!customAv && A.avaOwned && !A.avaOwned(curAva)) ? false : true;
+  const av = customAv ? { bg: '#0d1117', icon: `<img src="${customAv}" alt="">` }
+    : avActive ? curAva
+    : { bg: 'linear-gradient(140deg,#2a3342,#141a23)', icon: ISVG('agent') };
+  const wall = A.wallOf(p.wall);
+  const frame = A.frameOf(p.frame);
+  const done = A.doneCount();
+  const wornMeds = p.medals.map(id => A.medalMap.get(id)).filter(Boolean);
+  const wornRank = A.rankOf(p.title);
+  const ranks = A.rankList();
+
+  const wallCard = w => {
+    const own = p.wallsOwned.includes(w.id);
+    return `<div class="pf-wall ${p.wall === w.id ? 'on' : ''} ${own ? '' : 'locked'}" data-wall="${w.id}">
+      <div class="pf-wall-bg" style="background:${A.wallCss(w)}"></div>
+      <div class="pf-wall-nm">${w.name}</div>
+      ${own
+        ? (p.wall === w.id ? '<div class="pf-wall-tag">Выбрано</div>' : '')
+        : `<button class="pf-wall-buy" data-bwall="${w.id}" ${s.money < w.price ? 'disabled' : ''}>${fmtMoney(w.price)}</button>`}
+    </div>`;
+  };
+  const frameCard = f => {
+    const own = p.framesOwned.includes(f.id);
+    return `<div class="pf-frame ${p.frame === f.id ? 'on' : ''} ${own ? '' : 'locked'}" data-frame="${f.id}">
+      <div class="pf-frame-ring" style="box-shadow:${f.css || '0 0 0 2px #2a3240'}">${ISVG('target')}</div>
+      <div class="pf-frame-nm">${f.name}</div>
+      ${own
+        ? (p.frame === f.id ? '<div class="pf-wall-tag">Выбрано</div>' : '')
+        : `<button class="pf-wall-buy" data-bframe="${f.id}" ${s.money < f.price ? 'disabled' : ''}>${fmtMoney(f.price)}</button>`}
+    </div>`;
+  };
+
+  box.innerHTML = `
+    <div class="pf-hero" style="background:${A.wallCss(wall)};background-size:cover;background-position:center">
+      <div class="pf-hero-glow"></div>
+      <div class="pf-ava-wrap">
+        <div class="pf-ava" style="background:${av.bg};box-shadow:${frame.css || '0 12px 30px rgba(0,0,0,.5)'}">${avaIcon(av)}</div>
+      </div>
+      <div class="pf-hero-info">
+        <input class="pf-name-input" id="pf-name" maxlength="18" value="${(p.name || 'Игрок').replace(/"/g, '&quot;')}">
+        ${wornRank ? `<div class="pf-rank" style="--c:${wornRank.color}">
+          <span class="pf-rank-ic">${rankGlyph(wornRank, 'sm')}</span>
+          <b>${wornRank.name}</b>
+        </div>` : ''}
+        <div class="pf-hero-sub">ID: <b class="pf-id" id="pf-id">${s.playerId}</b>
+          <button class="btn ghost small pf-id-copy" id="pf-id-copy" title="Скопировать ID игрока">Копировать</button>
+        </div>
+        <div class="pf-hero-sub">Уровень ${s.level} · ${A.doneCount()} / ${A.total} достижений · медалей ${Object.keys(s.medals).length}</div>
+        <div class="pf-hero-medals">
+          ${wornMeds.length ? wornMeds.map(m => `<span class="pf-medal" style="--c:${m.color}" title="${m.name}">${medalGlyph(m)}</span>`).join('')
+            : '<span class="pf-medal-empty">Медали не надеты — выбери ниже</span>'}
+        </div>
+        <div class="pf-hero-actions">
+          <button class="btn primary small" data-go="agents">${ISVG('agent')} Выбрать агента</button>
+          <button class="btn ghost small" data-pf-av>${ISVG('picture')} Сменить аватар</button>
+        </div>
+      </div>
+      <div class="pf-hero-stats">
+        <div><span>Инвентарь</span><b>${fmtMoney(invValue())}</b></div>
+        <div><span>Открыто</span><b>${fmt(s.stats.opened)}</b></div>
+        <div><span>Заработано</span><b class="gold">${fmtMoney(s.stats.earned)}</b></div>
+      </div>
+    </div>
+
+    <div class="pf-cols">
+      <div class="pf-col">
+        ${(() => {
+          const all = (A.avaList ? A.avaList() : A_AVA.map(a => ({ ...a, owned: true })));
+          const mine = all.filter(a => a.owned);
+          const rest = all.filter(a => !a.owned);
+          const cell = (a, locked) => `<button class="pf-av ${p.av === a.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-av="${a.id}" style="background:${a.bg}" title="${locked ? 'Сначала получи агента' : (a.agentName || a.id)}">${avaIcon(a)}${locked ? `<span class="pf-av-lock">${ISVG('lock')}</span>` : ''}</button>`;
+          return `<div class="pf-sec-t">Аватар <span class="hint">${mine.length} ${plural(mine.length, 'агент', 'агента', 'агентов')} в коллекции</span></div>
+          <div class="pf-avas">
+            ${mine.length ? mine.map(a => cell(a, false)).join('') : '<div class="pf-av-empty">Агентов пока нет — купи в разделе «Агенты» или выбей из контейнера.</div>'}
+            ${customAv ? `<button class="pf-av on pf-av-custom" data-av="a-custom" title="Твоя картинка"><img src="${customAv}" alt=""></button>` : ''}
+          </div>
+          <input type="file" id="pf-av-file" accept="image/*" hidden>
+          <div class="pf-av-row">
+            <button class="btn primary small" id="pf-av-pick">
+              <svg viewBox="0 0 24 24" style="width:13px;height:13px;vertical-align:-2px;margin-right:5px"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              ${customAv ? 'Заменить картинку' : 'Загрузить свою'}
+            </button>
+            ${customAv ? `<button class="btn ghost small" id="pf-av-del">Убрать</button>` : ''}
+          </div>
+          <div class="pf-av-hint">PNG, JPG или WebP. Картинка обрежется по центру и сожмётся — размер файла любой.</div>
+          ${rest.length ? `<details class="pf-av-all">
+            <summary>Все агенты CS2 <span class="hint">${rest.length} закрыто</span></summary>
+            <div class="pf-avas">${rest.map(a => cell(a, true)).join('')}</div>
+            <div class="pf-av-hint">Аватар открывается, когда этот агент появляется у тебя в коллекции.</div>
+          </details>` : ''}`;
+        })()}
+      </div>
+
+      <div class="pf-col">
+        <div class="pf-sec-t">Надетые медали <span class="hint">${p.medals.length} / 5</span></div>
+        <div class="pf-medals-row">
+          ${Array.from({ length: 5 }, (_, i) => {
+            const id = p.medals[i];
+            const m = id ? A.medalMap.get(id) : null;
+            return `<button class="pf-mslot ${m ? 'on' : ''}" style="--c:${m ? (m.color || '#8a94a8') : '#242c38'}" ${m ? `data-unwear="${id}"` : 'disabled'}>
+              ${m ? medalGlyph(m, 'lg') : '<span class="ph">+</span>'}
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="pf-medals-all">
+          ${A.medalList().filter(m => m.owned).map(m => `<button class="pf-mini ${p.medals.includes(m.id) ? 'on' : ''}" style="--c:${m.color || '#8a94a8'}" data-wearm="${m.id}" title="${m.name}">${medalGlyph(m)}</button>`).join('') || '<span class="hint">Сначала получи медали</span>'}
+        </div>
+      </div>
+    </div>
+
+    ${pfFavHtml()}
+
+    <div class="pf-sec-t">Звание <span class="hint">${ranks.filter(r => r.open).length} / ${ranks.length} открыто</span></div>
+    <div class="pf-rank-prog">
+      <div><span>Уровень</span><b>${s.level}</b></div>
+      <div><span>Открыто кейсов и капсул</span><b>${openedTotal(s)}</b></div>
+      <div class="pf-rank-prog-hint">Звание даётся за уровень <b>или</b> за количество открытий — что наступит раньше.</div>
+    </div>
+    <div class="pf-ranks">
+      <div class="pf-rank-none ${p.title ? '' : 'on'}" data-rank="">
+        <span class="pf-rank-ic">—</span>
+        <b>Без звания</b>
+        <i>скрыть</i>
+      </div>
+      ${ranks.map(r => `<div class="pf-rank-card ${r.open ? '' : 'locked'} ${r.worn ? 'on' : ''}" data-rank="${r.id}" style="--c:${r.color}">
+        <span class="pf-rank-ic">${r.open ? rankGlyph(r, 'md') : ISVG('lock')}</span>
+        <b>${r.name}</b>
+        <i>${r.open ? (r.lvl <= s.level ? r.lvlHint : r.opensHint) : `${r.lvl} ур. · ${r.opens} откр.`}</i>
+      </div>`).join('')}
+    </div>
+
+    <div class="pf-sec-t">Обои профиля <span class="hint">${p.wallsOwned.length} / ${A_WALLS.length} открыто</span></div>
+    <div class="pf-walls">${A_WALLS.map(wallCard).join('')}</div>
+
+    <div class="pf-sec-t">Рамка аватара <span class="hint">${p.framesOwned.length} / ${A_FRAMES.length} открыто</span></div>
+    <div class="pf-frames">${A_FRAMES.map(frameCard).join('')}</div>
+
+    ${pfMusicHtml()}
+
+    <div class="pf-stats-card">
+      <div class="pf-sec-t" style="margin:0 0 12px">Статистика</div>
+      <div class="pf-stats">
+        ${[
+          ['Открыто кейсов', fmt(s.stats.opened)],
+          ['Успешных апгрейдов', fmt(s.stats.upWins || 0)],
+          ['Провалов апгрейда', fmt(s.stats.upLosses || 0)],
+          ['Контрактов', fmt(s.stats.contracts)],
+          ['Куплено на рынке', fmt(s.stats.bought || 0)],
+          ['Продано', fmt(s.stats.sold || 0)],
+          ['Наклеек наклеено', fmt(s.stats.stickersApplied || 0)],
+          ['Круток колеса', fmt(s.stats.wheelSpins)],
+          ['Максимум на счету', fmtMoney(s.stats.maxMoney || 0)],
+          ['Лучший дроп', fmtMoney(s.stats.bestDropValue || 0)],
+        ].map(([k, v]) => `<div class="pf-stat"><span>${k}</span><b>${v}</b></div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  const nameIn = document.querySelector('#pf-name');
+  if (nameIn) {
+    nameIn.onchange = () => { A.setName(nameIn.value); renderProfile(); renderProfilePage(); };
+    nameIn.onblur = () => { A.setName(nameIn.value); renderProfile(); };
+  }
+
+  /* быстрые кнопки в шапке профиля */
+  box.querySelectorAll('[data-pf-av]').forEach(b => b.onclick = () => {
+    const f = document.querySelector('#pf-av-file');
+    if (f) f.click();
+  });
+  const pfIdCopy = box.querySelector('#pf-id-copy');
+  if (pfIdCopy) pfIdCopy.onclick = () => copyPlayerId();
+
+  /* «Любимое»: скин / кейс / агент */
+  box.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => openFavPicker(b.dataset.fav));
+  box.querySelectorAll('[data-av]').forEach(b => b.onclick = () => {
+    const id = b.dataset.av;
+    const a = A.avaMap && A.avaMap.get(id);
+    if (a && A.avaOwned && !A.avaOwned(a)) {
+      toast('Агент не получен', 'Сначала выбей или купи этого агента', 'bad');
+      return;
+    }
+    if (A.setAva(id) === false) { toast('Недоступно', 'Этого агента нет в коллекции', 'bad'); return; }
+    renderProfile(); renderProfilePage();
+  });
+
+  /* своя аватарка */
+  const avFile = document.querySelector('#pf-av-file');
+  const avPick = document.querySelector('#pf-av-pick');
+  const avLoad = document.querySelector('#pf-av-load');
+  const openPick = () => avFile && avFile.click();
+  if (avPick) avPick.onclick = openPick;
+  if (avLoad) avLoad.onclick = openPick;
+  if (avFile) avFile.onchange = () => {
+    const f = avFile.files && avFile.files[0];
+    if (!f) return;
+    avFile.value = '';
+    if (avPick) avPick.textContent = 'Обрабатываю…';
+    A.setCustomAv(f).then(() => {
+      Audio2.click();
+      toast('Аватар обновлён', 'Твоя картинка сохранена', 'good');
+      renderProfile(); renderProfilePage();
+    }).catch(err => {
+      toast('Не вышло', String(err && err.message || err), 'bad');
+      renderProfilePage();
+    });
+  };
+  const avDel = document.querySelector('#pf-av-del');
+  if (avDel) avDel.onclick = () => {
+    A.clearCustomAv(); renderProfile(); renderProfilePage();
+  };
+  box.querySelectorAll('[data-wall]:not(.locked)').forEach(b => b.onclick = (e) => {
+    if (e.target.closest('[data-bwall]')) return;
+    A.setWall(b.dataset.wall); renderProfilePage(); renderProfile();
+  });
+  box.querySelectorAll('[data-rank]').forEach(b => b.onclick = () => {
+    const id = b.dataset.rank;
+    if (id) {
+      if (!A.setRank(id)) { toast('Звание закрыто', 'Выполни условие', 'bad'); return; }
+      toast('Звание надето', A.rankOf(id).name, 'gold');
+    } else {
+      A.clearRank();
+    }
+    renderProfilePage(); renderProfile();
+  });
+  box.querySelectorAll('[data-bwall]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    if (A.buyCosmetic('wall', b.dataset.bwall)) { renderProfilePage(); updateHeaderStats(); }
+  });
+  box.querySelectorAll('[data-frame]:not(.locked)').forEach(b => b.onclick = (e) => {
+    if (e.target.closest('[data-bframe]')) return;
+    A.setFrame(b.dataset.frame); renderProfilePage(); renderProfile();
+  });
+  box.querySelectorAll('[data-bframe]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    if (A.buyCosmetic('frame', b.dataset.bframe)) { renderProfilePage(); updateHeaderStats(); }
+  });
+  box.querySelectorAll('[data-wearm]').forEach(b => b.onclick = () => {
+    A.toggleWearMedal(b.dataset.wearm); renderProfilePage(); renderProfile();
+  });
+  box.querySelectorAll('[data-unwear]').forEach(b => b.onclick = () => {
+    A.toggleWearMedal(b.dataset.unwear); renderProfilePage(); renderProfile();
+  });
+
+  /* музыка профиля */
+  box.querySelectorAll('[data-pfm]').forEach(b => b.onclick = () => {
+    const id = b.dataset.pfm;
+    const on = G.state.settings.bg === id;
+    /* если громкость фона случайно на нуле — включаем 30%, иначе кажется, что музыка «не работает» */
+    if (!on && !(G.state.settings.ambientVol > 0)) {
+      G.state.settings.ambientVol = 30;
+      G.state.settings.ambient = true;
+    }
+    Ambient.setBg(on ? '' : id);
+    saveGame();
+    Audio2.click();
+    toast(on ? 'Фон выключен' : 'Диск звучит', on ? 'Вернулись к тишине' : 'Музыка играет на всех страницах', on ? '' : 'gold');
+    renderProfilePage();
+  });
+  const moff = box.querySelector('#pf-moff');
+  if (moff) moff.onclick = () => {
+    Ambient.setBg('');
+    saveGame();
+    renderProfilePage();
+  };
+  const mvol = box.querySelector('#pf-mvol');
+  const mvolv = box.querySelector('#pf-mvolv');
+  if (mvol) {
+    mvol.oninput = () => {
+      G.state.settings.ambientVol = +mvol.value;
+      if (mvolv) mvolv.textContent = mvol.value + '%';
+      G.state.settings.ambient = true;
+      Ambient.setVolume();
+      if (Ambient.bgId && Ambient.bgId()) Ambient.setBg(Ambient.bgId());
+      saveGame();
+    };
+  }
+}
+
+const A_WALLS = (window.GameAch && window.GameAch.walls) || [];
+const A_FRAMES = (window.GameAch && window.GameAch.frames) || [];
+const A_AVA = (window.GameAch && window.GameAch.avas) || [];
+
+/* =========================================================
+   НАСТРОЙКИ
+   ========================================================= */
+/* масштаб интерфейса: правит zoom на body, правила в extra.css */
+function applyUiScale() {
+  const v = (G.state && G.state.settings && G.state.settings.uiScale) || '100';
+  document.body.dataset.scale = v === '100' ? '' : String(v);
+}
+
+/* Полный сброс с двойным подтверждением.
+   Чистим ВСЕ сохранения игры (включая v3/v4 и служебные ключи),
+   иначе загрузчик подхватывал старый сейв и прогресс «возвращался». */
+function confirmHardReset() {
+  if (!confirm('Сбросить весь прогресс?\n\nКейсы, инвентарь, деньги и достижения будут удалены.')) return;
+  if (!confirm('Точно сбросить? Это нельзя отменить.\n\nПосле сброса игра запустится заново.')) return;
+  const fn = window.GameCore && window.GameCore.hardReset;
+  if (typeof fn === 'function') fn();
+  else {
+    try {
+      Object.keys(localStorage).forEach(k => {
+        if (k.indexOf('cs2tycoon') === 0 || k.indexOf('navg_') === 0 || k.indexOf('cs2_') === 0) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
+  try { location.reload(); } catch (e) { location.href = location.href; }
+}
+
+/* выбор пластинки на фон — общий для настроек и профиля */
+function openBgPicker() {
+  const box = document.querySelector('#fav-modal');
+  if (!box) return;
+  const s = G.state.settings;
+  const ids = Object.keys(G.state.musicOwned || {}).filter(id => G.state.musicOwned[id] > 0 && G.musicMap.get(id));
+  const list = ids.map(id => G.musicMap.get(id));
+  const nm = m => m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
+  const tile = m => `<button class="fav-tile ${s.bg === m.id ? 'on' : ''}" data-bgpick="${m.id}">
+      <span class="fav-tile-img"><img src="assets/img/${m.img}" alt="" decoding="async"></span>
+      <span class="fav-tile-nm">${nm(m)}</span>
+      <span class="fav-tile-sub">${m.st ? 'StatTrak™' : 'набор'}</span>
+    </button>`;
+
+  box.innerHTML = `
+    <div class="pm-head">
+      <div class="pm-case" style="gap:10px">
+        <div><h2>Пластинка на фон</h2><p class="muted" style="margin:4px 0 0;font-size:11px">Нажми на набор — он зазвучит на всех страницах</p></div>
+      </div>
+      <button class="icon-btn" data-close="ov-fav">✕</button>
+    </div>
+    <div class="pm-body">
+      ${list.length
+        ? `<div class="fav-grid">${list.map(tile).join('')}</div>`
+        : `<div class="empty-state" style="padding:34px">Музыкальных наборов нет — купи в разделе «Музыка»</div>`}
+    </div>
+    <div class="pm-foot">
+      <div class="pm-odds"><span class="muted">${s.bg ? 'Сейчас играет: ' + (G.musicMap.get(s.bg) ? nm(G.musicMap.get(s.bg)) : '—') : 'Фоновая музыка не выбрана'}</span></div>
+      <div class="pm-btns">
+        <button class="btn ghost" id="bgp-off">Без музыки</button>
+        <button class="btn ghost" data-close="ov-fav">Готово</button>
+      </div>
+    </div>`;
+  openOverlay('ov-fav');
+
+  box.querySelectorAll('[data-bgpick]').forEach(t => t.onclick = () => {
+    const id = t.dataset.bgpick;
+    s.bg = id;
+    G.state.profile.fav = G.state.profile.fav || {};
+    G.state.profile.fav.music = id;
+    try { window.GameCore.Ambient.setBg(id); } catch (e) {}
+    try { musicBarSync(); } catch (e) {}
+    saveGame(); Audio2.click();
+    closeOverlay('ov-fav');
+    toast('Пластинка поставлена на фон', nm(G.musicMap.get(id)), 'good');
+    if (currentPage === 'settings') renderSettings();
+    if (currentPage === 'profile') renderProfilePage();
+  });
+  box.querySelector('#bgp-off').onclick = () => {
+    s.bg = '';
+    try { window.GameCore.Ambient.setBg(''); } catch (e) {}
+    try { musicBarSync(); } catch (e) {}
+    saveGame();
+    closeOverlay('ov-fav');
+    toast('Фоновая музыка выключена', '', 'good');
+    if (currentPage === 'settings') renderSettings();
+    if (currentPage === 'profile') renderProfilePage();
+  };
+}
+
+function renderSettings() {
+  const box = document.querySelector('#p-settings');
+  const st = G.state.settings;
+  const row = (label, desc, ctrl) => `<div class="set-row"><div><div class="lbl">${label}</div>${desc ? `<div class="dsc">${desc}</div>` : ''}</div>${ctrl}</div>`;
+  const tog = (key) => `<div class="toggle ${st[key] ? 'on' : ''}" data-set="${key}"></div>`;
+
+  box.innerHTML = `
+    <div class="settings-grid">
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 17.9A8 8 0 0 1 4 12c0-.6.1-1.2.2-1.8L9 15v1a2 2 0 0 0 2 2v1.9zm6.9-2.5A2 2 0 0 0 16 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.4A8 8 0 0 1 19 12a8 8 0 0 1-1.1 5.4z"/></svg>Основное</h3>
+        ${row('ID игрока', 'Твой ID для общего рейтинга и друзей', `<div class="set-id"><b id="set-id">${G.state.playerId}</b><button class="btn ghost small" id="set-id-copy">Копировать</button></div>`)}
+        ${row('Звук', 'Эффекты и клики', tog('sound'))}
+        ${row('Анимации', 'Прокрутка при открытии', tog('animations'))}
+        ${row('Мгновенное открытие', 'Без анимации, сразу результат', tog('instantOpen'))}
+        ${row('Подтверждение покупки', 'Спрашивать перед покупкой', tog('confirmBuy'))}
+        ${row('Русские названия', 'Перевод названий предметов на русский', tog('ruNames'))}
+        ${row('Масштаб интерфейса', 'Размер элементов', `<div class="seg small" id="set-scale">
+          ${[['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']].map(([v, n]) =>
+            `<button data-sc="${v}" class="${(st.uiScale || '100') === v ? 'on' : ''}">${n}</button>`).join('')}
+        </div>`)}
+      </div>
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4 4 0 0 0-2.5-3.7v7.4a4 4 0 0 0 2.5-3.7z"/></svg>Звук</h3>
+        ${row('Громкость', '', `<div class="range"><input type="range" min="0" max="100" value="${st.soundVol}" id="set-vol"><div class="val">${st.soundVol}%</div></div>`)}
+        ${row('Клик', 'Проверить звук', `<button class="btn ghost" style="padding:7px 13px;font-size:11.5px" id="set-test">Тест</button>`)}
+        ${row('Музыка на дисках', 'Настоящие треки вместо синтеза. Выключи, если что-то не так', tog('realMusic'))}
+        ${row('Тише музыка', 'Диски играют вполовину громче эффектов', `<div class="range"><input type="range" min="0" max="100" value="${st.musicVol != null ? st.musicVol : 70}" id="set-mvol"><div class="val">${st.musicVol != null ? st.musicVol : 70}%</div></div>`)}
+        ${row('Фоновая музыка', 'Тихий эмбиент во время игры (генерируется, файлы не нужны)', tog('ambient'))}
+        ${row('Музыка профиля', st.bg && G.musicMap.get(st.bg)
+          ? `Диск «${G.musicMap.get(st.bg).n.replace(/^StatTrak™ Music Kit \| /, '')}» играет на всех страницах`
+          : 'Выбери диск в профиле — он будет играть везде',
+          `<button class="btn ghost" style="padding:7px 13px;font-size:11.5px" id="set-bgpick">${st.bg ? 'Сменить' : 'Выбрать'}</button>`)}
+        ${row('Громкость фона', 'Отдельно от эффектов и дисков', `<div class="range"><input type="range" min="0" max="100" value="${st.ambientVol != null ? st.ambientVol : 30}" id="set-ambvol"><div class="val">${st.ambientVol != null ? st.ambientVol : 30}%</div></div>`)}
+        ${row('Лицензия', 'Kevin MacLeod (incompetech.com), CC BY 4.0', `<span class="dsc">CC BY</span>`)}
+      </div>
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>Прогресс</h3>
+        ${row('Уровень', `Опыт: ${fmt(G.state.xp)} / ${fmt(xpNeed(G.state.level))}`, `<b style="font-size:16px;color:var(--acc)">${G.state.level}</b>`)}
+        ${row('Баланс', '', `<b style="font-size:14px;color:var(--acc)">${fmtMoney(G.state.money)}</b>`)}
+        ${row('Всего открыто', `${G.state.stats.opened} ${plural(G.state.stats.opened, 'кейс', 'кейса', 'кейсов')}`, `<b>${fmt(G.state.stats.opened)}</b>`)}
+        ${row('Потрачено', '', `<b style="color:var(--red)">${fmtMoney(G.state.stats.spent)}</b>`)}
+        ${row('Заработано', '', `<b style="color:var(--green)">${fmtMoney(G.state.stats.earned)}</b>`)}
+        <button class="btn red full" style="margin-top:14px" id="set-reset">Сбросить прогресс</button>
+      </div>
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
+        ${row('Версия', 'Сборка 3.7 · Desktop', '<b>v3.7</b>')}
+        ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
+        ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
+        ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
+      </div>
+    </div>
+  `;
+
+  box.querySelectorAll('[data-set]').forEach(t => t.onclick = () => {
+    const k = t.dataset.set;
+    st[k] = !st[k];
+    t.classList.toggle('on', st[k]);
+    saveGame();
+    if (k === 'sound') Audio2.click();
+    if (k === 'ambient') window.GameCore.Ambient.sync();
+    if (k === 'ruNames' && window.GameNames) {
+      window.GameNames.applyRuNames();
+      const page = currentPage;
+      if (PAGE_RENDERERS[page]) PAGE_RENDERERS[page]();
+      updateHeaderStats(); updateNavBadges();
+    }
+  });
+  const vol = document.querySelector('#set-vol');
+  if (vol) vol.oninput = () => {
+    st.soundVol = +vol.value;
+    const v = document.querySelector('#set-vol').parentElement.querySelector('.val');
+    if (v) v.textContent = st.soundVol + '%';
+    MusicPlayer.setVolume && MusicPlayer.setVolume();
+    saveGame();
+  };
+  const mvol = document.querySelector('#set-mvol');
+  if (mvol) mvol.oninput = () => {
+    st.musicVol = +mvol.value;
+    const v = mvol.parentElement.querySelector('.val');
+    if (v) v.textContent = st.musicVol + '%';
+    MusicPlayer.setVolume && MusicPlayer.setVolume();
+    saveGame();
+  };
+  const ambvol = document.querySelector('#set-ambvol');
+  if (ambvol) ambvol.oninput = () => {
+    st.ambientVol = +ambvol.value;
+    const v = ambvol.parentElement.querySelector('.val');
+    if (v) v.textContent = st.ambientVol + '%';
+    window.GameCore.Ambient.setVolume();
+    saveGame();
+  };
+  const test = document.querySelector('#set-test');
+  if (test) test.onclick = () => Audio2.chime();
+  const bgpick = document.querySelector('#set-bgpick');
+  if (bgpick) bgpick.onclick = () => openBgPicker();
+  box.querySelectorAll('#set-scale button').forEach(b => b.onclick = () => {
+    st.uiScale = b.dataset.sc;
+    applyUiScale();
+    saveGame();
+    box.querySelectorAll('#set-scale button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  const setid = document.querySelector('#set-id-copy');
+  if (setid) setid.onclick = () => copyPlayerId();
+  const reset = document.querySelector('#set-reset');
+  if (reset) reset.onclick = () => confirmHardReset();
+}
+
+/* =========================================================
+   АДМИН-ПАНЕЛЬ
+   ========================================================= */
+const ADMIN_RARITIES = [
+  ['extraordinary', 'Особо редкий'],
+  ['covert', 'Тайное'],
+  ['classified', 'Засекреченное'],
+  ['restricted', 'Запрещённое'],
+  ['milspec', 'Армейское'],
+];
+
+/* разблокировка админки живёт только в памяти: ушёл со страницы — снова нужен пароль */
+let adminUnlocked = false;
+
+/* базовые веса редкостей берём из пула любого кейса */
+function adminBaseWeights() {
+  const out = {};
+  const c = G.caseList[0];
+  if (c && c.pool) c.pool.forEach(p => { out[p.r] = p.w; });
+  return out;
+}
+function adminBasePct() {
+  const out = {};
+  const c = G.caseList[0];
+  if (c && c.pool) c.pool.forEach(p => { out[p.r] = Math.round(p.w * 1000) / 10; });
+  return out;
+}
+/* кейс, в пуле которого есть все пять редкостей — по нему показываем эффективные % */
+function adminOddsCase() {
+  const rs = ADMIN_RARITIES.map(x => x[0]);
+  return G.caseList.find(c => c.pool && rs.every(r => c.pool.some(p => p.r === r))) || G.caseList[0];
+}
+function adminChanceVal(r) {
+  const ad = G.state.admin || {};
+  if (ad.chances && ad.chances[r] != null && isFinite(Number(ad.chances[r]))) return Number(ad.chances[r]);
+  const bp = adminBasePct();
+  return bp[r] != null ? bp[r] : 0;
+}
+function adminEffectiveOdds() {
+  const c = adminOddsCase();
+  const out = {};
+  if (c) (GameMarket.caseOdds(c.id) || []).forEach(o => { out[o.r] = o.pct; });
+  return out;
+}
+function adminFmtW(v) {
+  const n = Math.round(Number(v || 0) * 100) / 100;
+  return String(n);
+}
+function adminFmtPct(v) {
+  const n = Number(v || 0);
+  if (!isFinite(n)) return '0';
+  if (n >= 10) return String(Math.round(n * 10) / 10);
+  if (n >= 1) return String(Math.round(n * 100) / 100);
+  return String(Math.round(n * 1000) / 1000);
+}
+function adminEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+function adminLockHtml() {
+  return `<div class="admin-lock">
+    <div class="admin-lock-ic">${ISVG('lock')}</div>
+    <h2>Панель администратора</h2>
+    <p class="muted">Введи пароль, чтобы открыть расширенное меню. Пароль хранится только в сохранении игры.</p>
+    <div class="admin-lock-row">
+      <input class="admin-input" id="adm-pass" type="password" placeholder="xxxx-xxxx" autocomplete="off" maxlength="9">
+      <button class="btn primary" id="adm-pass-go">Войти</button>
+    </div>
+    <div class="admin-lock-err" id="adm-pass-err"></div>
+    <div class="admin-lock-hint">Пароль по умолчанию: <b>CS2T-2026</b>. Формат нового пароля: 4 символа, дефис, 4 символа (A–Z, 0–9).</div>
+  </div>`;
+}
+
+function bindAdminLock() {
+  const submit = () => {
+    const inp = document.querySelector('#adm-pass');
+    const err = document.querySelector('#adm-pass-err');
+    if (!inp) return;
+    const val = (inp.value || '').trim().toUpperCase();
+    if (adminHash(val) === G.state.admin.passHash) {
+      adminUnlocked = true;
+      Audio2.chime();
+      renderAdmin();
+    } else {
+      if (err) err.textContent = 'Неверный пароль. Попробуй ещё раз.';
+      inp.classList.add('adm-shake');
+      setTimeout(() => inp.classList.remove('adm-shake'), 420);
+      inp.select();
+    }
+  };
+  const go = document.querySelector('#adm-pass-go');
+  if (go) go.onclick = submit;
+  const inp = document.querySelector('#adm-pass');
+  if (inp) {
+    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 40);
+  }
+}
+
+function renderAdmin() {
+  const box = document.querySelector('#p-admin');
+  if (!box) return;
+
+  /* пароль-гейт: без него расширенное меню не показываем */
+  if (!adminUnlocked) {
+    box.innerHTML = adminLockHtml();
+    bindAdminLock();
+    return;
+  }
+
+  const st = G.state;
+  const ad = st.admin || (st.admin = {});
+  const eff = adminEffectiveOdds();
+  let chSum = 0;
+  ADMIN_RARITIES.forEach(([r]) => { chSum += adminChanceVal(r); });
+
+  const caseOpts = G.caseList.map(c => `<option value="${c.id}">${adminEsc(c.nru)}</option>`).join('');
+  const contOpts = G.containers.map(c => `<option value="${c.id}">${adminEsc(c.n || c.id)}</option>`).join('');
+  const agentOpts = G.agents.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(a => `<option value="${a.id}">${adminEsc(a.n)} · ${fmtMoney(a.p)}</option>`).join('');
+  const musicOpts = G.music.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(m => `<option value="${m.id}">${adminEsc(m.n)} · ${fmtMoney(m.p)}</option>`).join('');
+
+  box.innerHTML = `
+    <div class="admin-banner">
+      <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
+      <div>
+        <b>Режим администратора</b>
+        <span>Изменения сохраняются сразу. Пароль спрашивается заново при каждом входе. ID игрока: <b>${st.playerId}</b>.</span>
+      </div>
+      <button class="btn ghost small" id="adm-lock" style="margin-left:auto">Заблокировать</button>
+    </div>
+
+    <div class="admin-grid">
+      <!-- ДЕНЬГИ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>Деньги</h3>
+        <div class="admin-balance">${fmtMoney(st.money)}</div>
+        <div class="admin-row">
+          <input class="admin-input" id="adm-money-in" type="number" placeholder="Сумма" value="100000">
+          <button class="btn primary" id="adm-money-add">+ Добавить</button>
+        </div>
+        <div class="admin-quick">
+          ${[10000, 100000, 1000000, 10000000].map(v => `<button class="btn ghost" data-money="${v}">+${fmtShort(v)}</button>`).join('')}
+        </div>
+        <div class="admin-row" style="margin-top:8px">
+          <button class="btn ghost full" data-money="set">Установить баланс</button>
+          <button class="btn ghost full" id="adm-money-zero" style="color:var(--red)">Обнулить</button>
+        </div>
+      </div>
+
+      <!-- УРОВЕНЬ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>Уровень и опыт</h3>
+        <div class="admin-balance" style="font-size:20px">Уровень ${st.level} <span class="muted" style="font-size:12px">· ${fmt(st.xp)} / ${fmt(xpNeed(st.level))} XP</span></div>
+        <div class="admin-row">
+          <input class="admin-input" id="adm-level-in" type="number" placeholder="Уровень" value="${st.level + 10}">
+          <button class="btn primary" id="adm-level-set">Задать</button>
+        </div>
+        <div class="admin-quick">
+          ${[10, 25, 50, 100].map(l => `<button class="btn ghost" data-levelup="${l}">+${l} ур.</button>`).join('')}
+        </div>
+      </div>
+
+      <!-- ШАНСЫ -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Шансы выпадения</h3>
+        <p class="muted adm-ch-desc">Вес редкости в процентах (0–100). Веса нормализуются по пулу кейса: эффективный шанс = вес / сумма весов. Если у редкости вес <b>100</b> — остальные обнуляются, и она падает гарантированно (100%).</p>
+        ${ADMIN_RARITIES.map(([r, name]) => {
+          const rr = rarityOf(r);
+          const val = adminChanceVal(r);
+          const fill = clamp(val, 0, 100);
+          return `<div class="admin-chance" style="--c:${rr.color}">
+            <div class="ch-name"><i style="background:${rr.color}"></i>${name}</div>
+            <div class="ch-base">вес <input class="admin-input adm-ch-num" type="number" min="0" max="100" step="0.1" value="${adminFmtW(val)}" data-chance="${r}"> %</div>
+            <input class="admin-range" type="range" min="0" max="100" step="0.1" value="${fill}" data-chance-range="${r}" style="--fill:${fill}%">
+            <div class="ch-val" id="chv-${r}">${adminFmtPct(eff[r] || 0)}%</div>
+          </div>`;
+        }).join('')}
+        <div class="adm-ch-sumline">
+          <span>Сумма весов: <b id="adm-ch-sum">${chSum.toFixed(1)}%</b></span>
+          <span class="muted" id="adm-ch-note">${Math.abs(chSum - 100) < 0.05 ? 'Сумма 100% — шансы как указаны' : (chSum > 0 ? 'Веса нормализуются: эффективный % = вес / сумма' : 'Все веса 0 — вернутся честные шансы Valve')}</span>
+        </div>
+        <div class="admin-row" style="margin-top:12px">
+          <div class="admin-luck">
+            <label>Удача (шанс на самый редкий дроп)</label>
+            <input class="admin-range" type="range" min="0" max="100" step="1" value="${ad.luck || 0}" id="adm-luck" style="--fill:${ad.luck || 0}%">
+            <b id="adm-luck-v">${ad.luck || 0}%</b>
+          </div>
+        </div>
+        <div class="admin-quick" style="margin-top:10px">
+          <button class="btn ghost" id="adm-chance-reset">Сброс (Valve)</button>
+          <button class="btn ghost" id="adm-chance-even">Поровну (по 20%)</button>
+          <button class="btn ghost" id="adm-chance-guarantee">100% особо редкий</button>
+        </div>
+      </div>
+
+      <!-- ВЫДАЧА СКИНА -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Выдать скин</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Любой скин, нож или перчатка — сразу в инвентарь. Можно задать износ, StatTrak™, шаблон и float; пустые поля заполнятся случайно.</p>
+        <div class="adm-give-opts">
+          <label>Износ
+            <select class="select" id="adm-give-wear">
+              ${G.data.wear.map(w => `<option value="${w.code}" ${w.code === 'FT' ? 'selected' : ''}>${w.short} · ${w.ru}</option>`).join('')}
+            </select>
+          </label>
+          <label class="adm-chk"><input type="checkbox" id="adm-give-st"> StatTrak™</label>
+          <label>Шаблон 0–999
+            <input class="admin-input" id="adm-give-pat" type="number" min="0" max="999" step="1" placeholder="авто">
+          </label>
+          <label>Float 0–1
+            <input class="admin-input" id="adm-give-flt" type="number" min="0" max="1" step="0.000001" placeholder="авто">
+          </label>
+        </div>
+        <div class="search" style="height:36px">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <input id="adm-give-q" placeholder="AK-47, Karambit, Gloves...">
+        </div>
+        <div class="admin-give-list" id="adm-give-list"></div>
+      </div>
+
+      <!-- КЕЙСЫ И КЛЮЧИ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6z"/></svg>Кейсы и ключи</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-case-sel">${caseOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-case-qty" type="number" min="1" max="999" value="10">
+            <button class="btn primary" id="adm-case-give">Выдать кейсы</button>
+            <button class="btn ghost" id="adm-key-give">Выдать ключи</button>
+          </div>
+        </div>
+        <p class="muted adm-mini">Склад кейсов: <b id="adm-case-have">${st.caseStock ? Object.values(st.caseStock).reduce((a, b) => a + b, 0) : 0}</b> шт. · ключей: <b>${st.keyStock ? Object.values(st.keyStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
+      </div>
+
+      <!-- КОНТЕЙНЕРЫ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M7.5 2A5.5 5.5 0 0 0 2 7.5v9A5.5 5.5 0 0 0 7.5 22h9a5.5 5.5 0 0 0 5.5-5.5v-9A5.5 5.5 0 0 0 16.5 2h-9zm0 2h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z"/></svg>Контейнеры</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-cont-sel">${contOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-cont-qty" type="number" min="1" max="999" value="5">
+            <button class="btn primary" id="adm-cont-give">Выдать</button>
+          </div>
+        </div>
+        <p class="muted adm-mini">В запасе: <b>${st.capsuleStock ? Object.values(st.capsuleStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
+      </div>
+
+      <!-- АГЕНТЫ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z"/></svg>Агенты</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-agent-sel">${agentOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-agent-qty" type="number" min="1" max="99" value="1">
+            <button class="btn primary" id="adm-agent-give">Выдать</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- МУЗЫКА -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 3v10.6a3.4 3.4 0 1 0 2 3.1V7h5V3h-7z"/></svg>Музыка</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-music-sel">${musicOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-music-qty" type="number" min="1" max="99" value="1">
+            <button class="btn primary" id="adm-music-give">Выдать</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- НАКЛЕЙКИ -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-3 8.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1 5 0zM6 18l3.5-4.5 2.5 3 1.5-1.8L17 18z"/></svg>Наклейки</h3>
+        <div class="admin-quick">
+          <button class="btn ghost" data-stk-give="1">5 случайных</button>
+          <button class="btn ghost" data-stk-give="4">20 случайных</button>
+          <button class="btn ghost" id="adm-stk-rich">Топ-10 самых дорогих</button>
+        </div>
+        <div class="search" style="height:36px;margin-top:10px">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <input id="adm-stk-q" placeholder="Название наклейки">
+        </div>
+        <div class="admin-give-list" id="adm-stk-list"></div>
+      </div>
+
+      <!-- ПРОФИЛЬ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Профиль и ID</h3>
+        <div class="admin-row">
+          <input class="admin-input" id="adm-name-in" maxlength="18" placeholder="Имя" value="${adminEsc(st.profile.name)}">
+          <button class="btn primary" id="adm-name-set">Имя</button>
+        </div>
+        <div class="adm-id-box">
+          <span class="muted">ID игрока</span>
+          <b id="adm-id-val">${st.playerId}</b>
+        </div>
+        <div class="admin-quick">
+          <button class="btn ghost" id="adm-id-copy">Скопировать ID</button>
+          <button class="btn ghost" id="adm-id-regen">Новый ID</button>
+        </div>
+      </div>
+
+      <!-- ПАРОЛЬ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Пароль админки</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Новый пароль: 4 символа, дефис, 4 символа (A–Z, 0–9). Например: <b>K7M2-9QXZ</b>.</p>
+        <div class="admin-col">
+          <input class="admin-input" id="adm-pass-new" maxlength="9" placeholder="xxxx-xxxx" autocomplete="off">
+          <input class="admin-input" id="adm-pass-new2" maxlength="9" placeholder="повтори пароль" autocomplete="off">
+          <div class="admin-row">
+            <button class="btn primary" id="adm-pass-save">Сменить пароль</button>
+            <button class="btn ghost" id="adm-pass-default">Сбросить на CS2T-2026</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ИМПОРТ -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Импорт сохранения</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Вставь JSON сейва (например, из экспорта) или выбери файл. Текущий прогресс будет заменён.</p>
+        <textarea class="admin-input adm-import" id="adm-import-text" placeholder='{"version":5, ...}'></textarea>
+        <div class="admin-row" style="margin-top:10px">
+          <button class="btn primary" id="adm-import-go">Импортировать</button>
+          <label class="btn ghost adm-file-btn">Выбрать файл<input type="file" id="adm-import-file" accept=".json,application/json" hidden></label>
+        </div>
+      </div>
+
+      <!-- СЕРВИС -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>Сервис и разблокировки</h3>
+        <div class="admin-quick">
+          <button class="btn ghost" id="adm-cases-all">Все кейсы по 10 шт.</button>
+          <button class="btn ghost" id="adm-tasks-done">Выполнить все задания</button>
+          <button class="btn ghost" id="adm-wheel-reset">Сбросить Фортуну</button>
+          <button class="btn ghost" id="adm-unlock-ach">Все достижения</button>
+          <button class="btn ghost" id="adm-unlock-medals">Все медали</button>
+          <button class="btn ghost" id="adm-unlock-cos">Все обои и рамки</button>
+          <button class="btn ghost" id="adm-market-reset">Сбросить рынок</button>
+          <button class="btn ghost" id="adm-orders-clear">Отменить заявки</button>
+          <button class="btn ghost" id="adm-export">Экспорт сейва</button>
+          <button class="btn ghost" id="adm-reset" style="color:var(--red)">Полный сброс</button>
+        </div>
+        <div class="admin-stat-row">
+          <div><span>Открыто кейсов</span><b>${fmt(st.stats.opened)}</b></div>
+          <div><span>Скинов</span><b>${fmt(invCount())}</b></div>
+          <div><span>Наклеек</span><b>${fmt(stickerInvCount())}</b></div>
+          <div><span>Стоимость</span><b class="gold">${fmtMoney(invValue() + stickerInvValue())}</b></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  bindAdmin();
+  renderAdminGiveList('');
+  renderAdminStickerList('');
+}
+
+function adminUpdateChancesUI() {
+  const ad = G.state.admin || {};
+  const eff = adminEffectiveOdds();
+  let sum = 0;
+  ADMIN_RARITIES.forEach(([r]) => {
+    const v = adminChanceVal(r);
+    sum += v;
+    const num = document.querySelector(`[data-chance="${r}"]`);
+    const rng = document.querySelector(`[data-chance-range="${r}"]`);
+    const fill = clamp(v, 0, 100);
+    if (num && document.activeElement !== num) num.value = adminFmtW(v);
+    if (rng) {
+      rng.value = fill;
+      rng.style.setProperty('--fill', fill + '%');
+    }
+    const lbl = document.querySelector(`#chv-${r}`);
+    if (lbl) lbl.textContent = adminFmtPct(eff[r] || 0) + '%';
+  });
+  const sumEl = document.querySelector('#adm-ch-sum');
+  if (sumEl) sumEl.textContent = sum.toFixed(1) + '%';
+  const note = document.querySelector('#adm-ch-note');
+  if (note) note.textContent = Math.abs(sum - 100) < 0.05
+    ? 'Сумма 100% — шансы как указаны'
+    : (sum > 0 ? 'Веса нормализуются: эффективный % = вес / сумма' : 'Все веса 0 — вернутся честные шансы Valve');
+}
+
+function adminSetChance(r, raw) {
+  const ad = G.state.admin || (G.state.admin = {});
+  ad.chancesV = 2;
+  if (!ad.chances) ad.chances = {};
+  const bp = adminBasePct();
+  ADMIN_RARITIES.forEach(([k]) => {
+    if (ad.chances[k] == null || !isFinite(Number(ad.chances[k]))) ad.chances[k] = bp[k] != null ? bp[k] : 0;
+  });
+  let v = Number(raw);
+  if (!isFinite(v)) v = 0;
+  v = clamp(Math.round(v * 10) / 10, 0, 100);
+  ad.chances[r] = v;
+  /* 100% у редкости = остальные обнуляются, дроп гарантированный */
+  if (v >= 100) ADMIN_RARITIES.forEach(([k]) => { if (k !== r) ad.chances[k] = 0; });
+  saveGame();
+  adminUpdateChancesUI();
+}
+
+function bindAdmin() {
+  const box = document.querySelector('#p-admin');
+  const ad = G.state.admin;
+
+  document.querySelector('#adm-lock').onclick = () => {
+    adminUnlocked = false;
+    renderAdmin();
+    toast('Панель заблокирована', 'Пароль спросим снова', 'info');
+  };
+
+  // деньги
+  document.querySelector('#adm-money-add').onclick = () => {
+    const v = Math.abs(+document.querySelector('#adm-money-in').value || 0);
+    if (!v) return;
+    addMoney(v);
+    saveGame(); Audio2.chime();
+    toast('Баланс пополнен', '+' + fmtMoney(v), 'gold');
+    renderAdmin(); updateHeaderStats();
+  };
+  box.querySelectorAll('[data-money]').forEach(b => b.onclick = () => {
+    const raw = b.dataset.money;
+    let v;
+    if (raw === 'set') v = Math.abs(+document.querySelector('#adm-money-in').value || 0);
+    else v = +raw;
+    if (raw === 'set') {
+      G.state.money = v;
+      toast('Баланс задан', fmtMoney(v), 'gold');
+    } else {
+      addMoney(v);
+      toast('Баланс пополнен', '+' + fmtMoney(v), 'gold');
+    }
+    saveGame(); Audio2.chime();
+    renderAdmin(); updateHeaderStats();
+  });
+  document.querySelector('#adm-money-zero').onclick = () => {
+    G.state.money = 0; saveGame(); renderAdmin(); updateHeaderStats();
+    toast('Баланс обнулён', '', 'bad');
+  };
+
+  // уровень
+  document.querySelector('#adm-level-set').onclick = () => {
+    const v = clamp(+document.querySelector('#adm-level-in').value || 1, 1, 999);
+    G.state.level = v; G.state.xp = 0;
+    saveGame(); renderAdmin(); renderProfile(); updateHeaderStats();
+    toast('Уровень задан', String(v), 'gold');
+  };
+  box.querySelectorAll('[data-levelup]').forEach(b => b.onclick = () => {
+    G.state.level = clamp(G.state.level + (+b.dataset.levelup), 1, 999);
+    G.state.xp = 0;
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Уровень повышен', String(G.state.level), 'gold');
+  });
+
+  // шансы (проценты/веса)
+  box.querySelectorAll('[data-chance]').forEach(inp => {
+    inp.oninput = () => {
+      const r = inp.dataset.chance;
+      const v = clamp(+inp.value || 0, 0, 100);
+      adminSetChance(r, v);
+    };
+    inp.onchange = () => {
+      const r = inp.dataset.chance;
+      const v = clamp(+inp.value || 0, 0, 100);
+      inp.value = adminFmtW(v);
+      adminSetChance(r, v);
+    };
+  });
+  box.querySelectorAll('[data-chance-range]').forEach(rng => {
+    rng.oninput = () => {
+      const r = rng.dataset.chanceRange;
+      rng.style.setProperty('--fill', rng.value + '%');
+      adminSetChance(r, +rng.value);
+    };
+  });
+  document.querySelector('#adm-chance-reset').onclick = () => {
+    ad.chances = {}; ad.chancesV = 2; ad.luck = 0;
+    saveGame(); renderAdmin();
+    toast('Честные шансы', 'Возвращены значения Valve', 'good');
+  };
+  document.querySelector('#adm-chance-even').onclick = () => {
+    ad.chancesV = 2;
+    ad.chances = {};
+    ADMIN_RARITIES.forEach(([r]) => { ad.chances[r] = 20; });
+    saveGame(); renderAdmin();
+    toast('Шансы выровнены', 'По 20% на каждую редкость', 'gold');
+  };
+  document.querySelector('#adm-chance-guarantee').onclick = () => {
+    ad.chancesV = 2;
+    ad.chances = {};
+    ADMIN_RARITIES.forEach(([r]) => { ad.chances[r] = r === 'extraordinary' ? 100 : 0; });
+    saveGame(); renderAdmin();
+    toast('Гарантированный дроп', 'Особо редкий — 100%', 'gold');
+  };
+  const luckInp = document.querySelector('#adm-luck');
+  luckInp.oninput = () => {
+    ad.luck = +luckInp.value;
+    luckInp.style.setProperty('--fill', ad.luck + '%');
+    document.querySelector('#adm-luck-v').textContent = ad.luck + '%';
+    saveGame();
+  };
+
+  // выдача предметов
+  const gq = document.querySelector('#adm-give-q');
+  gq.oninput = () => renderAdminGiveList(gq.value);
+  // наклейки
+  const sq = document.querySelector('#adm-stk-q');
+  sq.oninput = () => renderAdminStickerList(sq.value);
+  box.querySelectorAll('[data-stk-give]').forEach(b => b.onclick = () => {
+    const n = +(b.dataset.stkGive) * 5;
+    for (let i = 0; i < n; i++) addSticker(pick(G.stickers).id, 1);
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Наклейки выданы', `${n} шт.`, 'good');
+  });
+  document.querySelector('#adm-stk-rich').onclick = () => {
+    G.stickers.slice(0, 10).forEach(s => addSticker(s.id, 1));
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Топ-10 наклеек выданы', '', 'gold');
+  };
+
+  // кейсы и ключи
+  document.querySelector('#adm-case-give').onclick = () => {
+    const id = document.querySelector('#adm-case-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-case-qty').value || 1), 1, 999);
+    const c = G.cases.get(id);
+    if (!c) return;
+    G.state.caseStock[id] = (G.state.caseStock[id] || 0) + n;
+    saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
+    toast('Кейсы выданы', `${c.nru} × ${n}`, 'gold');
+  };
+  document.querySelector('#adm-key-give').onclick = () => {
+    const id = document.querySelector('#adm-case-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-case-qty').value || 1), 1, 999);
+    const c = G.cases.get(id);
+    if (!c) return;
+    G.state.keyStock[id] = (G.state.keyStock[id] || 0) + n;
+    saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
+    toast('Ключи выданы', `${c.nru} × ${n}`, 'gold');
+  };
+
+  // контейнеры
+  document.querySelector('#adm-cont-give').onclick = () => {
+    const id = document.querySelector('#adm-cont-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-cont-qty').value || 1), 1, 999);
+    const c = containerById(id);
+    if (!c) return;
+    G.state.capsuleStock[id] = (G.state.capsuleStock[id] || 0) + n;
+    saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
+    toast('Контейнеры выданы', `${c.n} × ${n}`, 'gold');
+  };
+
+  // агенты
+  document.querySelector('#adm-agent-give').onclick = () => {
+    const id = document.querySelector('#adm-agent-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-agent-qty').value || 1), 1, 99);
+    const a = G.agentMap.get(id);
+    if (!a) return;
+    G.state.agentsOwned[id] = (G.state.agentsOwned[id] || 0) + n;
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Агент выдан', `${a.n} × ${n}`, 'gold');
+  };
+
+  // музыка
+  document.querySelector('#adm-music-give').onclick = () => {
+    const id = document.querySelector('#adm-music-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-music-qty').value || 1), 1, 99);
+    const m = G.musicMap.get(id);
+    if (!m) return;
+    G.state.musicOwned[id] = (G.state.musicOwned[id] || 0) + n;
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Музыка выдана', `${m.n} × ${n}`, 'gold');
+  };
+
+  // профиль и ID
+  document.querySelector('#adm-name-set').onclick = () => {
+    const v = document.querySelector('#adm-name-in').value;
+    if (window.GameAch && window.GameAch.setName) window.GameAch.setName(v);
+    else G.state.profile.name = String(v || '').slice(0, 18) || 'Игрок';
+    saveGame(); renderAdmin(); renderProfile(); renderProfilePage();
+    toast('Имя изменено', G.state.profile.name, 'good');
+  };
+  document.querySelector('#adm-id-copy').onclick = () => copyPlayerId();
+  document.querySelector('#adm-id-regen').onclick = () => {
+    G.state.playerId = genPlayerId();
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Новый ID игрока', G.state.playerId, 'gold');
+  };
+
+  // пароль
+  document.querySelector('#adm-pass-save').onclick = () => {
+    const p1 = (document.querySelector('#adm-pass-new').value || '').trim().toUpperCase();
+    const p2 = (document.querySelector('#adm-pass-new2').value || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p1)) {
+      toast('Неверный формат', 'Нужно xxxx-xxxx: 4 символа, дефис, 4 символа (A–Z, 0–9)', 'bad');
+      return;
+    }
+    if (p1 !== p2) { toast('Пароли не совпадают', 'Повтори новый пароль', 'bad'); return; }
+    G.state.admin.passHash = adminHash(p1);
+    saveGame();
+    document.querySelector('#adm-pass-new').value = '';
+    document.querySelector('#adm-pass-new2').value = '';
+    toast('Пароль изменён', p1, 'gold');
+  };
+  document.querySelector('#adm-pass-default').onclick = () => {
+    G.state.admin.passHash = adminHash(DEFAULT_ADMIN_PASS);
+    saveGame();
+    toast('Пароль сброшен', DEFAULT_ADMIN_PASS, 'good');
+  };
+
+  // импорт
+  document.querySelector('#adm-import-go').onclick = () => {
+    const ta = document.querySelector('#adm-import-text');
+    let parsed;
+    try { parsed = JSON.parse((ta && ta.value || '').trim()); }
+    catch (e) { toast('Некорректный JSON', String(e && e.message || e), 'bad'); return; }
+    if (!parsed || (parsed.version !== 5 && parsed.version !== 4 && parsed.version !== 3)) {
+      toast('Это не сохранение игры', 'Нужен JSON из экспорта CS2 Case Tycoon', 'bad');
+      return;
+    }
+    const merged = GameCore.mergeSave(parsed, GameCore.newState());
+    for (const k of Object.keys(G.state)) delete G.state[k];
+    Object.assign(G.state, merged);
+    G._marketReady = false;
+    saveGame();
+    Audio2.chime();
+    renderAdmin(); updateHeaderStats(); updateNavBadges(); renderProfile();
+    toast('Сохранение импортировано', 'Прогресс заменён', 'gold');
+  };
+  const impFile = document.querySelector('#adm-import-file');
+  if (impFile) impFile.onchange = () => {
+    const f = impFile.files && impFile.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const ta = document.querySelector('#adm-import-text');
+      if (ta) ta.value = String(fr.result || '');
+      toast('Файл загружен', 'Нажми «Импортировать»', 'info');
+    };
+    fr.onerror = () => toast('Не удалось прочитать файл', '', 'bad');
+    fr.readAsText(f);
+    impFile.value = '';
+  };
+
+  // сервис
+  document.querySelector('#adm-cases-all').onclick = () => {
+    G.caseList.forEach(c => {
+      G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 10;
+      if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 10;
+    });
+    saveGame(); renderAdmin(); updateHeaderStats();
+    toast('Кейсы выданы', 'Все по 10 шт. + ключи', 'good');
+  };
+  document.querySelector('#adm-tasks-done').onclick = () => {
+    G.state.tasks.forEach(t => { t.prog = t.target; });
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Задания выполнены', 'Забирай награды', 'good');
+  };
+  document.querySelector('#adm-wheel-reset').onclick = () => {
+    G.state.lastWheel = 0; saveGame();
+    toast('Фортуна доступна', 'Крути бесплатно', 'good');
+  };
+  document.querySelector('#adm-unlock-ach').onclick = () => {
+    const defs = (window.GameAch && window.GameAch.defs) || [];
+    defs.forEach(a => { if (!G.state.achievements[a.id]) G.state.achievements[a.id] = Date.now(); });
+    saveGame(); renderAdmin(); renderProfile(); updateNavBadges();
+    toast('Достижения открыты', `${defs.length} шт.`, 'gold');
+  };
+  document.querySelector('#adm-unlock-medals').onclick = () => {
+    const A = ACH();
+    let n = 0;
+    if (A) A.medalList().forEach(m => { if (!(G.state.medals[m.id] > 0)) n++; G.state.medals[m.id] = 1; });
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Медали открыты', `${n} новых`, 'gold');
+  };
+  document.querySelector('#adm-unlock-cos').onclick = () => {
+    const A = ACH();
+    if (A) {
+      (A.walls || []).forEach(w => { if (!G.state.profile.wallsOwned.includes(w.id)) G.state.profile.wallsOwned.push(w.id); });
+      (A.frames || []).forEach(f => { if (!G.state.profile.framesOwned.includes(f.id)) G.state.profile.framesOwned.push(f.id); });
+    }
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Обои и рамки открыты', '', 'gold');
+  };
+  document.querySelector('#adm-market-reset').onclick = () => {
+    G.state.market = {}; G._marketReady = false;
+    saveGame(); renderAdmin();
+    toast('Рынок сброшен', 'Цены вернулись к базовым', 'good');
+  };
+  document.querySelector('#adm-orders-clear').onclick = () => {
+    G.state.orders = [];
+    saveGame(); renderAdmin(); updateHeaderStats();
+    toast('Заявки отменены', 'Лоты и заявки очищены', 'good');
+  };
+  document.querySelector('#adm-export').onclick = () => {
+    copyToClipboard(JSON.stringify(G.state), 'Сейв скопирован');
+  };
+  document.querySelector('#adm-reset').onclick = () => confirmHardReset();
+}
+
+function renderAdminGiveList(q) {
+  const host = document.querySelector('#adm-give-list');
+  if (!host) return;
+  q = (q || '').toLowerCase();
+  let list = G.itemList.filter(it => !q || nameHay(it).includes(q));
+  list = list.sort((a, b) => b.p - a.p).slice(0, 24);
+  const wearSel = document.querySelector('#adm-give-wear');
+  const wear = wearSel ? wearSel.value : 'FT';
+  host.innerHTML = list.map(it => {
+    const rr = rarityOf(it.r);
+    const pv = window.GamePatterns ? GamePatterns.info(it, wear, null, 0, null) : null;
+    const lb = pv && pv.label ? ` · ${pv.label}` : '';
+    return `<div class="adm-item" style="--c:${rr.color}" data-give="${it.id}">
+      <img src="${itemImg(it)}" alt="" decoding="async">
+      <div class="n">${it.w}</div>
+      <div class="s">${it.s}${lb}</div>
+    </div>`;
+  }).join('') || `<div class="muted" style="font-size:12px">Ничего не найдено</div>`;
+  host.querySelectorAll('[data-give]').forEach(t => t.onclick = () => {
+    const it = G.items.get(t.dataset.give);
+    if (!it) return;
+    const wearEl = document.querySelector('#adm-give-wear');
+    const stEl = document.querySelector('#adm-give-st');
+    const patEl = document.querySelector('#adm-give-pat');
+    const fltEl = document.querySelector('#adm-give-flt');
+    const w = wearEl ? wearEl.value : 'FT';
+    const st = !!(stEl && stEl.checked);
+    const patRaw = patEl ? patEl.value : '';
+    const fltRaw = fltEl ? fltEl.value : '';
+    const pat = patRaw !== '' && isFinite(Number(patRaw)) ? clamp(Math.round(Number(patRaw)), 0, 999) : null;
+    const flt = fltRaw !== '' && isFinite(Number(fltRaw)) ? clamp(Number(fltRaw), 0, 1) : null;
+    const gp = window.GamePatterns;
+    const phase = gp ? gp.rollPhase(it) : null;
+    const k = addItem(it.id, w, st, phase, pat, flt);
+    const pk = parseKey(k);
+    const pStr = patText(it, w, pk.flt, pk.pat, pk.phase);
+    saveGame(); updateNavBadges(); updateHeaderStats();
+    Audio2.click();
+    toast('Предмет выдан', `${it.w} | ${it.s} (${w}${st ? ' ST' : ''})${pStr ? ' · ' + pStr : ''}`, 'gold');
+  });
+}
+
+function renderAdminStickerList(q) {
+  const host = document.querySelector('#adm-stk-list');
+  if (!host) return;
+  q = (q || '').toLowerCase();
+  let list = G.stickers.filter(s => !q || s.n.toLowerCase().includes(q)).slice(0, 20);
+  host.innerHTML = list.map(s => `<div class="adm-stk" data-stk="${s.id}">
+    <img src="assets/img/${s.img}" alt="" decoding="async">
+    <div class="n">${stkNameRu(s)}</div>
+    <div class="p">${fmtShort(s.p)} ₽</div>
+  </div>`).join('') || `<div class="muted" style="font-size:12px">Ничего не найдено</div>`;
+  host.querySelectorAll('[data-stk]').forEach(t => t.onclick = () => {
+    const s = G.stickerMap.get(t.dataset.stk);
+    addSticker(s.id, 1);
+    saveGame(); updateNavBadges();
+    Audio2.click();
+    toast('Наклейка выдана', s.n, 'gold');
+  });
+}
+
+
+/* =========================================================
+   ЕЖЕДНЕВНЫЙ КЕЙС ЗА ВХОД
+   ========================================================= */
+/* Киловатт — почти всегда, Фрактура — реже, Сны и кошмары — совсем редко.
+   Ключ для них не нужен: кейс открывается сразу после выдачи. */
+const DAILY_CASES = [
+  ['crate-4904', 70],  // Киловатт
+  ['crate-4698', 22],  // Фрактура
+  ['crate-4818', 8],   // Сны и кошмары
+];
+
+function dailyCaseRoll() {
+  const total = DAILY_CASES.reduce((a, x) => a + x[1], 0);
+  let r = Math.random() * total;
+  for (const [id, w] of DAILY_CASES) {
+    r -= w;
+    if (r < 0) return id;
+  }
+  return DAILY_CASES[0][0];
+}
+
+/* выдать ежедневный кейс, если сегодня ещё не выдавали. Возвращает кейс или null */
+function claimDailyCase() {
+  const s = G.state;
+  const today = todayKey();
+  if (!today) return null;
+  if (s.dailyCase === today) return null;
+  const id = dailyCaseRoll();
+  const c = G.cases.get(id);
+  if (!c) return null;
+  s.dailyCase = today;
+  s.dailyCaseLast = id;
+  grantFreeCase(id, 1);
+  s.stats.dailyCases = (s.stats.dailyCases || 0) + 1;
+  saveGame();
+  return c;
+}
+
+const DAILY_ODDS = { 'crate-4904': '70%', 'crate-4698': '22%', 'crate-4818': '8%' };
+
+function showDailyCase(c) {
+  const box = document.querySelector('#daily-modal');
+  if (!box) return;
+  const s = G.state;
+  const streak = s.stats.dailyCases || 1;
+  box.innerHTML = `
+    <div class="daily-glow"></div>
+    <div class="daily-cap">${ISVG('gift') || '🎁'} Подарок за вход</div>
+    <div class="daily-img"><img src="assets/img/${c.img}" alt=""></div>
+    <h3 class="daily-name">${c.nru}</h3>
+    <p class="daily-sub">Сегодня тебе выпал ${DAILY_ODDS[c.id] || ''} шанс на этот кейс. Ключ не нужен — открывай сразу.</p>
+    <div class="daily-meta">
+      <div><span>Дней подряд</span><b>${streak}</b></div>
+      <div><span>Кейсов на складе</span><b>${G.state.caseStock[c.id] || 1}</b></div>
+      <div><span>Ключ</span><b class="grn">не нужен</b></div>
+    </div>
+    <div class="daily-btns">
+      <button class="btn ghost" data-daily-close="1">Позже</button>
+      <button class="btn primary" data-daily-open="${c.id}">Открыть сейчас</button>
+    </div>
+    <div class="daily-next">Следующий подарок — завтра</div>
+  `;
+  box.querySelector('[data-daily-close]').onclick = () => closeOverlay('ov-daily');
+  box.querySelector('[data-daily-open]').onclick = () => {
+    closeOverlay('ov-daily');
+    setTimeout(() => openCaseFlow(c.id), 200);
+  };
+  openOverlay('ov-daily');
+  Audio2.chime();
+}
+
+/* проверка при запуске и при возврате в приложение */
+function checkDailyCase() {
+  let c = null;
+  try { c = claimDailyCase(); } catch (e) { c = null; }
+  if (!c) return false;
+  try { showDailyCase(c); } catch (e) {}
+  try { updateHeaderStats(); updateNavBadges(); } catch (e) {}
+  return true;
+}
+
+/* =========================================================
+   ОБЩИЕ ОБРАБОТЧИКИ
+   ========================================================= */
+function bindCommon(root) {
+  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  root.querySelectorAll('[data-item]').forEach(c => c.onclick = () => {
+    const d = c.dataset;
+    showItem(d.item, d.w || 'FT', true, d.st === '1', d.ph || null,
+      d.pat != null && d.pat !== '' ? +d.pat : null,
+      d.flt != null && d.flt !== '' ? +d.flt : null);
+  });
+}
+
+function openOverlay(id) {
+  const o = document.getElementById(id);
+  if (o) o.classList.remove('hidden');
+}
+function closeOverlay(id) {
+  const o = document.getElementById(id);
+  if (o) o.classList.add('hidden');
+}
+
+const PAGE_RENDERERS = {
+  home: renderHome,
+  cases: renderCases,
+  keys: renderKeys,
+  market: renderMarket,
+  skins: renderSkins,
+  stickers: renderStickers,
+  capsules: renderCapsules,
+  agents: renderAgents,
+  music: renderMusic,
+  misc: renderMisc,
+  inventory: renderInventory,
+  upgrade: renderUpgrade,
+  contracts: renderContracts,
+  wheel: renderWheel,
+  tasks: renderTasks,
+  battlepass: renderBattlepass,
+  tops: renderTops,
+  rating: renderRating,
+  ach: renderAch,
+  medals: renderMedals,
+  profile: renderProfilePage,
+  settings: renderSettings,
+  admin: renderAdmin,
+};
+
+window.GamePages = {
+  go, renderHome, renderCases, renderKeys, renderMarket, renderSkins, renderStickers,
+  renderCapsules, renderAgents, renderMusic, renderMisc,
+  renderInventory, renderUpgrade, renderContracts, renderWheel, renderTasks,
+  renderBattlepass,
+  renderTops, renderRating, renderAch, renderMedals, renderProfilePage,
+  renderSettings, renderAdmin,
+  showItem, showCaseContents, openCaseFlow, openOverlay, closeOverlay,
+  renderProfile, updateHeaderStats, updateNavBadges, bindCommon,
+  PAGE_RENDERERS, drawItemChart, refreshTradeUI, askQty,
+  musicBarSync, musicBarTick, showMusicDetail, applyUiScale,
+  containerById, buyCapsuleFlow, openCapsuleFlow, openContainers, showCapsuleDetail,
+  buyKeysFlow, confirmHardReset,
+  claimDailyCase, checkDailyCase, showDailyCase, openFavPicker, openBgPicker,
+  closeOpenScreen,
+};
