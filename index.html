@@ -2,161 +2,679 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CS2 Case Tycoon — симулятор открытия кейсов CS2</title>
-<meta name="description" content="CS2 Case Tycoon — игра открытия кейсов CS2: 45 кейсов, 2240 скинов, паттерны и float, рынок, апгрейд, контракты и общий рейтинг игроков. Играй в браузере или скачай для Windows.">
+<meta name="description" content="CS2 Case Tycoon v3.7 — игра открытия кейсов CS2: 45 кейсов, 2240 скинов, паттерны и float, живой рынок, апгрейд, контракты, общий рейтинг по ID и одноразовые коды доступа. Играй в браузере или скачай для Windows.">
+<meta name="theme-color" content="#07090d">
 <meta property="og:title" content="CS2 Case Tycoon — симулятор открытия кейсов CS2">
 <meta property="og:description" content="Открывай кейсы, ловь редкие паттерны и float, торгуй на рынке и поднимайся в общем рейтинге. Бесплатно, в браузере и на Windows.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://stabrovskija8-boop.github.io/cs2-case-tycoon/">
+<meta property="og:image" content="https://stabrovskija8-boop.github.io/cs2-case-tycoon/assets/shots/home.webp">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header class="top">
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<!-- ================= ШАПКА ================= -->
+<header class="top" id="topbar">
   <div class="wrap top-in">
-    <a class="logo" href="#top">CS<span>2</span> CASE TYCOON</a>
-    <nav class="nav">
+    <a class="logo" href="#hero" aria-label="CS2 Case Tycoon — на главную">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M3 8.5 12 4l9 4.5v7L12 20 3 15.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/></svg>
+      </span>
+      <span class="logo-txt">CS<span>2</span> CASE TYCOON</span>
+    </a>
+
+    <nav class="nav" aria-label="Основная навигация">
+      <a href="#how">Как играть</a>
       <a href="#features">Возможности</a>
-      <a href="#new">Что нового</a>
-      <a href="#play">Играть</a>
-      <a href="#download">Скачать</a>
+      <a href="#patterns">Паттерны</a>
+      <a href="#market">Рынок</a>
+      <a href="#rating">Рейтинг</a>
+      <a href="#access">Доступ</a>
+      <a href="#shots">Скриншоты</a>
+      <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn primary sm" href="play/">Играть в браузере</a>
+
+    <div class="top-actions">
+      <a class="btn primary sm top-play" href="play/">
+        <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        Играть
+      </a>
+      <button class="burger" id="burger" type="button" aria-label="Открыть меню" aria-controls="mnav" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
   </div>
+
+  <nav class="mnav" id="mnav" aria-label="Мобильная навигация">
+    <div class="wrap mnav-in">
+      <a href="#how">Как играть</a>
+      <a href="#features">Возможности</a>
+      <a href="#patterns">Паттерны и float</a>
+      <a href="#market">Рынок</a>
+      <a href="#rating">Рейтинг и друзья</a>
+      <a href="#access">Доступ по кодам</a>
+      <a href="#shots">Скриншоты</a>
+      <a href="#changelog">Обновления</a>
+      <a href="#faq">Вопросы</a>
+      <div class="mnav-cta">
+        <a class="btn primary" href="play/">
+          <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          Играть в браузере
+        </a>
+        <a class="btn ghost" href="#download">Скачать для Windows</a>
+      </div>
+    </div>
+  </nav>
 </header>
 
-<main id="top">
+<main>
 
-  <section class="hero">
-    <div class="hero-glow"></div>
+  <!-- ================= HERO ================= -->
+  <section class="hero" id="hero">
+    <div class="hero-bg" aria-hidden="true">
+      <span class="orb o1"></span>
+      <span class="orb o2"></span>
+      <span class="orb o3"></span>
+    </div>
     <div class="wrap hero-in">
       <div class="hero-copy">
-        <div class="badge"><i></i>Версия v3.7 · теперь и в браузере</div>
-        <h1>Открывай кейсы CS2.<br><span>Ловь легендарные скины.</span></h1>
-        <p class="lead">Симулятор открытия кейсов с настоящими ценами рынка, износами, паттернами и float. Понятные шансы в процентах, честный апгрейд, рынок с заявками и общий рейтинг игроков по ID.</p>
+        <div class="badge"><i></i>Версия v3.7 · паттерны, float и онлайн-рейтинг</div>
+        <h1>Открывай кейсы CS2.<br><span class="grad">Собирай легендарное.</span></h1>
+        <p class="lead">Симулятор открытия кейсов с реальными ценами рынка, износами, шаблонами паттернов и float. Честные шансы в процентах, живой рынок с заявками, апгрейд и контракты, общий рейтинг игроков по ID и доступ к админ-панели по одноразовым кодам.</p>
         <div class="hero-cta">
-          <a class="btn primary big" href="play/">▶ Играть онлайн</a>
-          <a class="btn ghost big" href="#download">⬇ Скачать для Windows</a>
+          <a class="btn primary big" href="play/">
+            <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Играть в браузере
+          </a>
+          <a class="btn ghost big" href="#download">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            Скачать для Windows
+          </a>
         </div>
         <div class="hero-notes">
           <span>Без установки</span>
           <span>Работает офлайн</span>
           <span>Прогресс сохраняется</span>
         </div>
+        <div class="hero-mini">
+          <div><b>45</b><span>кейсов</span></div>
+          <div><b>2240</b><span>скинов</span></div>
+          <div><b>0.26%</b><span>нож или перчатки</span></div>
+          <div><b>6 цифр</b><span>ID игрока</span></div>
+        </div>
       </div>
 
-      <div class="hero-art" aria-hidden="true">
-        <div class="art-case">
-          <img src="play/assets/img/crate-4001.webp" alt="">
-          <div class="art-case-glow"></div>
+      <div class="hero-stage" aria-hidden="true">
+        <div class="frame hero-shot">
+          <div class="frame-bar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="frame-url">CS2 Case Tycoon · главная</span>
+          </div>
+          <img src="assets/shots/home.webp" alt="" width="1280" height="836" fetchpriority="high">
         </div>
-        <div class="art-card a1">
+        <div class="hcard hc1">
           <img src="play/assets/img/skin-657a59e6566b.webp" alt="">
-          <b>★ Керамбит | Градиент</b>
-          <span class="tags"><i>#612</i><i>F 0.014</i><i>Fade 92%</i></span>
-          <em>141 888 ₽</em>
+          <div>
+            <b>★ Керамбит | Градиент</b>
+            <span class="hcard-tags"><i>#850</i><i>F 0.014</i><i class="gold">Fade 97%</i></span>
+            <em>141 888 ₽</em>
+          </div>
         </div>
-        <div class="art-card a2">
+        <div class="hcard hc2">
           <img src="play/assets/img/skin-howl.webp" alt="">
-          <b>M4A4 | Howl</b>
-          <span class="tags"><i>#204</i><i>F 0.031</i></span>
-          <em>537 499 ₽</em>
+          <div>
+            <b>M4A4 | Howl</b>
+            <span class="hcard-tags"><i>#204</i><i>F 0.031</i></span>
+            <em>537 499 ₽</em>
+          </div>
         </div>
-        <div class="art-card a3">
-          <img src="play/assets/img/skin-5fd3ee42a6c4.webp" alt="">
-          <b>AK-47 | Case Hardened</b>
-          <span class="tags"><i>#661</i><i>F 0.182</i><i>Blue 93%</i></span>
-          <em>42 018 ₽</em>
-        </div>
-        <div class="art-card a4">
-          <img src="play/assets/img/crate-4904.webp" alt="">
-          <b>Кейс «Киловатт»</b>
-          <span class="tags"><i>7 ₽</i></span>
+        <div class="hcard hc3">
+          <img src="play/assets/img/crate-4001.webp" alt="">
+          <div>
+            <b>Кейс «Киловатт»</b>
+            <span class="hcard-tags"><i>7 ₽</i><i>ключ 10 ₽</i></span>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="strip">
+  <!-- ================= ЦИФРЫ ================= -->
+  <section class="strip" aria-label="Цифры игры">
     <div class="wrap strip-in">
-      <div><b>45</b><span>кейсов CS2</span></div>
-      <div><b>2240</b><span>скинов, ножей и перчаток</span></div>
-      <div><b>359</b><span>наклеек</span></div>
-      <div><b>338</b><span>контейнеров и капсул</span></div>
-      <div><b>93</b><span>достижения</span></div>
-      <div><b>159</b><span>медалей</span></div>
+      <div class="strip-item"><b data-count="45">45</b><span>кейсов CS2</span></div>
+      <div class="strip-item"><b data-count="2240">2240</b><span>скинов, ножей и перчаток</span></div>
+      <div class="strip-item"><b data-count="359">359</b><span>наклеек</span></div>
+      <div class="strip-item"><b data-count="338">338</b><span>контейнеров и капсул</span></div>
+      <div class="strip-item"><b data-count="93">93</b><span>достижения</span></div>
+      <div class="strip-item"><b data-count="159">159</b><span>медалей</span></div>
     </div>
   </section>
 
-  <section class="section" id="features">
+  <!-- ================= КАК ИГРАТЬ ================= -->
+  <section class="section" id="how">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
+        <div class="eyebrow">Как играть</div>
+        <h2>От первого кейса до собственной коллекции</h2>
+        <p>Пять шагов — и ты уже собираешь предметы с редкими паттернами, торгуешь на рынке и поднимаешься в общем рейтинге.</p>
+      </div>
+      <div class="steps">
+        <article class="step reveal">
+          <div class="step-n">01</div>
+          <h3>Начни с 25 000 ₽</h3>
+          <p>Стартовый баланс уже на счету. Купи первый кейс и ключ — или открой бесплатный кейс за вход.</p>
+        </article>
+        <article class="step reveal" style="--d:.06s">
+          <div class="step-n">02</div>
+          <h3>Открывай кейсы и капсулы</h3>
+          <p>45 кейсов, 338 контейнеров и капсул. Каждый дроп получает свой износ, float и шаблон паттерна.</p>
+        </article>
+        <article class="step reveal" style="--d:.12s">
+          <div class="step-n">03</div>
+          <h3>Ловь редкие шаблоны</h3>
+          <p>Fade 100%, Blue 90%+, Ruby и Sapphire Doppler, Fire &amp; Ice — особые паттерны умножают цену предмета.</p>
+        </article>
+        <article class="step reveal" style="--d:.18s">
+          <div class="step-n">04</div>
+          <h3>Торгуй и прокачивайся</h3>
+          <p>Рынок с заявками, апгрейд, контракты 5→1, Фортуна, задания, батл-пасс, достижения и медали.</p>
+        </article>
+        <article class="step reveal" style="--d:.24s">
+          <div class="step-n">05</div>
+          <h3>Расти в рейтинге</h3>
+          <p>Получи ID из 6 цифр, добавляй друзей, публикуй результат в релеи Nostr и поднимайся в таблице богатства.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ВОЗМОЖНОСТИ ================= -->
+  <section class="section alt" id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
         <div class="eyebrow">Возможности</div>
         <h2>Всё, что нужно настоящему коллекционеру</h2>
-        <p>Игра полностью работает без интернета: данные, картинки и музыка уже внутри. А общий рейтинг и друзья подключаются, когда сеть есть.</p>
+        <p>Игра полностью работает без интернета: данные, картинки и музыка уже внутри. Сеть нужна только для общего рейтинга и активации кода доступа.</p>
       </div>
-      <div class="grid">
-        <article class="card">
-          <div class="ic">🎁</div>
+
+      <div class="bento">
+        <article class="feat f1 reveal">
+          <div class="feat-ic"><svg viewBox="0 0 24 24"><path d="M3 8.5 12 4l9 4.5v7L12 20 3 15.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/></svg></div>
           <h3>45 кейсов и честные шансы</h3>
-          <p>От «Бюджетного склада» до «Dragon Lore». Шансы редкостей показаны в процентах — 80% / 15.9% / 3.2% / 0.64% / 0.26% — и гарантированно дают 100% при сумме.</p>
+          <p>От «Бюджетного склада» до «Dragon Lore». Шансы редкостей показаны в процентах и всегда дают ровно 100%: 80 / 15.9 / 3.2 / 0.64 / 0.26. В админке вес можно менять — 100% у редкости даёт гарантированный дроп.</p>
+          <div class="odds">
+            <div class="odds-row"><span>Промышленное</span><i><b style="width:80%"></b></i><em>80%</em></div>
+            <div class="odds-row"><span>Армейское</span><i><b style="width:15.9%"></b></i><em>15.9%</em></div>
+            <div class="odds-row"><span>Запрещённое</span><i><b style="width:3.2%"></b></i><em>3.2%</em></div>
+            <div class="odds-row"><span>Тайное</span><i><b style="width:.64%"></b></i><em>0.64%</em></div>
+            <div class="odds-row gold"><span>Нож / перчатки</span><i><b style="width:.26%"></b></i><em>0.26%</em></div>
+          </div>
         </article>
-        <article class="card">
-          <div class="ic">🎯</div>
-          <h3>Паттерны и float</h3>
-          <p>У каждого нового экземпляра свой шаблон 0–999 и float. Fade, Case Hardened, Crimson Web, Slaughter, Marble Fade, Heat Treated и фазы Doppler напрямую влияют на цену.</p>
+
+        <article class="feat f2 reveal" style="--d:.05s">
+          <div class="feat-ic blue"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/></svg></div>
+          <h3>Паттерны и float у каждого дропа</h3>
+          <p>У нового экземпляра свой шаблон 0–999 и float. Бейджи видны в инвентаре, модалке предмета, на рынке, в апгрейде, результатах открытия и в панели разработчика.</p>
+          <div class="pat-chips">
+            <span><b>Fade</b> до ×1.35</span>
+            <span><b>Blue</b> до ×2.5</span>
+            <span><b>Crimson Web</b> до ×1.8</span>
+            <span><b>Slaughter</b> до ×1.35</span>
+            <span><b>Marble Fade</b> до ×2.1</span>
+            <span><b>Doppler</b> Ruby, Sapphire, Black Pearl</span>
+          </div>
         </article>
-        <article class="card">
-          <div class="ic">🏆</div>
-          <h3>Общий рейтинг и друзья</h3>
-          <p>Личный ID — номер из 6 цифр (например, <code>000001</code>), богатство игрока и таблица лучших. Добавляй друзей по ID, фильтруй «только друзья» — рейтинг работает через открытые релеи Nostr и кэшируется офлайн.</p>
+
+        <article class="feat f3 reveal">
+          <div class="feat-ic green"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 5-8 4 4"/><path d="M3 21h18"/></svg></div>
+          <h3>Живой рынок с заявками</h3>
+          <p>Цены привязаны к market.csgo.com и меняются по трендам: график на 80 тиков, спред, история. Продавай по рынку сразу или выставляй свою цену — заявка попадает в стакан и исполняется постепенно. Блок «Твои заявки» позволяет снять её в один клик.</p>
+          <div class="feat-tags"><span>2240 лотов</span><span>80 тиков</span><span>Своя цена</span><span>Стакан</span><span>Фильтры по float</span></div>
         </article>
-        <article class="card">
-          <div class="ic">📈</div>
-          <h3>Живой рынок</h3>
-          <p>Цены привязаны к market.csgo.com и живут своей жизнью: график на 80 тиков, тренды, спред. Своя цена — сделка сразу или заявка в стакан с постепенным исполнением.</p>
-        </article>
-        <article class="card">
-          <div class="ic">⚡</div>
+
+        <article class="feat f4 reveal" style="--d:.05s">
+          <div class="feat-ic red"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
           <h3>Апгрейд и контракты</h3>
-          <p>Обменяй скин на более ценный с реальным шансом 40–88% или собери 5 скинов одной редкости в один выше рангом. Исход фиксируется сразу — перезагрузка не вернёт проигранный предмет.</p>
+          <p>Обменяй скин на более ценный с реальным шансом 40–88% или собери 5 скинов одной редкости в один рангом выше. Исход фиксируется сразу — перезагрузка не вернёт проигранный предмет.</p>
+          <div class="feat-tags"><span>Шанс 40–88%</span><span>Контракты 5→1</span><span>Без потери дропа</span></div>
         </article>
-        <article class="card">
-          <div class="ic">🛠</div>
-          <h3>Расширенная админ-панель</h3>
-          <p>Вход по паролю <code>xxxx-xxxx</code> (пароль нигде не показывается, его можно сменить в самой админке). Деньги, уровень, шансы в процентах с гарантией 100%, выдача любых предметов с шаблоном и float, импорт и экспорт сейва.</p>
+
+        <article class="feat f5 reveal">
+          <div class="feat-ic gold"><svg viewBox="0 0 24 24"><path d="M12 3l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"/></svg></div>
+          <h3>Прогресс и награды</h3>
+          <p>93 достижения, 159 медалей, батл-пасс на 30 уровней, задания, звания CS2 за уровень и за открытия, профиль с обоями, аватаром и рамкой.</p>
+        </article>
+
+        <article class="feat f6 reveal" style="--d:.05s">
+          <div class="feat-ic violet"><svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v9l-7 7H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 21v-6a1 1 0 0 1 1-1h6"/></svg></div>
+          <h3>Огромная коллекция</h3>
+          <p>359 наклеек, 63 агента, 201 музыкальный набор, 338 контейнеров, 102 капсулы, 1402 граффити, 112 нашивок, 78 брелоков и 45 значков. Наклейки можно клеить прямо на скины.</p>
+        </article>
+
+        <article class="feat f7 reveal" style="--d:.1s">
+          <div class="feat-ic green"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12l2 2 4-4"/></svg></div>
+          <h3>Офлайн и портативность</h3>
+          <p>Windows-сборка — один exe в папке с игрой, без установки. Прогресс хранится локально, его можно экспортировать и импортировать JSON-файлом.</p>
         </article>
       </div>
     </div>
   </section>
 
-  <section class="section alt" id="new">
-    <div class="wrap new-in">
-      <div class="sec-head left">
-        <div class="eyebrow">Обновление v3.7</div>
-        <h2>Что нового</h2>
-      </div>
-      <div class="news">
-        <div class="news-item"><b>01</b><div><h4>Фикс бага апгрейда</h4><p>Результат и награда сохраняются до анимации: выигрыш не теряется, а проигранный скин не возвращается после перезагрузки.</p></div></div>
-        <div class="news-item"><b>02</b><div><h4>Паттерны и float</h4><p>Шаблон 0–999 и float у каждого дропа, бейджи в инвентаре, модалке, рынке, апгрейде и результатах открытия. Особые паттерны и фазы Doppler меняют цену.</p></div></div>
-        <div class="news-item"><b>03</b><div><h4>Актуальные цены</h4><p>Цены скинов, агентов, музыки, наклеек, контейнеров и капсул обновлены по market.csgo.com.</p></div></div>
-        <div class="news-item"><b>04</b><div><h4>ID игрока и общий рейтинг</h4><p>ID — номер из 6 цифр (<code>000001</code> и т.д.), не меняется: новый номер только у нового аккаунта. Рейтинг по богатству с друзьями по ID, кэшем и офлайн-фолбэком.</p></div></div>
-        <div class="news-item"><b>05</b><div><h4>Шансы в процентах</h4><p>Админ задаёт вес редкости 0–100%; 100% у редкости обнуляет остальные и даёт гарантированный дроп. Видны эффективные проценты по пулу кейса.</p></div></div>
-        <div class="news-item"><b>06</b><div><h4>Прокрутка результатов и браузерная версия</h4><p>Результаты открытия прокручиваются, если дропов много. Игра запускается прямо в браузере — на этой странице.</p></div></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="play">
+  <!-- ================= ПАТТЕРНЫ И FLOAT ================= -->
+  <section class="section patterns" id="patterns">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
+        <div class="eyebrow">Паттерны и float</div>
+        <h2>Один и тот же скин может стоить по-разному</h2>
+        <p>Цену экземпляра определяют три вещи: износ, float внутри износа и шаблон паттерна. Попробуй покрутить ползунки — расчёт идёт по тем же формулам, что и в игре.</p>
+      </div>
+
+      <div class="pat-wrap">
+        <div class="pat-copy reveal">
+          <h3>Что на что влияет</h3>
+          <div class="fam-list">
+            <div class="fam"><b>Fade</b><span>Процент градиента 80–100%: от ×0.95 до ×1.35</span></div>
+            <div class="fam"><b>Case Hardened</b><span>Синий процент: до ×2.5 на лучших шаблонах</span></div>
+            <div class="fam"><b>Heat Treated</b><span>Синий процент: до ×2.2</span></div>
+            <div class="fam"><b>Crimson Web</b><span>Количество паутин: ×1.0–1.8</span></div>
+            <div class="fam"><b>Slaughter</b><span>Heart, Diamond, Angel, Phoenix: до ×1.35</span></div>
+            <div class="fam"><b>Marble Fade</b><span>Fire &amp; Ice ×2.1, Tri-color ×1.4, Fade ×1.2</span></div>
+            <div class="fam"><b>Doppler</b><span>Phase 1–4, Emerald ×3.6, Ruby ×3.2, Sapphire ×4.1, Black Pearl ×5.2</span></div>
+          </div>
+          <div class="pat-factors">
+            <div class="pf"><b>Float</b><span>Чем ниже float внутри своего износа, тем выше цена — примерно ±8%.</span></div>
+            <div class="pf"><b>Износ</b><span>FN / MW / FT / WW / BS — базовая цена зависит от состояния.</span></div>
+            <div class="pf"><b>StatTrak™</b><span>+42% к цене предмета.</span></div>
+          </div>
+        </div>
+
+        <div class="demo reveal" id="demo" style="--d:.08s">
+          <div class="demo-head">
+            <div>
+              <b>Интерактивный пример</b>
+              <span>Шаблон, float и итоговая цена</span>
+            </div>
+            <span class="demo-base">База: 10 000 ₽</span>
+          </div>
+
+          <div class="demo-tabs" role="tablist" aria-label="Семейство паттернов">
+            <button type="button" class="dtab on" data-fam="fade">Fade</button>
+            <button type="button" class="dtab" data-fam="case">Case Hardened</button>
+            <button type="button" class="dtab" data-fam="heat">Heat Treated</button>
+            <button type="button" class="dtab" data-fam="crimson">Crimson Web</button>
+            <button type="button" class="dtab" data-fam="slaughter">Slaughter</button>
+            <button type="button" class="dtab" data-fam="marble">Marble Fade</button>
+            <button type="button" class="dtab" data-fam="doppler">Doppler</button>
+          </div>
+
+          <div class="demo-item">
+            <div class="demo-img"><img id="dImg" src="play/assets/img/skin-657a59e6566b.webp" alt="" width="240" height="120"></div>
+            <div class="demo-meta">
+              <div class="demo-name"><b id="dName">★ Керамбит | Градиент</b><span id="dWear">Прямо с завода · FN</span></div>
+              <div class="demo-badges">
+                <span class="d-badge pat" id="dBPat">#850</span>
+                <span class="d-badge flt" id="dBFlt">F 0.023000</span>
+                <span class="d-badge lbl" id="dBLbl">Fade 97%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-controls">
+            <label class="dctl" id="dPatWrap">
+              <span class="dctl-top"><span>Шаблон паттерна</span><b id="dPatVal">850</b></span>
+              <input type="range" id="dPat" min="0" max="999" step="1" value="850" aria-label="Шаблон паттерна">
+              <span class="dctl-hint"><i>0</i><i>999</i></span>
+            </label>
+
+            <label class="dctl" id="dPhaseWrap" hidden>
+              <span class="dctl-top"><span>Фаза Doppler</span><b id="dPhaseVal">Phase 2</b></span>
+              <select id="dPhase" aria-label="Фаза Doppler">
+                <option value="Phase 1">Phase 1 · ×1.00</option>
+                <option value="Phase 2" selected>Phase 2 · ×1.25</option>
+                <option value="Phase 3">Phase 3 · ×1.00</option>
+                <option value="Phase 4">Phase 4 · ×1.15</option>
+                <option value="Emerald">Emerald · ×3.60</option>
+                <option value="Ruby">Ruby · ×3.20</option>
+                <option value="Sapphire">Sapphire · ×4.10</option>
+                <option value="Black Pearl">Black Pearl · ×5.20</option>
+              </select>
+            </label>
+
+            <label class="dctl">
+              <span class="dctl-top"><span>Float</span><b id="dFltVal">0.023000</b></span>
+              <input type="range" id="dFlt" min="0" max="1" step="0.001" value="0.023" aria-label="Float">
+              <span class="dctl-hint"><i>0.00 · FN</i><i>0.15 · FT</i><i>0.45+ · BS</i></span>
+            </label>
+          </div>
+
+          <div class="demo-out">
+            <div class="demo-calc">
+              <span>Float <b id="dFloatMult">×0.98</b></span>
+              <span>Паттерн <b id="dPatMult">×1.34</b></span>
+              <span>Множитель <b id="dMult">×1.31</b></span>
+            </div>
+            <div class="demo-price">
+              <span>Цена экземпляра</span>
+              <b id="dPrice">13 133 ₽</b>
+            </div>
+          </div>
+          <div class="demo-note">Пример на базовой цене 10 000 ₽. В игре множитель применяется к цене конкретного предмета и износа.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= РЫНОК ================= -->
+  <section class="section alt" id="market">
+    <div class="wrap split">
+      <div class="split-media reveal">
+        <div class="media-glow" aria-hidden="true"></div>
+        <div class="frame">
+          <div class="frame-bar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="frame-url">CS2 Case Tycoon · рынок</span>
+          </div>
+          <img src="assets/shots/market.webp" alt="Рынок CS2 Case Tycoon: каталог скинов с ценами и трендами" loading="lazy" width="1280" height="836">
+        </div>
+      </div>
+      <div class="split-copy reveal" style="--d:.08s">
+        <div class="eyebrow">Рынок</div>
+        <h2>Цены живут своей жизнью</h2>
+        <p>Рыночные цены привязаны к реальному market.csgo.com, но меняются по трендам: у каждого предмета свой график на 80 тиков, процент изменения и спред.</p>
+        <ul class="checks">
+          <li>Покупка и продажа по рынку — сделка проходит сразу</li>
+          <li>Своя цена: при продаже дороже или покупке дешевле заявка уходит в стакан</li>
+          <li>Блок «Твои заявки»: остаток ожидания и снятие в один клик</li>
+          <li>Фильтры: оружие, цена, редкость, осмотр, StatTrak™, тренд, float</li>
+          <li>История цен и объёмов по каждому предмету сохраняется в сохранении</li>
+        </ul>
+        <div class="chips">
+          <span>2240 лотов</span><span>80 тиков</span><span>Спред</span><span>Заявки</span><span>Своя цена</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= РЕЙТИНГ И ДРУЗЬЯ ================= -->
+  <section class="section" id="rating">
+    <div class="wrap">
+      <div class="split">
+        <div class="split-copy reveal">
+          <div class="eyebrow">Рейтинг и друзья</div>
+          <h2>Твой ID — номер из 6 цифр</h2>
+          <p>При создании аккаунта игрок получает номер <code>000001</code> … <code>999999</code>. Он не меняется: новый номер можно получить только вместе с новым аккаунтом после полного сброса.</p>
+
+          <div class="id-card reveal">
+            <div class="id-card-top"><span>ID игрока</span><span class="id-dot"><i></i>навсегда</span></div>
+            <div class="id-card-num">000001</div>
+            <div class="id-card-bot">
+              <span>6 цифр · без букв</span>
+              <button type="button" class="id-copy" id="idCopy" data-id="000001">Копировать</button>
+            </div>
+          </div>
+
+          <ul class="checks">
+            <li>Рейтинг по богатству: место, уровень, открытия, лучший дроп</li>
+            <li>Друзья добавляются по ID; фильтр «Только друзья» оставляет в таблице друзей и тебя</li>
+            <li>Результат подписывается ключом устройства и публикуется в открытые релеи Nostr</li>
+            <li>Без интернета показывается последний кэш и твой собственный результат</li>
+            <li>В снапшот входит и коллекция — её видно в панели разработчика</li>
+          </ul>
+          <div class="chips">
+            <span>Nostr kind 30078</span><span>Подпись ключом</span><span>Офлайн-кэш</span><span>Друзья по ID</span>
+          </div>
+        </div>
+        <div class="split-media reveal" style="--d:.08s">
+          <div class="media-glow blue" aria-hidden="true"></div>
+          <div class="frame">
+            <div class="frame-bar">
+              <span class="dots"><i></i><i></i><i></i></span>
+              <span class="frame-url">CS2 Case Tycoon · рейтинг</span>
+            </div>
+            <img src="assets/shots/rating.webp" alt="Общий рейтинг игроков и друзья по ID в CS2 Case Tycoon" loading="lazy" width="1280" height="836">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ДОСТУП ПО КОДАМ ================= -->
+  <section class="section alt" id="access">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="eyebrow">Доступ к админ-панели</div>
+        <h2>Одна простая версия и одна версия разработчика</h2>
+        <p>В публичной сборке нет пароля админки: панель открывается только одноразовым кодом, который выдаёт разработчик. Полная панель с выдачей кодов и инвентарями игроков живёт в приватной версии разработчика.</p>
+      </div>
+
+      <div class="ver-grid">
+        <article class="ver-card simple reveal">
+          <div class="ver-head">
+            <div class="ver-ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M17 17l2-2M14 14l2-2"/></svg></div>
+            <div>
+              <span class="ver-badge amber">Публичная сборка</span>
+              <h3>Простая версия</h3>
+              <p>Для всех игроков — браузер и Windows</p>
+            </div>
+          </div>
+          <ul class="checks">
+            <li><b>Пароля админки нет</b> — его не нужно нигде искать или вводить</li>
+            <li>Вход в админ-панель — по одноразовому коду <code>XXXX-XXXX</code> от разработчика</li>
+            <li><b>Один код — одна активация.</b> После использования нужен новый код</li>
+            <li>Персональный код на твой ID активируется сам при открытии панели</li>
+            <li>Доступ сохраняется в сохранении до полного сброса прогресса</li>
+            <li>Без интернета код не активируется и не тратится</li>
+          </ul>
+          <div class="code-mock">
+            <div class="code-mock-label">Активация кода</div>
+            <div class="code-mock-row">
+              <input type="text" id="mockCode" value="XXXX-XXXX" readonly aria-label="Пример поля одноразового кода">
+              <button type="button" class="btn primary sm" id="mockCodeBtn">Активировать</button>
+            </div>
+            <div class="code-mock-note" id="mockCodeNote">Это демонстрация. Рабочий код выдаёт разработчик.</div>
+          </div>
+        </article>
+
+        <article class="ver-card dev reveal" style="--d:.08s">
+          <div class="ver-head">
+            <div class="ver-ic blue"><svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
+            <div>
+              <span class="ver-badge blue">Только у разработчика</span>
+              <h3>Версия разработчика</h3>
+              <p>Приватная сборка — не публикуется</p>
+            </div>
+          </div>
+          <ul class="checks blue">
+            <li>Вход в панель по паролю, который знает только разработчик</li>
+            <li><b>Выдача одноразовых кодов</b> — свободных или персональных на ID игрока</li>
+            <li>Список кодов: свободен / использован, ID активации и время</li>
+            <li>Кнопка «Выдать доступ» у игрока — код активируется у него сам</li>
+            <li><b>Игроки из рейтинга и их инвентари:</b> предметы, износ, паттерн, float, цена</li>
+            <li>Вся полная панель: шансы, деньги, уровень, выдача предметов, импорт и экспорт</li>
+          </ul>
+          <div class="dev-mini">
+            <div class="dev-mini-row">
+              <b class="mono">K7M2-9QXF</b>
+              <span>для ID 000001</span>
+              <em class="tag-used">использован · ID 000001</em>
+            </div>
+            <div class="dev-mini-row">
+              <b>Игрок · ID 000001</b>
+              <span>11 предметов · 2,58 млн ₽</span>
+              <em class="tag-free">Инвентарь</em>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="flow reveal">
+        <div class="flow-title">Как выдаётся доступ</div>
+        <div class="flow-grid">
+          <div class="flow-step"><b>1</b><h4>Разработчик создаёт код</h4><p>Кнопкой «Новый код» или «Выдать доступ» у игрока в панели разработчика.</p></div>
+          <div class="flow-step"><b>2</b><h4>Код уходит в релеи Nostr</h4><p>Событие подписывается ключом администратора. Без него код не пройдёт проверку.</p></div>
+          <div class="flow-step"><b>3</b><h4>Игрок активирует код</h4><p>Вводит <code>XXXX-XXXX</code> в админке. Игра проверяет подпись и публикует подтверждение ключом игрока.</p></div>
+          <div class="flow-step"><b>4</b><h4>Код становится использованным</h4><p>Повторно активировать его нельзя — для нового доступа нужен новый код.</p></div>
+        </div>
+        <div class="note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z"/><path d="M12 8v5M12 16.5v.5"/></svg>
+          <span>Подделать код нельзя: разрешение действительно только с подписью ключа администратора. Секретный ключ есть только в версии разработчика и никогда не попадает в публичную сборку, сайт или репозиторий.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= СКРИНШОТЫ ================= -->
+  <section class="section" id="shots">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="eyebrow">Скриншоты</div>
+        <h2>Так выглядит игра</h2>
+        <p>Настоящие экраны CS2 Case Tycoon v3.7. Нажми на любой, чтобы открыть крупнее.</p>
+      </div>
+      <div class="gallery" id="gallery">
+        <button type="button" class="shot reveal" data-title="Главная" data-desc="Баланс, статистика, последние дропы, звания и быстрые разделы.">
+          <img src="assets/shots/home.webp" alt="Главная страница игры" loading="lazy" width="1280" height="836">
+          <span>Главная</span>
+        </button>
+        <button type="button" class="shot reveal" style="--d:.04s" data-title="Кейсы" data-desc="45 кейсов, донат-кейсы, ключи и честные шансы.">
+          <img src="assets/shots/cases.webp" alt="Каталог кейсов" loading="lazy" width="1280" height="836">
+          <span>Кейсы</span>
+        </button>
+        <button type="button" class="shot reveal" style="--d:.08s" data-title="Инвентарь" data-desc="Предметы с износом, шаблоном, float и сортировкой по стоимости.">
+          <img src="assets/shots/inventory.webp" alt="Инвентарь с паттернами и float" loading="lazy" width="1280" height="836">
+          <span>Инвентарь</span>
+        </button>
+        <button type="button" class="shot reveal" style="--d:.12s" data-title="Рынок" data-desc="Живые цены, тренды, фильтры и торговля с заявками.">
+          <img src="assets/shots/market.webp" alt="Рынок скинов" loading="lazy" width="1280" height="836">
+          <span>Рынок</span>
+        </button>
+        <button type="button" class="shot reveal" data-title="Апгрейд" data-desc="Обмен скина на более ценный: шанс 40–88% и фиксация исхода до анимации.">
+          <img src="assets/shots/upgrade.webp" alt="Апгрейд скинов" loading="lazy" width="1280" height="836">
+          <span>Апгрейд</span>
+        </button>
+        <button type="button" class="shot reveal" style="--d:.04s" data-title="Рейтинг" data-desc="Общий рейтинг по богатству, друзья по ID и кэш для офлайна.">
+          <img src="assets/shots/rating.webp" alt="Общий рейтинг игроков" loading="lazy" width="1280" height="836">
+          <span>Рейтинг</span>
+        </button>
+        <button type="button" class="shot reveal" style="--d:.08s" data-title="Достижения" data-desc="93 достижения по всем разделам игры с прогрессом и наградами.">
+          <img src="assets/shots/ach.webp" alt="Достижения" loading="lazy" width="1280" height="836">
+          <span>Достижения</span>
+        </button>
+        <button type="button" class="shot reveal" style="--d:.12s" data-title="Профиль" data-desc="Обои, аватар, рамка, медали, звания и любимые предметы.">
+          <img src="assets/shots/profile.webp" alt="Профиль игрока" loading="lazy" width="1280" height="836">
+          <span>Профиль</span>
+        </button>
+      </div>
+      <div class="gallery-hint">Листай вбок, чтобы посмотреть все экраны →</div>
+    </div>
+  </section>
+
+  <!-- ================= ОБНОВЛЕНИЯ ================= -->
+  <section class="section alt" id="changelog">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="eyebrow">Обновления</div>
+        <h2>Что нового</h2>
+        <p>Короткая история версий: от первого релиза до доступа по одноразовым кодам.</p>
+      </div>
+      <div class="timeline">
+        <article class="tl-item reveal">
+          <div class="tl-side"><b>v3.7</b><span>сейчас</span></div>
+          <div class="tl-card">
+            <h3>Доступ по кодам и версия разработчика</h3>
+            <ul class="tl-list">
+              <li>Публичная сборка стала простой версией: пароля админки нет, вход — по одноразовому коду <code>XXXX-XXXX</code> от разработчика</li>
+              <li>Версия разработчика: вход по паролю, выдача кодов, список использованных и свободных, просмотр инвентарей игроков</li>
+              <li>Персональные коды на ID активируются автоматически при открытии админ-панели</li>
+              <li>Коды и подтверждения публикуются в релеи Nostr и защищены подписью ключа администратора</li>
+              <li>В снапшот рейтинга добавлен инвентарь игрока (до 400 записей) с ценой коллекции</li>
+              <li>Новый подробный мобильный сайт: интерактивный демо паттернов, скриншоты, FAQ</li>
+            </ul>
+          </div>
+        </article>
+        <article class="tl-item reveal">
+          <div class="tl-side"><b>v3.7</b><span>база</span></div>
+          <div class="tl-card">
+            <h3>Паттерны, float, рейтинг и шансы в процентах</h3>
+            <ul class="tl-list">
+              <li>Шаблон 0–999 и float у каждого нового экземпляра; особые паттерны и фазы Doppler влияют на цену</li>
+              <li>ID игрока — неизменяемый номер из 6 цифр</li>
+              <li>Общий рейтинг и друзья по ID через открытые релеи Nostr с офлайн-кэшем</li>
+              <li>Шансы в процентах с гарантией 100%; фикс бага апгрейда; прокрутка результатов</li>
+              <li>Обновление цен по market.csgo.com и браузерная версия игры</li>
+            </ul>
+          </div>
+        </article>
+        <article class="tl-item reveal">
+          <div class="tl-side"><b>v3.5</b><span>старт</span></div>
+          <div class="tl-card">
+            <h3>Первый публичный релиз</h3>
+            <ul class="tl-list">
+              <li>45 кейсов, 2240 скинов, ключи, контейнеры, агенты, музыка, наклейки, капсулы и коллекционное</li>
+              <li>Рынок с заявками, апгрейд, контракты, колесо Фортуны, задания, батл-пасс, достижения и медали</li>
+              <li>Профиль с оформлением, звания CS2, портативная Windows-сборка без интернета</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= СКАЧАТЬ ================= -->
+  <section class="section" id="download">
+    <div class="wrap dl-wrap">
+      <div class="dl-copy reveal">
+        <div class="eyebrow">Windows-версия</div>
+        <h2>Скачать CS2 Case Tycoon v3.7</h2>
+        <p>Отдельное приложение в собственном окне (WebView2 + WinForms). Портативное: распакуй архив в любую папку и запусти <code>CS2 Case Tycoon.exe</code>. Интернет не нужен — всё уже внутри.</p>
+        <div class="dl-actions">
+          <a class="btn primary big" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            Скачать релиз v3.7
+          </a>
+          <a class="btn ghost big" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases" target="_blank" rel="noopener">Все релизы</a>
+        </div>
+        <ul class="checks">
+          <li>Windows 10/11, компонент WebView2 уже есть на современных системах</li>
+          <li>Без установки и без интернета: 45 кейсов, 2240 скинов, 338 контейнеров</li>
+          <li>Автосохранение прогресса; папку можно просто скинуть другу</li>
+          <li>Общий рейтинг работает при наличии сети, офлайн — из кэша</li>
+          <li>В публичную сборку входит только простая версия — код доступа выдаёт разработчик</li>
+        </ul>
+      </div>
+      <div class="dl-card reveal" style="--d:.08s">
+        <div class="dl-card-top">
+          <span class="dl-ver">v3.7</span>
+          <span class="dl-os">Windows 10/11 · x64 · ~108 МБ</span>
+        </div>
+        <img src="play/assets/img/skin-8370ef040f98.webp" alt="★ Керамбит | Crimson Web" loading="lazy">
+        <div class="dl-card-body">
+          <b>CS2 Case Tycoon</b>
+          <span>Портативная сборка · без установки</span>
+          <a class="btn primary full" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать архив</a>
+          <a class="btn ghost full" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon" target="_blank" rel="noopener">Исходники на GitHub</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= БРАУЗЕРНАЯ ВЕРСИЯ ================= -->
+  <section class="section alt" id="play">
+    <div class="wrap">
+      <div class="sec-head reveal">
         <div class="eyebrow">Играть онлайн</div>
         <h2>CS2 Case Tycoon прямо в браузере</h2>
         <p>Ничего скачивать не нужно — нажми «Играть», и откроется полная версия игры. Прогресс хранится в этом браузере.</p>
       </div>
       <div class="play-wrap">
-        <div class="play-frame">
+        <div class="play-frame reveal">
           <div class="play-bar">
             <span class="dots"><i></i><i></i><i></i></span>
             <span class="play-url">stabrovskija8-boop.github.io/cs2-case-tycoon/play/</span>
@@ -165,15 +683,18 @@
           <div class="play-body">
             <iframe src="play/" title="CS2 Case Tycoon — браузерная версия" loading="lazy" allow="fullscreen; autoplay"></iframe>
             <div class="play-cover" id="playCover">
-              <div class="play-cover-case"><img src="play/assets/img/crate-9102.webp" alt=""></div>
+              <div class="play-cover-case"><img src="play/assets/img/crate-9102.webp" alt="" loading="lazy"></div>
               <h3>CS2 Case Tycoon</h3>
               <p>45 кейсов · 2240 скинов · паттерны и float · рынок и рейтинг</p>
-              <button class="btn primary big" id="playStart" type="button">▶ Запустить игру</button>
+              <button class="btn primary big" id="playStart" type="button">
+                <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                Запустить игру
+              </button>
               <span>или открой <a href="play/" target="_blank" rel="noopener">play/</a> в новой вкладке</span>
             </div>
           </div>
         </div>
-        <div class="play-side">
+        <div class="play-side reveal" style="--d:.08s">
           <h3>Что доступно в браузерной версии</h3>
           <ul class="checks">
             <li>Все 45 кейсов, ключи, контейнеры, агенты и музыка</li>
@@ -181,91 +702,512 @@
             <li>Рынок с заявками, апгрейд, контракты и Фортуна</li>
             <li>Профиль, достижения, медали, батл-пасс и задания</li>
             <li>Общий рейтинг, друзья по ID и кэш для офлайна</li>
-            <li>Админ-панель под паролем</li>
+            <li>Админ-панель по одноразовому коду от разработчика</li>
           </ul>
-          <div class="play-tip">Совет: для игры в браузере используй современный Chrome, Edge или Firefox. Прогресс браузерной версии не переносится в exe автоматически — но его можно экспортировать и импортировать в админке.</div>
+          <div class="play-tip">Совет: для игры в браузере используй современный Chrome, Edge или Firefox. Прогресс браузерной версии не переносится в exe автоматически, но его можно экспортировать и импортировать JSON-файлом в админке.</div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section alt" id="download">
-    <div class="wrap dl-wrap">
-      <div class="dl-copy">
-        <div class="eyebrow">Windows-версия</div>
-        <h2>Скачать CS2 Case Tycoon v3.7</h2>
-        <p>Отдельное приложение в собственном окне (WebView2 + WinForms). Портативное: распакуй архив в любую папку и запусти <code>CS2 Case Tycoon.exe</code>. Интернет не нужен — всё уже внутри.</p>
-        <div class="dl-actions">
-          <a class="btn primary big" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">⬇ Скачать релиз v3.7</a>
-          <a class="btn ghost big" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases" target="_blank" rel="noopener">Все релизы</a>
-        </div>
-        <ul class="checks">
-          <li>Windows 10/11, компонент WebView2 уже есть на современных системах</li>
-          <li>Без установки и без интернета: 45 кейсов, 2240 скинов, 338 контейнеров</li>
-          <li>Автосохранение прогресса, портативность — папку можно скинуть другу</li>
-          <li>Общий рейтинг и друзья работают при наличии сети, офлайн — из кэша</li>
-        </ul>
-      </div>
-      <div class="dl-card">
-        <div class="dl-card-top">
-          <span class="dl-ver">v3.7</span>
-          <span class="dl-os">Windows 10/11 · x64</span>
-        </div>
-        <img src="play/assets/img/skin-8370ef040f98.webp" alt="★ Керамбит | Crimson Web">
-        <div class="dl-card-body">
-          <b>CS2 Case Tycoon</b>
-          <span>Портативная сборка · ~108 МБ</span>
-          <a class="btn primary full" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать архив</a>
-          <a class="btn ghost full" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon" target="_blank" rel="noopener">Исходники на GitHub</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section faq">
+  <!-- ================= FAQ ================= -->
+  <section class="section faq" id="faq">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
         <div class="eyebrow">Вопросы</div>
         <h2>Коротко о важном</h2>
       </div>
       <div class="faq-grid">
-        <details open><summary>Это настоящие скины и деньги?</summary><p>Нет. CS2 Case Tycoon — учебный симулятор. Все предметы, цены и валюта виртуальные, игра не связана с Valve Corporation и не даёт реальных предметов.</p></details>
-        <details><summary>Откуда цены?</summary><p>Цены скинов, агентов, музыки, наклеек и контейнеров обновлены по данным market.csgo.com и зашиты в игру. На рынке они ещё и меняются по трендам.</p></details>
-        <details><summary>Как работает общий рейтинг?</summary><p>Игра подписывает твой результат (ID, имя, богатство, уровень, число открытий) ключом устройства и публикует в публичные релеи Nostr. Таблица собирается из них, а без сети показывается последний кэш и твой снапшот.</p></details>
-        <details><summary>Что с паролем админки?</summary><p>Админ-панель закрыта паролем формата <code>xxxx-xxxx</code>. Пароль нигде не показывается — его знает только владелец. Сменить пароль можно в самой админке; он хранится в сохранении игры.</p></details>
-        <details><summary>Как открыть админку в браузерной версии?</summary><p>Пункт «Админ» внизу бокового меню. Введи свой пароль — при уходе со страницы он спросится снова.</p></details>
-        <details><summary>Сохраняется ли прогресс?</summary><p>Да, в localStorage браузера или в WebView2 для exe-версии. Очистка данных сайта/папки с сохранением сбрасывает прогресс; в админке есть экспорт и импорт сейва.</p></details>
+        <details open>
+          <summary>Это настоящие скины и деньги?</summary>
+          <p>Нет. CS2 Case Tycoon — учебный симулятор. Все предметы, цены и валюта виртуальные, игра не связана с Valve Corporation и не даёт реальных предметов.</p>
+        </details>
+        <details>
+          <summary>Откуда цены на скины?</summary>
+          <p>Цены скинов, агентов, музыки, наклеек и контейнеров обновлены по данным market.csgo.com и зашиты в игру. На рынке они ещё и меняются по трендам — с графиком на 80 тиков и спредом.</p>
+        </details>
+        <details>
+          <summary>Как работает общий рейтинг?</summary>
+          <p>Игра подписывает результат (ID, имя, богатство, уровень, число открытий, лучший дроп) ключом устройства и публикует в открытые релеи Nostr. Таблица собирается из них, а без сети показывается последний кэш и твой снапшот. В снапшот также входит список предметов инвентаря — чтобы коллекции игроков были видны в панели разработчика.</p>
+        </details>
+        <details>
+          <summary>Можно ли сменить ID или получить новый?</summary>
+          <p>ID — номер из 6 цифр — присваивается при создании аккаунта и не меняется. Новый номер появляется только у нового аккаунта: для этого нужен полный сброс прогресса. При полном сбросе сбрасывается и доступ к админ-панели.</p>
+        </details>
+        <details>
+          <summary>Как открыть админ-панель в простой версии?</summary>
+          <p>Пункт «Админ» внизу бокового меню. Пароля там нет: введи одноразовый код вида <code>XXXX-XXXX</code>, который выдаёт разработчик. Если разработчик выдал персональный код на твой ID, он активируется сам при открытии панели. Нужен интернет.</p>
+        </details>
+        <details>
+          <summary>Почему код одноразовый и что если он не активировался?</summary>
+          <p>Один код даёт одну активацию: при подтверждении в релеи отправляется событие с ключом игрока, после чего код считается использованным. Если сети нет, код не тратится. Для повторного входа после использования нужен новый код от разработчика.</p>
+        </details>
+        <details>
+          <summary>Чем отличается версия разработчика?</summary>
+          <p>Это приватная сборка, которая не публикуется. В ней вход в панель по паролю и полный набор инструментов: выдача кодов и список использованных, игроки из рейтинга и просмотр их инвентарей, а также все разделы обычной админки. В публичной сборке этих функций нет.</p>
+        </details>
+        <details>
+          <summary>Где взять код доступа?</summary>
+          <p>Только у разработчика: коды не публикуются на сайте, в игре или в репозитории. Код — это событие с подписью ключа администратора, поэтому подделать его нельзя. Если кто-то предлагает «взломать» админку — это невозможно без ключа.</p>
+        </details>
+        <details>
+          <summary>Работает ли игра без интернета?</summary>
+          <p>Да. Windows-версия полностью офлайн: данные, картинки и музыка внутри папки. Интернет нужен только для общего рейтинга и активации кода доступа (без сети показывается кэш рейтинга).</p>
+        </details>
+        <details>
+          <summary>Сохраняется ли прогресс?</summary>
+          <p>Да, в localStorage браузера или в WebView2 для exe-версии. Очистка данных сайта или переустановка сбрасывает прогресс. В админке есть экспорт и импорт сохранения в JSON.</p>
+        </details>
+        <details>
+          <summary>Можно ли играть с телефона?</summary>
+          <p>Да, браузерная версия открывается на смартфоне и планшете в современном браузере, а этот сайт адаптирован под экраны от 360 px. Windows-версия рассчитана на компьютер.</p>
+        </details>
+        <details>
+          <summary>Честный ли апгрейд и контракты?</summary>
+          <p>Шанс апгрейда зависит от соотношения цен и показан до подтверждения (40–88%). Исход фиксируется и сохраняется до анимации: выигрыш не теряется, а проигранный предмет не возвращается после перезагрузки. Контракты всегда обменивают 5 скинов на 1 рангом выше.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CTA ================= -->
+  <section class="cta-band-wrap">
+    <div class="wrap">
+      <div class="cta-band reveal">
+        <div class="cta-glow" aria-hidden="true"></div>
+        <div class="eyebrow">Первый кейс уже ждёт</div>
+        <h2>Начни коллекцию прямо сейчас</h2>
+        <p>45 кейсов, 2240 скинов и редкие паттерны. Бесплатно, без регистрации — прогресс сохраняется автоматически.</p>
+        <div class="hero-cta">
+          <a class="btn primary big" href="play/">
+            <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Играть в браузере
+          </a>
+          <a class="btn ghost big" href="#download">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            Скачать для Windows
+          </a>
+        </div>
       </div>
     </div>
   </section>
 
 </main>
 
+<!-- ================= ПОДВАЛ ================= -->
 <footer class="foot">
   <div class="wrap foot-in">
-    <div>
-      <div class="logo">CS<span>2</span> CASE TYCOON</div>
+    <div class="foot-brand">
+      <a class="logo" href="#hero">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 8.5 12 4l9 4.5v7L12 20 3 15.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/></svg>
+        </span>
+        <span class="logo-txt">CS<span>2</span> CASE TYCOON</span>
+      </a>
       <p>Учебный симулятор открытия кейсов. Цены и скины принадлежат Valve Corporation; проект не связан с Valve.</p>
     </div>
-    <div class="foot-links">
-      <a href="play/">Играть в браузере</a>
-      <a href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать v3.7</a>
-      <a href="https://github.com/stabrovskija8-boop/cs2-case-tycoon" target="_blank" rel="noopener">GitHub</a>
+    <div class="foot-cols">
+      <div>
+        <b>Игра</b>
+        <a href="play/">Играть в браузере</a>
+        <a href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать v3.7</a>
+        <a href="#download">Windows-версия</a>
+      </div>
+      <div>
+        <b>Разделы</b>
+        <a href="#patterns">Паттерны и float</a>
+        <a href="#market">Рынок</a>
+        <a href="#rating">Рейтинг и друзья</a>
+        <a href="#access">Доступ по кодам</a>
+      </div>
+      <div>
+        <b>Проект</b>
+        <a href="https://github.com/stabrovskija8-boop/cs2-case-tycoon" target="_blank" rel="noopener">GitHub</a>
+        <a href="#changelog">Обновления</a>
+        <a href="#faq">Вопросы и ответы</a>
+        <a href="#shots">Скриншоты</a>
+      </div>
     </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <span>CS2 Case Tycoon · v3.7 · Windows + Web</span>
+    <span>Сделано для коллекционеров. Не связано с Valve Corporation.</span>
   </div>
 </footer>
 
+<!-- ================= ЛАЙТБОКС ================= -->
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Просмотр скриншота">
+  <button type="button" class="lb-close" id="lbClose" aria-label="Закрыть">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <button type="button" class="lb-nav lb-prev" id="lbPrev" aria-label="Предыдущий скриншот">
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <figure class="lb-fig">
+    <img id="lbImg" alt="">
+    <figcaption><b id="lbTitle"></b><span id="lbDesc"></span></figcaption>
+  </figure>
+  <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="Следующий скриншот">
+    <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+  </button>
+</div>
+
 <script>
-/* обложка плеера: «Запустить игру» открывает игру прямо в кадре; клик по кадру — фокус на игре */
+/* =========================================================
+   CS2 CASE TYCOON — лендинг: меню, анимации, демо паттернов,
+   галерея скриншотов. Без внешних библиотек.
+   ========================================================= */
 (function () {
-  var cover = document.getElementById('playCover');
-  var btn = document.getElementById('playStart');
-  if (!cover || !btn) return;
-  var iframe = cover.parentElement.querySelector('iframe');
-  btn.addEventListener('click', function () {
-    cover.classList.add('hidden');
-    if (iframe) { try { iframe.focus(); } catch (e) {} }
-  });
+  'use strict';
+  var doc = document.documentElement;
+  doc.classList.add('js');
+
+  var reduce = false;
+  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  /* ---------- прогресс прокрутки и тень шапки ---------- */
+  var bar = $('#progress');
+  var topbar = $('#topbar');
+  function onScroll() {
+    var y = window.pageYOffset || doc.scrollTop || 0;
+    var h = doc.scrollHeight - window.innerHeight;
+    if (bar) bar.style.width = (h > 0 ? Math.min(100, (y / h) * 100) : 0) + '%';
+    if (topbar) topbar.classList.toggle('scrolled', y > 14);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  /* ---------- мобильное меню ---------- */
+  var burger = $('#burger');
+  var mnav = $('#mnav');
+  function setMenu(open) {
+    if (!burger || !mnav) return;
+    document.body.classList.toggle('menu-open', !!open);
+    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    burger.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+    mnav.classList.toggle('open', !!open);
+  }
+  if (burger && mnav) {
+    burger.addEventListener('click', function () {
+      setMenu(!document.body.classList.contains('menu-open'));
+    });
+    mnav.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a') : null;
+      if (a) setMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') setMenu(false);
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 1120) setMenu(false);
+    });
+  }
+
+  /* ---------- появление блоков при прокрутке ---------- */
+  var reveals = $$('.reveal');
+  if (reduce || !('IntersectionObserver' in window)) {
+    reveals.forEach(function (el) { el.classList.add('in'); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -36px 0px' });
+    reveals.forEach(function (el) { io.observe(el); });
+  }
+
+  /* ---------- счётчики цифр ---------- */
+  var counters = $$('[data-count]');
+  function animateCount(el) {
+    var target = parseInt(el.getAttribute('data-count'), 10);
+    if (!isFinite(target)) return;
+    if (reduce) { el.textContent = target.toLocaleString('ru-RU'); return; }
+    var start = null, dur = 1100;
+    function tick(ts) {
+      if (!start) start = ts;
+      var p = Math.min(1, (ts - start) / dur);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(target * eased).toLocaleString('ru-RU');
+      if (p < 1) requestAnimationFrame(tick); else el.textContent = target.toLocaleString('ru-RU');
+    }
+    requestAnimationFrame(tick);
+  }
+  if ('IntersectionObserver' in window) {
+    var ioC = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { animateCount(en.target); ioC.unobserve(en.target); }
+      });
+    }, { threshold: 0.5 });
+    counters.forEach(function (el) { ioC.observe(el); });
+  } else {
+    counters.forEach(animateCount);
+  }
+
+  /* ---------- активный пункт меню ---------- */
+  var navLinks = $$('.nav a[href^="#"]');
+  if ('IntersectionObserver' in window && navLinks.length) {
+    var map = {};
+    navLinks.forEach(function (a) {
+      var id = a.getAttribute('href').slice(1);
+      var sec = document.getElementById(id);
+      if (sec) map[id] = a;
+    });
+    var ioS = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && map[en.target.id]) {
+          navLinks.forEach(function (a) { a.classList.remove('on'); });
+          map[en.target.id].classList.add('on');
+        }
+      });
+    }, { rootMargin: '-42% 0px -52% 0px', threshold: 0 });
+    Object.keys(map).forEach(function (id) { ioS.observe(document.getElementById(id)); });
+  }
+
+  /* ---------- кнопка «Копировать» у ID-карточки ---------- */
+  var idCopy = $('#idCopy');
+  if (idCopy) {
+    idCopy.addEventListener('click', function () {
+      var text = idCopy.getAttribute('data-id') || '000001';
+      var done = function () {
+        var old = idCopy.textContent;
+        idCopy.textContent = 'Скопировано';
+        idCopy.classList.add('ok');
+        setTimeout(function () { idCopy.textContent = old; idCopy.classList.remove('ok'); }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+          document.body.removeChild(ta); done();
+        } catch (e) { done(); }
+      }
+    });
+  }
+
+  /* ---------- демо-поле кода в блоке «Простая версия» ---------- */
+  var mockBtn = $('#mockCodeBtn');
+  if (mockBtn) {
+    mockBtn.addEventListener('click', function () {
+      var note = $('#mockCodeNote');
+      if (note) {
+        note.textContent = 'Это демонстрация: рабочий одноразовый код выдаёт разработчик в своей версии.';
+        note.classList.add('shake');
+        setTimeout(function () { note.classList.remove('shake'); }, 450);
+      }
+    });
+  }
+
+  /* ---------- интерактивное демо паттернов и float ---------- */
+  var demo = $('#demo');
+  if (demo) {
+    var BASE = 10000;
+    var WEAR = {
+      FN: { ru: 'Прямо с завода', b: [0, 0.07] },
+      MW: { ru: 'Немного поношенное', b: [0.07, 0.15] },
+      FT: { ru: 'После полевых', b: [0.15, 0.38] },
+      WW: { ru: 'Сильно поношенное', b: [0.38, 0.45] },
+      BS: { ru: 'Закалённое в боях', b: [0.45, 1] }
+    };
+    var SLAUGHT = [['', 1], ['Heart', 1.15], ['Diamond', 1.35], ['Angel', 1.25], ['Phoenix', 1.3]];
+    var PHASES = {
+      'Phase 1': 1, 'Phase 2': 1.25, 'Phase 3': 1, 'Phase 4': 1.15,
+      'Emerald': 3.6, 'Ruby': 3.2, 'Sapphire': 4.1, 'Black Pearl': 5.2
+    };
+    var FAM = {
+      fade: { img: 'play/assets/img/skin-657a59e6566b.webp', name: '★ Керамбит | Градиент', pat: 850 },
+      case: { img: 'play/assets/img/skin-c187005d5542.webp', name: '★ Керамбит | Case Hardened', pat: 661 },
+      heat: { img: 'play/assets/img/skin-a5b8f726cf2c.webp', name: 'Desert Eagle | Heat Treated', pat: 820 },
+      crimson: { img: 'play/assets/img/skin-8370ef040f98.webp', name: '★ Керамбит | Crimson Web', pat: 780 },
+      slaughter: { img: 'play/assets/img/skin-818be290cd5b.webp', name: '★ Керамбит | Slaughter', pat: 1 },
+      marble: { img: 'play/assets/img/skin-cc03bb38269b.webp', name: '★ Керамбит | Marble Fade', pat: 7 },
+      doppler: { img: 'play/assets/img/skin-e9fb2b0e49e8.webp', name: '★ Керамбит | Doppler', phase: 'Phase 2' }
+    };
+    var curFam = 'fade';
+    var elFlt = $('#dFlt'), elPat = $('#dPat'), elPhase = $('#dPhase');
+    var elPatWrap = $('#dPatWrap'), elPhaseWrap = $('#dPhaseWrap');
+    var elImg = $('#dImg'), elName = $('#dName'), elWear = $('#dWear');
+    var elBPat = $('#dBPat'), elBFlt = $('#dBFlt'), elBLbl = $('#dBLbl');
+    var elPatVal = $('#dPatVal'), elFltVal = $('#dFltVal'), elPhaseVal = $('#dPhaseVal');
+    var elFloatMult = $('#dFloatMult'), elPatMult = $('#dPatMult'), elMult = $('#dMult'), elPrice = $('#dPrice');
+    var tabs = $$('.dtab', demo);
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function wearOf(f) {
+      if (f < 0.07) return 'FN';
+      if (f < 0.15) return 'MW';
+      if (f < 0.38) return 'FT';
+      if (f < 0.45) return 'WW';
+      return 'BS';
+    }
+    function floatFactor(wear, f) {
+      var b = WEAR[wear].b;
+      var span = b[1] - b[0] || 1;
+      var t = clamp((f - b[0]) / span, 0, 1);
+      return 0.92 + (1 - t) * 0.16;
+    }
+    function patternCalc(fam, pat, phase) {
+      pat = ((Math.round(pat) % 1000) + 1000) % 1000;
+      if (fam === 'doppler') {
+        return { label: 'Doppler ' + phase, mult: PHASES[phase] || 1 };
+      }
+      if (fam === 'fade') {
+        var pct = 80 + Math.round((pat / 999) * 20);
+        return { label: 'Fade ' + pct + '%', mult: 0.95 + ((pct - 80) / 20) * 0.4 };
+      }
+      if (fam === 'case' || fam === 'heat') {
+        var blue = Math.round((pat / 999) * 100);
+        var top = fam === 'case' ? 1.5 : 1.2;
+        return { label: 'Blue ' + blue + '%', mult: 1 + Math.pow(blue / 100, 1.6) * top };
+      }
+      if (fam === 'crimson') {
+        var webs = 1 + Math.floor((pat / 1000) * 4);
+        return { label: 'Паутина ×' + webs, mult: 1 + (webs - 1) * 0.2 };
+      }
+      if (fam === 'slaughter') {
+        var s = SLAUGHT[pat % SLAUGHT.length];
+        return { label: s[0] ? 'Slaughter · ' + s[0] : 'Slaughter', mult: s[1] };
+      }
+      if (fam === 'marble') {
+        var k = pat % 100;
+        if (k < 12) return { label: 'Fire & Ice', mult: 2.1 };
+        if (k < 40) return { label: 'Tri-color', mult: 1.4 };
+        if (k < 75) return { label: 'Fade', mult: 1.2 };
+        return { label: 'Gold', mult: 1.1 };
+      }
+      return { label: '', mult: 1 };
+    }
+    function fmtMult(v) {
+      return '×' + (Math.abs(v - Math.round(v)) < 0.005 ? v.toFixed(2) : v.toFixed(2));
+    }
+    function rub(v) {
+      return Math.round(v).toLocaleString('ru-RU') + ' ₽';
+    }
+    function render() {
+      var fam = curFam;
+      var f = parseFloat(elFlt.value);
+      if (!isFinite(f)) f = 0;
+      var wear = wearOf(f);
+      var ff = floatFactor(wear, f);
+      var pat = parseInt(elPat.value, 10) || 0;
+      var phase = elPhase ? elPhase.value : 'Phase 2';
+      var pc = patternCalc(fam, pat, phase);
+      var mult = ff * pc.mult;
+      var price = BASE * mult;
+
+      elWear.textContent = WEAR[wear].ru + ' · ' + wear;
+      elFltVal.textContent = f.toFixed(6);
+      elBFlt.textContent = 'F ' + f.toFixed(6);
+      if (fam === 'doppler') {
+        elBPat.textContent = 'DOPPLER';
+        elBLbl.textContent = pc.label;
+      } else {
+        elBPat.textContent = '#' + pat;
+        elBLbl.textContent = pc.label;
+        elPatVal.textContent = pat;
+      }
+      elFloatMult.textContent = fmtMult(ff);
+      elPatMult.textContent = fmtMult(pc.mult);
+      elMult.textContent = fmtMult(mult);
+      elPrice.textContent = rub(price);
+      demo.classList.toggle('hot', mult >= 1.8);
+    }
+    function setFam(fam) {
+      if (!FAM[fam]) return;
+      curFam = fam;
+      var c = FAM[fam];
+      elImg.src = c.img;
+      elName.textContent = c.name;
+      elPatWrap.hidden = fam === 'doppler';
+      elPhaseWrap.hidden = fam !== 'doppler';
+      if (fam === 'doppler') {
+        elPhase.value = c.phase || 'Phase 2';
+        elPhaseVal.textContent = elPhase.value;
+      } else {
+        elPat.value = c.pat;
+      }
+      tabs.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-fam') === fam); });
+      render();
+    }
+    tabs.forEach(function (b) {
+      b.addEventListener('click', function () { setFam(b.getAttribute('data-fam')); });
+    });
+    elFlt.addEventListener('input', render);
+    elPat.addEventListener('input', render);
+    if (elPhase) {
+      elPhase.addEventListener('change', function () {
+        elPhaseVal.textContent = elPhase.value;
+        render();
+      });
+    }
+    setFam('fade');
+  }
+
+  /* ---------- галерея и лайтбокс ---------- */
+  var shots = $$('.shot');
+  var lb = $('#lightbox');
+  if (shots.length && lb) {
+    var lbImg = $('#lbImg'), lbTitle = $('#lbTitle'), lbDesc = $('#lbDesc');
+    var idx = 0;
+    var data = shots.map(function (b) {
+      var img = b.querySelector('img');
+      return {
+        src: img ? img.getAttribute('src') : '',
+        title: b.getAttribute('data-title') || '',
+        desc: b.getAttribute('data-desc') || ''
+      };
+    });
+    function show(i) {
+      idx = (i + data.length) % data.length;
+      var d = data[idx];
+      lbImg.src = d.src;
+      lbImg.alt = d.title;
+      lbTitle.textContent = d.title + ' · ' + (idx + 1) + ' из ' + data.length;
+      lbDesc.textContent = d.desc;
+    }
+    function openLb(i) {
+      show(i);
+      lb.hidden = false;
+      document.body.classList.add('lb-open');
+      var close = $('#lbClose');
+      if (close) { try { close.focus(); } catch (e) {} }
+    }
+    function closeLb() {
+      lb.hidden = true;
+      document.body.classList.remove('lb-open');
+    }
+    shots.forEach(function (b, i) {
+      b.addEventListener('click', function () { openLb(i); });
+    });
+    var closeBtn = $('#lbClose'), prevBtn = $('#lbPrev'), nextBtn = $('#lbNext');
+    if (closeBtn) closeBtn.addEventListener('click', closeLb);
+    if (prevBtn) prevBtn.addEventListener('click', function () { show(idx - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { show(idx + 1); });
+    lb.addEventListener('click', function (e) { if (e.target === lb) closeLb(); });
+    document.addEventListener('keydown', function (e) {
+      if (lb.hidden) return;
+      if (e.key === 'Escape') closeLb();
+      else if (e.key === 'ArrowLeft') show(idx - 1);
+      else if (e.key === 'ArrowRight') show(idx + 1);
+    });
+  }
+
+  /* ---------- обложка встроенной игры ---------- */
+  var cover = $('#playCover');
+  var playStart = $('#playStart');
+  if (cover && playStart) {
+    var frame = cover.parentElement.querySelector('iframe');
+    playStart.addEventListener('click', function () {
+      cover.classList.add('hidden');
+      if (frame) { try { frame.focus(); } catch (e) {} }
+    });
+  }
 })();
 </script>
 </body>

@@ -253,7 +253,7 @@ function newState() {
     stickerInv: {},       // stickerId -> count
     miscInv: {},          // граффити/нашивки/брелоки/значки: id -> count
     applied: {},          // key предмета -> [{ id, x, y, rot }]
-    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: DEFAULT_ADMIN_HASH },
+    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: DEFAULT_ADMIN_HASH, granted: null },
     floats: {},           // key -> float (для экземпляров, опционально)
     caseStock: {},        // caseId -> count
     keyStock: {},         // caseId -> count
@@ -344,6 +344,11 @@ function mergeSave(s, defaults) {
     out.playerId = genPlayerId();
   }
   if (!out.admin.passHash) out.admin.passHash = DEFAULT_ADMIN_HASH;
+  /* доступ к админке по одноразовому коду (простая сборка): код и время активации */
+  if (out.admin.granted && (typeof out.admin.granted !== 'object' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(String(out.admin.granted.code || '')))) {
+    out.admin.granted = null;
+  }
+  if (!out.admin.granted) out.admin.granted = null;
   /* старые шансы были множителями (×1 = честно) — переводим в проценты/веса */
   if (!s.admin || s.admin.chancesV !== 2) {
     const oldCh = (s.admin && s.admin.chances) || {};
