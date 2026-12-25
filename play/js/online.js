@@ -39,7 +39,10 @@ window.GameOnline = (() => {
   const D_PROMO_REDEEM = 'cs2tycoon-promo-redeem-v1:';
   const K_PROMOS = 'cs2tycoon_admin_promos_v1';
   const CMD_RE = /^[a-z0-9_-]{6,40}$/i;
-  const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+  /* коды — ровно 12 алфавитно-цифровых символов, без дефиса */
+  const CODE_RE = /^[A-Z0-9]{12}$/;
+  /* старые одноразовые коды доступа XXXX-XXXX ещё читаем из сети, но новые не создаём */
+  const GRANT_CODE_RE = /^(?:[A-Z0-9]{12}|[A-Z0-9]{4}-[A-Z0-9]{4})$/;
   const INV_MAX = 400;
 
   let lastPublish = 0;
@@ -387,9 +390,14 @@ window.GameOnline = (() => {
      Код одноразовый: если redeem уже есть — код использован. */
 
   function normCode(v) {
+    const s = String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return CODE_RE.test(s) ? s : '';
+  }
+  /* код доступа: новый — 12 символов; старый формат XXXX-XXXX тоже принимаем */
+  function normGrantCode(v) {
     let s = String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (s.length === 8) s = s.slice(0, 4) + '-' + s.slice(4);
-    return CODE_RE.test(s) ? s : '';
+    return GRANT_CODE_RE.test(s) ? s : '';
   }
   function genCode() {
     const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -397,15 +405,15 @@ window.GameOnline = (() => {
     let rnd = null;
     try {
       if (window.crypto && window.crypto.getRandomValues) {
-        rnd = new Uint32Array(8);
+        rnd = new Uint32Array(12);
         window.crypto.getRandomValues(rnd);
       }
     } catch (e) { rnd = null; }
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const v = rnd ? rnd[i] : Math.floor(Math.random() * 4294967296);
       s += abc[v % abc.length];
     }
-    return s.slice(0, 4) + '-' + s.slice(4);
+    return s;
   }
 
   function verifyEv(ev) {
@@ -426,7 +434,7 @@ window.GameOnline = (() => {
       const d = tagD(ev);
       if (!d.startsWith(D_GRANT)) continue;
       const code = d.slice(D_GRANT.length);
-      if (!CODE_RE.test(code)) continue;
+      if (!GRANT_CODE_RE.test(code)) continue;
       let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
       if (!data || data.t !== 'grant' || data.code !== code) continue;
       const to = String(data.to || '');
@@ -446,7 +454,7 @@ window.GameOnline = (() => {
       const d = tagD(ev);
       if (!d.startsWith(D_REDEEM)) continue;
       const code = d.slice(D_REDEEM.length);
-      if (!CODE_RE.test(code)) continue;
+      if (!GRANT_CODE_RE.test(code)) continue;
       let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
       if (!data || data.t !== 'redeem' || data.code !== code) continue;
       const by = String(data.by || '');
@@ -522,8 +530,8 @@ window.GameOnline = (() => {
       if (c && Array.isArray(c.grants)) {
         return {
           at: Number(c.at) || 0,
-          grants: c.grants.filter(g => g && CODE_RE.test(String(g.code || ''))).map(g => ({ code: String(g.code), to: ID_RE.test(String(g.to || '')) ? String(g.to) : '', at: Number(g.at) || 0 })),
-          redeems: (Array.isArray(c.redeems) ? c.redeems : []).filter(r => r && CODE_RE.test(String(r.code || ''))).map(r => ({ code: String(r.code), by: String(r.by || ''), at: Number(r.at) || 0 })),
+          grants: c.grants.filter(g => g && GRANT_CODE_RE.test(String(g.code || ''))).map(g => ({ code: String(g.code), to: ID_RE.test(String(g.to || '')) ? String(g.to) : '', at: Number(g.at) || 0 })),
+          redeems: (Array.isArray(c.redeems) ? c.redeems : []).filter(r => r && GRANT_CODE_RE.test(String(r.code || ''))).map(r => ({ code: String(r.code), by: String(r.by || ''), at: Number(r.at) || 0 })),
         };
       }
     } catch (e) {}
@@ -546,7 +554,7 @@ window.GameOnline = (() => {
     to = String(to == null ? '' : to).trim();
     if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
     if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
-    if (!CODE_RE.test(code)) return { ok: false, error: 'Код должен быть вида XXXX-XXXX' };
+    if (!CODE_RE.test(code)) return { ok: false, error: 'Код должен быть из 12 символов (A–Z, 0–9)' };
     if (to && !ID_RE.test(to)) return { ok: false, error: 'ID игрока — 6 цифр' };
     if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
     const sk = devSecret();
@@ -585,8 +593,8 @@ window.GameOnline = (() => {
 
   /* найти grant и redeem по конкретному коду */
   async function findGrant(code) {
-    code = normCode(code);
-    if (!CODE_RE.test(code)) return { online: true, grant: null, redeem: null, error: 'format' };
+    code = normGrantCode(code);
+    if (!GRANT_CODE_RE.test(code)) return { online: true, grant: null, redeem: null, error: 'format' };
     const res = await queryEvents([
       { kinds: [KIND_GRANT], authors: [ADMIN_PUB], '#d': [D_GRANT + code] },
       { kinds: [KIND_GRANT], '#d': [D_REDEEM + code] },
@@ -629,8 +637,8 @@ window.GameOnline = (() => {
 
   /* активация одноразового кода игроком (простая сборка) */
   async function redeemCode(code) {
-    code = normCode(code);
-    if (!CODE_RE.test(code)) return { ok: false, msg: 'Код должен быть вида XXXX-XXXX' };
+    code = normGrantCode(code);
+    if (!GRANT_CODE_RE.test(code)) return { ok: false, msg: 'Код должен быть из 12 символов (A–Z, 0–9)' };
     if (!hasNostr()) return { ok: false, msg: 'Нет модуля Nostr' };
     const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
     if (!online) return { ok: false, msg: 'Нужен интернет: код проверяется через релеи Nostr' };
@@ -1050,7 +1058,7 @@ window.GameOnline = (() => {
      затем вызывающий код начисляет награду (только после успешной публикации) */
   async function redeemPromo(code) {
     code = normCode(code);
-    if (!CODE_RE.test(code)) return { ok: false, msg: 'Код должен быть вида XXXX-XXXX' };
+    if (!CODE_RE.test(code)) return { ok: false, msg: 'Код должен быть из 12 символов (A–Z, 0–9)' };
     if (!hasNostr()) return { ok: false, msg: 'Нет модуля Nostr' };
     const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
     if (!online) return { ok: false, msg: 'Нужен интернет: промокод проверяется через релеи Nostr' };
@@ -1109,7 +1117,7 @@ window.GameOnline = (() => {
     hasNostr, getSecret, getPub,
     isDevBuild, devPub, adminPub,
     buildSnapshot, publishSnapshot, schedulePublish, fetchBoard,
-    normCode, genCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
+    normCode, normGrantCode, genCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
     publishCommand, fetchCommands, fetchMyCommands, appliedCmds, markCmdApplied,
     KIND_PROMO, KIND_PROMO_REDEEM, sanitizePromoReward, sanitizePromo,
     publishPromo, fetchPromos, fetchMyPromos, findPromo, redeemPromo, readPromoCache, writePromoCache,

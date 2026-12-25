@@ -469,8 +469,8 @@ async function activatePromoCode(rawCode) {
   const O = window.GameOnline;
   const norm = O && O.normCode ? O.normCode(rawCode) : '';
   if (!norm) {
-    toast('Неверный код', 'Код должен быть вида XXXX-XXXX', 'bad');
-    return { ok: false, msg: 'Код должен быть вида XXXX-XXXX' };
+    toast('Неверный код', 'Код должен быть из 12 символов (A–Z, 0–9)', 'bad');
+    return { ok: false, msg: 'Код должен быть из 12 символов (A–Z, 0–9)' };
   }
   const s = G.state;
   if (s.usedPromos && s.usedPromos[norm]) {
@@ -611,9 +611,9 @@ function renderNotifications() {
     <div class="notif-grid">
       <div class="set-card notif-code-card">
         <h3>${ISVG('gift')}Активировать промокод</h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Введи код вида <b>XXXX-XXXX</b>. Личные промокоды от администратора приходят сюда автоматически — их можно активировать кнопкой в уведомлении.</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Введи код из <b>12 символов</b> (буквы и цифры, без дефиса). Личные промокоды от администратора приходят сюда автоматически — их можно активировать кнопкой в уведомлении.</p>
         <div class="admin-row">
-          <input class="admin-input notif-code-in" id="notif-code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false">
+          <input class="admin-input notif-code-in" id="notif-code" placeholder="XXXXXXXXXXXX" maxlength="12" autocomplete="off" spellcheck="false">
           <button class="btn primary" id="notif-code-go">Активировать</button>
         </div>
         <div class="admin-lock-err" id="notif-code-err"></div>
@@ -636,7 +636,7 @@ function renderNotifications() {
     if (!goBtn || goBtn.disabled) return;
     const O = window.GameOnline;
     const code = O && O.normCode ? O.normCode(inp ? inp.value : '') : '';
-    if (!code) { if (err) err.textContent = 'Код должен быть вида XXXX-XXXX'; return; }
+    if (!code) { if (err) err.textContent = 'Код должен быть из 12 символов (A–Z, 0–9)'; return; }
     if (err) err.textContent = '';
     goBtn.disabled = true;
     const old = goBtn.textContent;
@@ -649,8 +649,8 @@ function renderNotifications() {
   };
   if (inp) {
     inp.oninput = () => {
-      const v = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      inp.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      const v = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      inp.value = v;
       if (err) err.textContent = '';
     };
     inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
@@ -7759,12 +7759,12 @@ function adminCodeLockHtml() {
     <h2>Доступ к админ-панели</h2>
     <p class="muted">Панель открывается по одноразовому коду от разработчика. Один код — одна активация: после использования нужен новый.</p>
     <div class="admin-lock-row">
-      <input class="admin-input adm-code-in" id="adm-code" placeholder="XXXX-XXXX" autocomplete="off" maxlength="9" spellcheck="false">
+      <input class="admin-input adm-code-in" id="adm-code" placeholder="XXXXXXXXXXXX" autocomplete="off" maxlength="12" spellcheck="false">
       <button class="btn primary" id="adm-code-go">Активировать</button>
     </div>
     <div class="admin-lock-err" id="adm-code-err"></div>
     <div class="admin-code-auto" id="adm-code-auto"><i></i><span id="adm-code-status">Проверяю, есть ли разрешение для ID ${G.state.playerId}…</span></div>
-    <div class="admin-lock-hint">Код вида <b>XXXX-XXXX</b> выдаёт разработчик. Если он разрешил доступ твоему ID — код активируется сам при открытии панели. Нужен интернет.</div>
+    <div class="admin-lock-hint">Код из <b>12 символов</b> (буквы и цифры, без дефиса) выдаёт разработчик. Если он разрешил доступ твоему ID — код активируется сам при открытии панели. Нужен интернет.</div>
   </div>`;
 }
 
@@ -7801,9 +7801,9 @@ function bindAdminCodeLock() {
   const err = document.querySelector('#adm-code-err');
   const submit = async () => {
     if (!inp || adminCodeState.manualBusy) return;
-    const code = (O && O.normCode) ? O.normCode(inp.value) : '';
+    const code = (O && O.normGrantCode) ? O.normGrantCode(inp.value) : ((O && O.normCode) ? O.normCode(inp.value) : '');
     if (err) err.textContent = '';
-    if (!code) { adminCodeFail('Код должен быть вида XXXX-XXXX'); return; }
+    if (!code) { adminCodeFail('Код должен быть из 12 символов (A–Z, 0–9)'); return; }
     if (!O || !O.redeemCode) { adminCodeFail('Модуль доступа недоступен'); return; }
     adminCodeState.manualBusy = true;
     adminCodeButtons();
@@ -7826,8 +7826,8 @@ function bindAdminCodeLock() {
   if (go) go.onclick = submit;
   if (inp) {
     inp.oninput = () => {
-      const v = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      inp.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      const v = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      inp.value = v;
       if (err) err.textContent = '';
     };
     inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
@@ -8082,6 +8082,7 @@ async function loadDevCommands() {
   }
   devUI.cmdsAt = Date.now();
   renderDevCmdLog();
+  devRefreshIdPicks();
 }
 
 async function devSendCommand(toId, op, payload, label) {
@@ -8127,13 +8128,17 @@ function adminDevCardsHtml() {
       <!-- ДОСТУПЫ И КОДЫ (только версия разработчика) -->
       <div class="set-card admin-wide dev-card" id="dev-codes-card">
         <h3><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l9 9M17 17l2-2M14 14l2-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Доступы и коды <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Одноразовый код открывает игроку простую админ-панель. Код подписывается твоим ключом администратора и публикуется в релеи Nostr; после активации игроком он помечается использованным. Если указать ID — код активируется у игрока сам при открытии админки.</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Одноразовый код из 12 символов открывает игроку простую админ-панель. Код подписывается твоим ключом администратора и публикуется в релеи Nostr; после активации игроком он помечается использованным. Если указать ID — код активируется у игрока сам при открытии админки.</p>
         <div class="admin-row">
-          <input class="admin-input dev-code-in" id="dev-code-val" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false">
+          <input class="admin-input dev-code-in" id="dev-code-val" placeholder="XXXXXXXXXXXX" maxlength="12" autocomplete="off" spellcheck="false">
           <button class="btn ghost" id="dev-code-new">Новый код</button>
         </div>
         <div class="admin-row" style="margin-top:8px">
-          <input class="admin-input" id="dev-code-to" placeholder="ID игрока (6 цифр) или пусто — любой" maxlength="6" inputmode="numeric" autocomplete="off">
+          <div class="dev-idpick">
+            <input class="admin-input" id="dev-code-to" placeholder="ID игрока (или пусто — любой)" maxlength="6" inputmode="numeric" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dev-code-to-list" aria-autocomplete="list">
+            <button type="button" class="dev-idpick-btn" data-idpick-toggle="dev-code-to" title="Все игроки: ID и ник">Все ▾</button>
+            <div class="dev-idpick-list" id="dev-code-to-list" role="listbox"></div>
+          </div>
           <button class="btn primary" id="dev-code-send">Создать и выдать</button>
         </div>
         <div class="admin-lock-err" id="dev-code-err"></div>
@@ -8189,14 +8194,18 @@ function promoCardHtml() {
       <!-- ПРОМОКОДЫ (только версия разработчика) -->
       <div class="set-card admin-wide dev-card" id="dev-promo-card">
         <h3><svg viewBox="0 0 24 24"><path d="M4 11h16v9H4z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 7.6h18V11H3zM12 7.6V20" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.6S11 3.6 8.8 3.6a2.2 2.2 0 0 0 0 4.4M12 7.6s1-4 3.2-4a2.2 2.2 0 0 1 0 4.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Промокоды <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Создай код <b>XXXX-XXXX</b> или нажми «Новый код», выбери награды — в том числе <b>Gold Pass (батл-пасс)</b>. Укажи ID игрока: код придёт ему в уведомления, и он активирует его там одной кнопкой. Оставь ID пустым — код станет общим (его можно показать всем или включить в уведомления всем игрокам).</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Создай код из <b>12 символов</b> (буквы и цифры, без дефиса) или нажми «Новый код», выбери награды — в том числе <b>Gold Pass (батл-пасс)</b>. Укажи ID игрока: код придёт ему в уведомления, и он активирует его там одной кнопкой. Оставь ID пустым — код станет общим (его можно показать всем или включить в уведомления всем игрокам).</p>
         <div class="admin-row">
-          <input class="admin-input dev-code-in" id="dev-promo-code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" value="${adminEsc(d.code || '')}">
+          <input class="admin-input dev-code-in" id="dev-promo-code" placeholder="XXXXXXXXXXXX" maxlength="12" autocomplete="off" spellcheck="false" value="${adminEsc(d.code || '')}">
           <button class="btn ghost" id="dev-promo-new">Новый код</button>
           <button class="btn ghost" id="dev-promo-copy">Копировать</button>
         </div>
         <div class="admin-row" style="margin-top:8px">
-          <input class="admin-input" id="dev-promo-to" placeholder="ID игрока (6 цифр) или пусто — общий" maxlength="6" inputmode="numeric" autocomplete="off" value="${adminEsc(d.to || '')}">
+          <div class="dev-idpick">
+            <input class="admin-input" id="dev-promo-to" placeholder="ID игрока (или пусто — общий)" maxlength="6" inputmode="numeric" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dev-promo-to-list" aria-autocomplete="list" value="${adminEsc(d.to || '')}">
+            <button type="button" class="dev-idpick-btn" data-idpick-toggle="dev-promo-to" title="Все игроки: ID и ник">Все ▾</button>
+            <div class="dev-idpick-list" id="dev-promo-to-list" role="listbox"></div>
+          </div>
           <button class="btn ghost small" id="dev-promo-me" title="Подставить мой ID">Мой ID</button>
         </div>
         <div class="admin-row" style="margin-top:8px">
@@ -8435,6 +8444,7 @@ async function loadDevPromos(force) {
   devUI.promosOnline = !!res.online;
   devUI.promosAt = Date.now();
   renderDevPromoList();
+  devRefreshIdPicks();
 }
 
 function bindPromoCard() {
@@ -8477,8 +8487,8 @@ function bindPromoCard() {
   };
   const sync = () => {
     if (codeIn) {
-      const v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      codeIn.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      const v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      codeIn.value = v;
       d.code = codeIn.value;
     }
     if (toIn) { toIn.value = String(toIn.value || '').replace(/\D/g, '').slice(0, 6); d.to = toIn.value; }
@@ -8552,7 +8562,7 @@ function bindPromoCard() {
     sync();
     let code = O.normCode ? O.normCode(d.code) : '';
     if (!code) code = O.genCode ? O.genCode() : '';
-    if (!code) { if (errBox) errBox.textContent = 'Код должен быть вида XXXX-XXXX'; return; }
+    if (!code) { if (errBox) errBox.textContent = 'Код должен быть из 12 символов (A–Z, 0–9)'; return; }
     d.code = code;
     if (codeIn) codeIn.value = code;
     const to = String(d.to || '').trim();
@@ -8654,6 +8664,125 @@ function devPromoToPlayer(id) {
   toast('ID подставлен в промокод', 'Выбери награды в карточке «Промокоды» и нажми «Создать промокод»', 'info');
 }
 
+/* ---------- выбор ID игрока: все доступные ID и ники ---------- */
+function devIdChoices() {
+  const players = Array.isArray(devUI.players) ? devUI.players : [];
+  const nameById = {};
+  players.forEach(p => {
+    const id = String(p && p.id || '');
+    if (!/^\d{6}$/.test(id)) return;
+    const nm = String((p && p.name) || '').trim();
+    if (nm) nameById[id] = nm;
+  });
+  const out = [], seen = {};
+  const add = (id, name, note) => {
+    id = String(id == null ? '' : id).trim();
+    if (!/^\d{6}$/.test(id) || seen[id]) return;
+    seen[id] = true;
+    const nm = String(name == null ? '' : name).trim() || nameById[id] || 'Игрок без ника';
+    out.push({ id, name: nm, note: note || '' });
+  };
+  const myId = String(G.state.playerId || '');
+  const myName = (G.state.profile && G.state.profile.name) || 'Ты';
+  add(myId, nameById[myId] || myName, 'это ты');
+  players.forEach(p => { if (p && p.id) add(p.id, p.name, ''); });
+  (devUI.grants || []).forEach(g => { if (g && g.to) add(g.to, '', 'из кодов доступа'); });
+  (devUI.promos || []).forEach(p => { if (p && p.to) add(p.to, '', 'из промокодов'); });
+  (devUI.cmds || []).forEach(c => { if (c && c.to) add(c.to, '', 'из команд'); });
+  return out;
+}
+
+function devIdPickEmptyLabel(input) {
+  return input && input.id === 'dev-promo-to'
+    ? 'Общий промокод — без привязки к игроку'
+    : 'Любой игрок — код без привязки к ID';
+}
+
+function devRenderIdList(input, showAll) {
+  if (!input || !input.isConnected) return;
+  const list = document.getElementById(input.id + '-list');
+  if (!list) return;
+  const q = String(input.value || '').replace(/\D/g, '');
+  const filterOn = !showAll && q.length > 0;
+  const choices = devIdChoices();
+  const shown = filterOn ? choices.filter(c => c.id.indexOf(q) === 0) : choices;
+  let html = '';
+  if (!q) {
+    html += `<button type="button" class="dev-idpick-opt dev-idpick-any${input.value ? '' : ' on'}" data-idpick-val=""><b>—</b><span>${adminEsc(devIdPickEmptyLabel(input))}</span></button>`;
+  }
+  html += shown.map(c => `<button type="button" class="dev-idpick-opt${input.value === c.id ? ' on' : ''}" data-idpick-val="${c.id}">
+      <b>${adminEsc(c.id)}</b>
+      <span>${adminEsc(c.name)}${c.note ? ` <em>· ${adminEsc(c.note)}</em>` : ''}</span>
+    </button>`).join('');
+  if (!shown.length) {
+    html += `<div class="muted dev-idpick-empty">Игрок с ID «${adminEsc(q)}» не найден. Можно ввести ID вручную.</div>`;
+  } else if (filterOn && choices.length > shown.length) {
+    html += `<div class="muted dev-idpick-empty">Найдено: ${shown.length} из ${choices.length}. <button type="button" class="dev-idpick-all" data-idpick-all="1">Показать всех</button></div>`;
+  }
+  list.innerHTML = html;
+  list.querySelectorAll('[data-idpick-val]').forEach(b => b.onclick = () => {
+    input.value = b.dataset.idpickVal || '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    try { input.focus(); } catch (e) {}
+    const wrap = input.closest('.dev-idpick');
+    if (wrap) { wrap.classList.remove('open'); input.setAttribute('aria-expanded', 'false'); }
+  });
+  const allBtn = list.querySelector('[data-idpick-all]');
+  if (allBtn) allBtn.onclick = e => {
+    if (e) e.stopPropagation();
+    const wrap = input.closest('.dev-idpick');
+    if (wrap) wrap._showAll = true;
+    devRenderIdList(input, true);
+  };
+}
+
+let devIdPickDocBound = false;
+function devBindIdPicker(input) {
+  if (!input) return;
+  const wrap = input.closest('.dev-idpick');
+  if (!wrap) return;
+  const btn = wrap.querySelector('[data-idpick-toggle]');
+  const close = () => { wrap.classList.remove('open'); input.setAttribute('aria-expanded', 'false'); };
+  const open = showAll => {
+    wrap._showAll = !!showAll;
+    devRenderIdList(input, !!showAll);
+    wrap.classList.add('open');
+    input.setAttribute('aria-expanded', 'true');
+  };
+  input.addEventListener('focus', () => open(true));
+  input.addEventListener('input', () => open(false));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowDown' && !wrap.classList.contains('open')) { e.preventDefault(); open(true); }
+  });
+  if (btn) {
+    btn.addEventListener('mousedown', e => { e.preventDefault(); });
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      if (wrap.classList.contains('open')) close(); else open(true);
+    });
+  }
+  if (!devIdPickDocBound) {
+    devIdPickDocBound = true;
+    document.addEventListener('click', e => {
+      document.querySelectorAll('#p-admin .dev-idpick.open').forEach(w => {
+        if (w.contains(e.target)) return;
+        w.classList.remove('open');
+        const inp = w.querySelector('input');
+        if (inp) inp.setAttribute('aria-expanded', 'false');
+      });
+    });
+  }
+}
+
+function devRefreshIdPicks() {
+  document.querySelectorAll('#p-admin .dev-idpick.open').forEach(wrap => {
+    const inp = wrap.querySelector('input');
+    if (inp) devRenderIdList(inp, !!wrap._showAll);
+  });
+}
+
 function renderDevGrantsList() {
   const list = document.querySelector('#dev-codes-list');
   if (!list) return;
@@ -8698,6 +8827,7 @@ async function loadDevGrants(force) {
   devUI.grantsOnline = !!res.online;
   devUI.grantsAt = Date.now();
   renderDevGrantsList();
+  devRefreshIdPicks();
 }
 
 function devInvHtml(p) {
@@ -9043,6 +9173,7 @@ async function loadDevPlayers(force) {
   devUI.playersAt = Date.now();
   if (status) status.textContent = res.online ? `Игроков: ${devUI.players.length} · онлайн` : `Нет сети · показан кэш (${devUI.players.length})`;
   renderDevPlayersList();
+  devRefreshIdPicks();
 }
 
 async function devGrantToPlayer(toId) {
@@ -9085,14 +9216,16 @@ function bindDevCards() {
   const resBox = document.querySelector('#dev-code-result');
   if (codeIn) {
     codeIn.oninput = () => {
-      const v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      codeIn.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      const v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      codeIn.value = v;
       if (errBox) errBox.textContent = '';
     };
   }
   if (toIn) {
     toIn.oninput = () => { toIn.value = String(toIn.value || '').replace(/\D/g, '').slice(0, 6); };
   }
+  devBindIdPicker(toIn);
+  devBindIdPicker(document.querySelector('#dev-promo-to'));
   const newBtn = document.querySelector('#dev-code-new');
   if (newBtn) newBtn.onclick = () => {
     if (!O || !O.genCode) return;
@@ -9105,7 +9238,7 @@ function bindDevCards() {
     const typed = codeIn && codeIn.value.trim();
     let code = typed ? ((O.normCode && O.normCode(typed)) || '') : O.genCode();
     if (!typed && codeIn) codeIn.value = code;
-    if (!code) { if (errBox) errBox.textContent = 'Код должен быть вида XXXX-XXXX'; return; }
+    if (!code) { if (errBox) errBox.textContent = 'Код должен быть из 12 символов (A–Z, 0–9)'; return; }
     const to = String(toIn && toIn.value || '').trim();
     if (to && !/^\d{6}$/.test(to)) { if (errBox) errBox.textContent = 'ID игрока — 6 цифр (например, 000001)'; return; }
     if ((devUI.grants || []).some(g => g.code === code)) {
