@@ -6704,9 +6704,10 @@ function adminApplyGrant(code, at) {
   ad.granted = { code: String(code || ''), at: Number(at) || Date.now() };
   saveGame();
 }
-/* доступ к разделам: у разработчика — после пароля, у игрока — по активированному коду */
+/* доступ к разделам: у разработчика — открыт сразу и навсегда (без пароля),
+   у игрока простой сборки — по активированному одноразовому коду */
 function adminHasAccess() {
-  return adminIsDev() ? adminUnlocked : !!adminGrant();
+  return adminIsDev() ? true : !!adminGrant();
 }
 
 /* ввод пароля: русская раскладка переводится в латиницу, регистр не важен,
@@ -7216,9 +7217,8 @@ function renderAdmin() {
       <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
       <div>
         <b>Версия разработчика</b>
-        <span>Полная панель: коды доступа, инвентари игроков и все разделы. Пароль спрашивается заново при каждом входе. ID: <b>${st.playerId}</b>.</span>
+        <span>Полная панель открыта сразу и навсегда: коды доступа, инвентари игроков и все разделы. ID: <b>${st.playerId}</b>.</span>
       </div>
-      <button class="btn ghost small" id="adm-lock" style="margin-left:auto">Заблокировать</button>
     </div>`
     : `<div class="admin-banner admin-banner-grant">
       <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
@@ -7417,9 +7417,6 @@ function renderAdmin() {
         <p class="muted" style="font-size:11.5px;margin-top:8px">Только версия разработчика: номер можно изменить вручную (например, <b>000001</b>). Прогресс сохранится, рейтинг перепубликуется с новым ID.</p>`
         : `<p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>`}
       </div>
-
-      <!-- ПАРОЛЬ (только версия разработчика) -->
-      ${dev ? adminPasswordCardHtml() : ''}
 
       <!-- ИМПОРТ -->
       <div class="set-card admin-wide">
