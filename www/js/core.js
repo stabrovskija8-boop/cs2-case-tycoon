@@ -301,6 +301,9 @@ function newState() {
     },
     recent: [],           // последние дропы
     createdAt: Date.now(),
+    notifications: [],    // уведомления: промокоды и подарки администратора
+    usedPromos: {},       // code -> timestamp (активированные промокоды)
+    promosSeen: {},       // code -> timestamp (о каких промокодах уже уведомили)
   };
 }
 
@@ -416,6 +419,9 @@ function mergeSave(s, defaults) {
   if (!out.bp || typeof out.bp !== 'object') out.bp = { claimed: {}, premium: false };
   if (!out.bp.claimed || typeof out.bp.claimed !== 'object') out.bp.claimed = {};
   if (typeof out.bp.premium !== 'boolean') out.bp.premium = false;
+  if (!Array.isArray(out.notifications)) out.notifications = [];
+  if (!out.usedPromos || typeof out.usedPromos !== 'object') out.usedPromos = {};
+  if (!out.promosSeen || typeof out.promosSeen !== 'object') out.promosSeen = {};
   return out;
 }
 

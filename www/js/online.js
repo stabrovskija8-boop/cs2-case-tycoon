@@ -32,6 +32,12 @@ window.GameOnline = (() => {
   const D_CMD = 'cs2tycoon-cmd-v1:';
   const K_APPLIED = 'cs2tycoon_applied_cmds';
   const K_CMDS = 'cs2tycoon_admin_cmds_v1';
+  /* промокоды администратора (kind 30081) и их активации игроками (kind 30082) */
+  const KIND_PROMO = 30081;
+  const KIND_PROMO_REDEEM = 30082;
+  const D_PROMO = 'cs2tycoon-promo-v1:';
+  const D_PROMO_REDEEM = 'cs2tycoon-promo-redeem-v1:';
+  const K_PROMOS = 'cs2tycoon_admin_promos_v1';
   const CMD_RE = /^[a-z0-9_-]{6,40}$/i;
   const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
   const INV_MAX = 400;
@@ -827,6 +833,253 @@ window.GameOnline = (() => {
       .sort((a, b) => a.at - b.at);
   }
 
+  /* ---------- промокоды (kind 30081) и активации (kind 30082) ----------
+     Промокод создаёт и подписывает ключ администратора (только dev-сборка).
+     Внутри — произвольный набор наград: деньги, Gold Pass (батл-пасс),
+     скин, кейсы, ключи, контейнеры, агенты, музыка, наклейки.
+     to — ID игрока (персональный код) или пусто (общий). Активация —
+     отдельное событие, подписанное ключом игрока: так код нельзя
+     использовать дважды (или больше maxUses раз). */
+  function sanitizePromoReward(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const out = {};
+    let any = false;
+    const money = Math.round(Number(r.money) || 0);
+    if (isFinite(money) && money > 0) { out.money = Math.min(1000000000000, money); any = true; }
+    if (r.bp) { out.bp = true; any = true; }
+    if (r.item && typeof r.item === 'object') {
+      const id = String(r.item.id || '');
+      const it = G && G.items && G.items.get(id);
+      if (it) {
+        const qty = Math.max(1, Math.min(999, Math.round(Number(r.item.qty) || 1)));
+        const wear = /^(FN|MW|FT|WW|BS)$/.test(String(r.item.wear || '')) ? String(r.item.wear) : 'FT';
+        out.item = { id, qty, wear, st: !!r.item.st };
+        any = true;
+      }
+    }
+    const stickers = Math.max(0, Math.min(999, Math.round(Number(r.stickers) || 0)));
+    if (stickers > 0) { out.stickers = stickers; any = true; }
+    const pair = (key, check) => {
+      const v = r[key];
+      if (!v || typeof v !== 'object') return;
+      const id = String(v.id || '');
+      if (!check(id)) return;
+      const qty = Math.max(1, Math.min(999, Math.round(Number(v.qty) || 1)));
+      out[key] = { id, qty };
+      any = true;
+    };
+    pair('case', id => !!(G && G.cases && G.cases.get(id)));
+    pair('key', id => !!(G && G.cases && G.cases.get(id)));
+    pair('container', id => {
+      try { return typeof containerById === 'function' && !!containerById(id); } catch (e) { return false; }
+    });
+    pair('agent', id => !!(G && G.agentMap && G.agentMap.get(id)));
+    pair('music', id => !!(G && G.musicMap && G.musicMap.get(id)));
+    return any ? out : null;
+  }
+
+  function sanitizePromo(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const code = normCode(raw.code);
+    if (!code) return null;
+    const to = String(raw.to == null ? '' : raw.to).trim();
+    if (to && !ID_RE.test(to)) return null;
+    const maxUses = to ? 1 : Math.max(1, Math.min(100, Math.round(Number(raw.maxUses) || 1)));
+    let expiresAt = raw.expiresAt == null || raw.expiresAt === '' ? null : Number(raw.expiresAt);
+    if (expiresAt != null && (!isFinite(expiresAt) || expiresAt <= 0)) expiresAt = null;
+    const reward = sanitizePromoReward(raw.reward);
+    if (!reward) return null;
+    const note = String(raw.note == null ? '' : raw.note).replace(/[<>]/g, '').slice(0, 120);
+    const notify = raw.notify == null ? true : !!raw.notify;
+    const revoked = !!raw.revoked;
+    const at = Number(raw.at) || 0;
+    return { v: 1, t: 'promo', code, to, maxUses, expiresAt, notify, note, reward, revoked, at };
+  }
+
+  function parsePromoEvents(events) {
+    const out = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_PROMO) continue;
+      if (String(ev.pubkey || '').toLowerCase() !== ADMIN_PUB) continue;
+      if (!verifyEv(ev)) continue;
+      const d = tagD(ev);
+      if (!d.startsWith(D_PROMO)) continue;
+      const code = d.slice(D_PROMO.length);
+      if (!CODE_RE.test(code)) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || data.t !== 'promo' || data.code !== code) continue;
+      const p = sanitizePromo(Object.assign({}, data, {
+        code,
+        at: Number(data.at) || (Number(ev.created_at) * 1000) || 0,
+      }));
+      if (!p) continue;
+      const prev = out.get(code);
+      if (!prev || p.at >= prev.at) out.set(code, p);
+    }
+    return out;
+  }
+
+  function parsePromoRedeems(events) {
+    const out = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_PROMO_REDEEM) continue;
+      if (!verifyEv(ev)) continue;
+      const d = tagD(ev);
+      if (!d.startsWith(D_PROMO_REDEEM)) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || data.t !== 'promo-redeem') continue;
+      const code = String(data.code || '');
+      const by = String(data.by || '');
+      if (!CODE_RE.test(code) || !ID_RE.test(by)) continue;
+      if (d !== D_PROMO_REDEEM + code + ':' + by) continue;
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      const key = code + ':' + by;
+      const prev = out.get(key);
+      if (!prev || at < prev.at) out.set(key, { code, by, at, ev });
+    }
+    return out;
+  }
+
+  function readPromoCache() {
+    try {
+      const c = JSON.parse(lsGet(K_PROMOS, 'null'));
+      if (c && Array.isArray(c.promos)) {
+        return {
+          at: Number(c.at) || 0,
+          promos: c.promos.filter(p => p && CODE_RE.test(String(p.code || ''))).map(p => sanitizePromo(p)).filter(Boolean),
+          redeems: (Array.isArray(c.redeems) ? c.redeems : []).filter(r => r && CODE_RE.test(String(r.code || '')) && ID_RE.test(String(r.by || '')))
+            .map(r => ({ code: String(r.code), by: String(r.by), at: Number(r.at) || 0 })),
+        };
+      }
+    } catch (e) {}
+    return { at: 0, promos: [], redeems: [] };
+  }
+  function writePromoCache(promos, redeems) {
+    try {
+      lsSet(K_PROMOS, JSON.stringify({
+        at: Date.now(),
+        promos: (promos || []).slice(0, 300).map(p => sanitizePromo(p)).filter(Boolean),
+        redeems: (redeems || []).slice(0, 1000).map(r => ({ code: r.code, by: r.by, at: r.at || 0 })),
+      }));
+    } catch (e) {}
+  }
+
+  /* опубликовать промокод (только версия разработчика) */
+  async function publishPromo(input) {
+    if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
+    if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
+    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
+    const now = Date.now();
+    const p = sanitizePromo(Object.assign({}, input || {}, { at: now, revoked: !!(input && input.revoked) }));
+    if (!p) return { ok: false, error: 'Проверь код и состав промокода' };
+    if (!p.revoked && p.expiresAt && p.expiresAt <= now) return { ok: false, error: 'Срок действия уже истёк' };
+    const sk = devSecret();
+    const tags = [['d', D_PROMO + p.code], ['t', 'cs2tycoon-promo']];
+    if (p.to) tags.push(['p', p.to]);
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_PROMO,
+        created_at: Math.floor(p.at / 1000),
+        tags,
+        content: JSON.stringify(p),
+      }, sk);
+    } catch (e) { return { ok: false, error: 'Не удалось подписать: ' + (e && e.message || e) }; }
+    const pub = await publishEvent(ev);
+    if (!pub.ok) return { ok: false, error: 'Не удалось отправить в релеи. Проверь интернет и попробуй ещё раз.' };
+    const c = readPromoCache();
+    writePromoCache([p].concat(c.promos.filter(x => x.code !== p.code)), c.redeems);
+    return { ok: true, code: p.code, at: p.at, promo: p, relays: pub.count };
+  }
+
+  /* все промокоды и их активации (для панели разработчика) */
+  async function fetchPromos() {
+    const res = await queryEvents([
+      { kinds: [KIND_PROMO], authors: [ADMIN_PUB], limit: 500 },
+      { kinds: [KIND_PROMO_REDEEM], '#t': ['cs2tycoon-promo-redeem'], limit: 500 },
+    ]);
+    const c = readPromoCache();
+    if (!res.online) {
+      return { online: false, promos: c.promos, redeems: c.redeems, error: res.error || 'offline' };
+    }
+    const pmap = new Map(c.promos.map(p => [p.code, p]));
+    for (const p of parsePromoEvents(res.events).values()) {
+      const old = pmap.get(p.code);
+      if (!old || p.at >= old.at) pmap.set(p.code, p);
+    }
+    const rmap = new Map(c.redeems.map(r => [r.code + ':' + r.by, r]));
+    for (const r of parsePromoRedeems(res.events).values()) rmap.set(r.code + ':' + r.by, r);
+    const promos = [...pmap.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+    const redeems = [...rmap.values()];
+    writePromoCache(promos, redeems);
+    return { online: true, promos, redeems, error: '' };
+  }
+
+  /* промокоды, которые должны прийти в уведомления этому игроку:
+     персональные (to = мой ID) и общие с notify = true */
+  async function fetchMyPromos() {
+    if (!hasNostr()) return { ok: false, online: false, promos: [] };
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!online) return { ok: false, online: false, promos: [] };
+    const myId = G.state.playerId;
+    const res = await queryEvents([{ kinds: [KIND_PROMO], authors: [ADMIN_PUB], limit: 500 }]);
+    if (!res.online) return { ok: false, online: false, promos: [] };
+    const now = Date.now();
+    const promos = [...parsePromoEvents(res.events).values()].filter(p =>
+      !p.revoked &&
+      (!p.expiresAt || p.expiresAt > now) &&
+      (p.to === myId || (!p.to && p.notify))
+    );
+    return { ok: true, online: true, promos };
+  }
+
+  async function findPromo(code) {
+    code = normCode(code);
+    if (!CODE_RE.test(code)) return { online: true, promo: null, redeems: [], error: 'format' };
+    const res = await queryEvents([
+      { kinds: [KIND_PROMO], authors: [ADMIN_PUB], '#d': [D_PROMO + code] },
+      { kinds: [KIND_PROMO_REDEEM], '#t': ['cs2tycoon-promo-redeem'], limit: 500 },
+    ]);
+    if (!res.online) return { online: false, promo: null, redeems: [], error: res.error || 'offline' };
+    const promo = parsePromoEvents(res.events).get(code) || null;
+    const redeems = [...parsePromoRedeems(res.events).values()].filter(r => r.code === code);
+    return { online: true, promo, redeems, error: '' };
+  }
+
+  /* активация промокода игроком: публикуем подтверждение ключом игрока,
+     затем вызывающий код начисляет награду (только после успешной публикации) */
+  async function redeemPromo(code) {
+    code = normCode(code);
+    if (!CODE_RE.test(code)) return { ok: false, msg: 'Код должен быть вида XXXX-XXXX' };
+    if (!hasNostr()) return { ok: false, msg: 'Нет модуля Nostr' };
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!online) return { ok: false, msg: 'Нужен интернет: промокод проверяется через релеи Nostr' };
+    const myId = G.state.playerId;
+    const r = await findPromo(code);
+    if (!r.online) return { ok: false, msg: 'Не удалось связаться с релеями. Проверь интернет и попробуй ещё раз.' };
+    if (!r.promo || r.promo.revoked) return { ok: false, msg: 'Код не найден или недействителен' };
+    if (r.promo.to && r.promo.to !== myId) return { ok: false, msg: 'Код выдан другому игроку' };
+    if (r.promo.expiresAt && Date.now() > r.promo.expiresAt) return { ok: false, msg: 'Срок действия кода истёк' };
+    if (r.redeems.some(x => x.by === myId)) return { ok: false, msg: 'Этот код уже активирован' };
+    const uses = r.redeems.length;
+    if (r.promo.maxUses > 0 && uses >= r.promo.maxUses) return { ok: false, msg: 'Код уже использован' };
+    const sk = getSecret();
+    if (!sk) return { ok: false, msg: 'Нет ключа игрока' };
+    const now = Date.now();
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_PROMO_REDEEM,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', D_PROMO_REDEEM + code + ':' + myId], ['t', 'cs2tycoon-promo-redeem']],
+        content: JSON.stringify({ v: 1, t: 'promo-redeem', code, by: myId, at: now }),
+      }, sk);
+    } catch (e) { return { ok: false, msg: 'Не удалось подписать подтверждение' }; }
+    const pub = await publishEvent(ev);
+    if (!pub.ok) return { ok: false, msg: 'Нет связи с релеями. Код не потрачен — попробуй ещё раз.' };
+    return { ok: true, code, at: now, promo: r.promo, uses: uses + 1 };
+  }
+
   /* ---------- друзья по ID ---------- */
   function friendsList() {
     try {
@@ -858,6 +1111,8 @@ window.GameOnline = (() => {
     buildSnapshot, publishSnapshot, schedulePublish, fetchBoard,
     normCode, genCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
     publishCommand, fetchCommands, fetchMyCommands, appliedCmds, markCmdApplied,
+    KIND_PROMO, KIND_PROMO_REDEEM, sanitizePromoReward, sanitizePromo,
+    publishPromo, fetchPromos, fetchMyPromos, findPromo, redeemPromo, readPromoCache, writePromoCache,
     friendsList, addFriend, removeFriend,
     readCache, writeCache, clearCache, lastPublishAt,
   };

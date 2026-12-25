@@ -22,6 +22,9 @@ node_modules/
 /build/dev_secret.json
 /CS2 Case Tycoon Dev/
 
+# локальные токены/секреты
+/build/.cf_token
+
 # кэш и мусор
 .DS_Store
 Thumbs.db

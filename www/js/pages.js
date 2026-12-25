@@ -19,7 +19,8 @@ const TITLES = {
   contracts: ['Контракты', 'Пять скинов одной редкости → один выше рангом'],
   wheel: ['Фортуна', 'Колесо удачи: деньги, кейсы и скины'],
   tasks: ['Задания', 'Выполняй и получай награды'],
-  battlepass: ['Батл-пасс', '30 уровней наград: бесплатный и премиум-трек'],
+  battlepass: ['Батл-пасс', '140 уровней наград: бесплатный и премиум-трек Gold Pass'],
+  notif: ['Уведомления', 'Промокоды и подарки от администратора'],
   tops: ['Топы', 'Лучшие игроки сервера — по кейсам, деньгам и дропам'],
   rating: ['Рейтинг', 'Общий рейтинг игроков по богатству · друзья по ID'],
   ach: ['Достижения', 'Список целей: открывай, торгуй, апгрейди — получай награды'],
@@ -173,6 +174,7 @@ function updateNavBadges() {
     const n = Object.values(G.state.keyStock || {}).reduce((a, b) => a + b, 0);
     k.textContent = n || '';
   }
+  updateNotifBadge();
 }
 
 /* ---------- навигация ---------- */
@@ -262,6 +264,421 @@ function copyToClipboard(txt, okMsg) {
   } catch (e) { fallback(); }
 }
 function copyPlayerId() { copyToClipboard(G.state.playerId || '', 'ID скопирован'); }
+
+/* =========================================================
+   УВЕДОМЛЕНИЯ И ПРОМОКОДЫ
+   ========================================================= */
+const NOTIF_BELL = '<svg viewBox="0 0 24 24"><path d="M12 22a2.2 2.2 0 0 0 2.2-2.2h-4.4A2.2 2.2 0 0 0 12 22zm7-6v-5a7 7 0 0 0-5.2-6.8V3.5a1.8 1.8 0 0 0-3.6 0v.7A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>';
+
+function notifList() {
+  if (!Array.isArray(G.state.notifications)) G.state.notifications = [];
+  return G.state.notifications;
+}
+function unreadNotifs() {
+  return notifList().filter(n => n && !n.read).length;
+}
+function updateNotifBadge() {
+  const n = unreadNotifs();
+  const txt = n ? String(n > 99 ? '99+' : n) : '';
+  document.querySelectorAll('#notif-badge, #nav-notif').forEach(el => { el.textContent = txt; });
+  const btn = document.querySelector('.top-quick.top-notif');
+  if (btn) btn.classList.toggle('has-unread', n > 0);
+}
+function notifTime(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!ts || !isFinite(d.getTime())) return '';
+  const now = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return hm;
+  const y = new Date(now.getTime() - 86400000);
+  if (d.toDateString() === y.toDateString()) return 'вчера ' + hm;
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${hm}`;
+}
+function addNotification(entry) {
+  const list = notifList();
+  const e = entry || {};
+  const id = e.id ? String(e.id) : ('n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7));
+  if (list.some(x => x && x.id === id)) return false;
+  list.unshift({
+    id,
+    kind: e.kind === 'promo' ? 'promo' : 'info',
+    code: String(e.code || ''),
+    title: String(e.title || 'Уведомление').slice(0, 140),
+    sub: String(e.sub || '').slice(0, 260),
+    at: Number(e.at) || Date.now(),
+    read: !!e.read,
+    personal: !!e.personal,
+    activated: !!e.activated,
+  });
+  if (list.length > 100) list.length = 100;
+  saveGame();
+  updateNotifBadge();
+  return true;
+}
+function markNotifsRead() {
+  let changed = false;
+  notifList().forEach(x => { if (x && !x.read) { x.read = true; changed = true; } });
+  if (changed) { saveGame(); updateNotifBadge(); }
+}
+
+/* краткое описание награды промокода (общее для игрока и админки) */
+function promoRewardSummary(reward) {
+  const r = reward || {};
+  const out = [];
+  const qtyOf = v => Math.max(1, Math.min(999, Math.round(Number(v) || 1)));
+  const money = Math.round(Number(r.money) || 0);
+  if (money > 0) out.push(fmtMoney(money));
+  if (r.bp) out.push('Gold Pass — батл-пасс');
+  if (r.item && r.item.id) {
+    const it = G.items.get(String(r.item.id));
+    if (it) {
+      const w = wearOf(r.item.wear || 'FT');
+      const q = qtyOf(r.item.qty);
+      out.push(`${it.n}${r.item.st ? ' (StatTrak™)' : ''}${w && w.short ? ' · ' + w.short : ''}${q > 1 ? ' ×' + q : ''}`);
+    }
+  }
+  if (Number(r.stickers) > 0) {
+    const q = qtyOf(r.stickers);
+    out.push(q + ' ' + plural(q, 'случайная наклейка', 'случайные наклейки', 'случайных наклеек'));
+  }
+  if (r.case && r.case.id) {
+    const c = G.cases.get(String(r.case.id));
+    if (c) {
+      const q = qtyOf(r.case.qty);
+      out.push((c.nru || c.n || c.id) + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.key && r.key.id) {
+    const c = G.cases.get(String(r.key.id));
+    if (c) {
+      const q = qtyOf(r.key.qty);
+      out.push((c.keyName || ('Ключ к кейсу «' + (c.nru || c.n || c.id) + '»')) + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.container && r.container.id) {
+    let c = null;
+    try { c = containerById(String(r.container.id)); } catch (e) { c = null; }
+    if (c) {
+      const q = qtyOf(r.container.qty);
+      out.push('Контейнер «' + (c.n || c.id) + '»' + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.agent && r.agent.id) {
+    const a = G.agentMap.get(String(r.agent.id));
+    if (a) {
+      const q = qtyOf(r.agent.qty);
+      out.push('Агент «' + a.n + '»' + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.music && r.music.id) {
+    const m = G.musicMap.get(String(r.music.id));
+    if (m) {
+      const q = qtyOf(r.music.qty);
+      out.push('Музыка «' + m.n + '»' + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  return out;
+}
+
+/* начислить награду промокода игроку; возвращает список выданного */
+function applyPromoReward(reward) {
+  const s = G.state;
+  const r = reward || {};
+  const out = [];
+  const qtyOf = v => Math.max(1, Math.min(999, Math.round(Number(v) || 1)));
+  const money = Math.round(Number(r.money) || 0);
+  if (money > 0) {
+    addMoney(money);
+    out.push(fmtMoney(money));
+  }
+  if (r.bp) {
+    if (!s.bp || typeof s.bp !== 'object') s.bp = { claimed: {}, premium: false };
+    if (!s.bp.claimed || typeof s.bp.claimed !== 'object') s.bp.claimed = {};
+    s.bp.premium = true;
+    out.push('Gold Pass — батл-пасс');
+  }
+  if (r.item && r.item.id) {
+    const it = G.items.get(String(r.item.id));
+    if (it) {
+      const q = qtyOf(r.item.qty);
+      const wear = /^(FN|MW|FT|WW|BS)$/.test(String(r.item.wear || '')) ? String(r.item.wear) : 'FT';
+      for (let i = 0; i < q; i++) addItem(it.id, wear, !!r.item.st, null, null, null);
+      out.push(`${it.n}${r.item.st ? ' (StatTrak™)' : ''}${wear ? ' · ' + wear : ''}${q > 1 ? ' ×' + q : ''}`);
+    }
+  }
+  if (Number(r.stickers) > 0) {
+    const q = qtyOf(r.stickers);
+    const pool = (G.stickers || []).filter(st => st && st.id);
+    for (let i = 0; i < q; i++) {
+      const st = pool[(Math.random() * pool.length) | 0];
+      if (st) addSticker(st.id, 1);
+    }
+    if (pool.length) out.push(q + ' ' + plural(q, 'случайная наклейка', 'случайные наклейки', 'случайных наклеек'));
+  }
+  if (r.case && r.case.id) {
+    const c = G.cases.get(String(r.case.id));
+    if (c) {
+      const q = qtyOf(r.case.qty);
+      s.caseStock[c.id] = (s.caseStock[c.id] || 0) + q;
+      out.push((c.nru || c.n || c.id) + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.key && r.key.id) {
+    const c = G.cases.get(String(r.key.id));
+    if (c) {
+      const q = qtyOf(r.key.qty);
+      s.keyStock[c.id] = (s.keyStock[c.id] || 0) + q;
+      out.push((c.keyName || ('Ключ к кейсу «' + (c.nru || c.n || c.id) + '»')) + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.container && r.container.id) {
+    let c = null;
+    try { c = containerById(String(r.container.id)); } catch (e) { c = null; }
+    if (c) {
+      const q = qtyOf(r.container.qty);
+      s.capsuleStock[c.id] = (s.capsuleStock[c.id] || 0) + q;
+      out.push('Контейнер «' + (c.n || c.id) + '»' + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.agent && r.agent.id) {
+    const a = G.agentMap.get(String(r.agent.id));
+    if (a) {
+      const q = qtyOf(r.agent.qty);
+      s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + q;
+      out.push('Агент «' + a.n + '»' + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  if (r.music && r.music.id) {
+    const m = G.musicMap.get(String(r.music.id));
+    if (m) {
+      const q = qtyOf(r.music.qty);
+      s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + q;
+      out.push('Музыка «' + m.n + '»' + (q > 1 ? ' ×' + q : ''));
+    }
+  }
+  saveGame();
+  try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+  try { updateHeaderStats(); updateNavBadges(); renderProfile(); } catch (e) {}
+  try { const O = window.GameOnline; if (O && O.publishSnapshot) O.publishSnapshot(false); } catch (e) {}
+  return out;
+}
+
+let promoActivating = {};
+async function activatePromoCode(rawCode) {
+  const O = window.GameOnline;
+  const norm = O && O.normCode ? O.normCode(rawCode) : '';
+  if (!norm) {
+    toast('Неверный код', 'Код должен быть вида XXXX-XXXX', 'bad');
+    return { ok: false, msg: 'Код должен быть вида XXXX-XXXX' };
+  }
+  const s = G.state;
+  if (s.usedPromos && s.usedPromos[norm]) {
+    toast('Код уже активирован', norm, 'info');
+    return { ok: false, msg: 'Этот код уже активирован' };
+  }
+  if (promoActivating[norm]) return { ok: false, msg: 'Код уже активируется, подожди…' };
+  if (!O || !O.redeemPromo) {
+    toast('Промокоды недоступны', 'Нет модуля Nostr', 'bad');
+    return { ok: false, msg: 'Промокоды недоступны' };
+  }
+  promoActivating[norm] = true;
+  let res;
+  try { res = await O.redeemPromo(norm); } catch (e) { res = { ok: false, msg: String(e && e.message || e) }; }
+  delete promoActivating[norm];
+  if (!res || !res.ok) {
+    toast('Промокод не активирован', (res && res.msg) || 'Попробуй позже', 'bad');
+    return res || { ok: false, msg: 'Ошибка' };
+  }
+  s.usedPromos = s.usedPromos || {};
+  s.usedPromos[norm] = res.at || Date.now();
+  const parts = applyPromoReward(res.promo && res.promo.reward);
+  notifList().forEach(n => {
+    if (n && n.code === norm) { n.read = true; n.activated = true; }
+  });
+  saveGame();
+  updateNotifBadge();
+  if (currentPage === 'notif') renderNotifications();
+  if (currentPage === 'battlepass') { try { renderBattlepass(); } catch (e) {} }
+  try { Audio2.chime(); } catch (e) {}
+  toast('Промокод активирован!', parts.length ? parts.join(' · ') : 'Награда получена', 'good');
+  return { ok: true, promo: res.promo, parts };
+}
+
+/* добавить уведомление о промокоде, если он адресован этому игроку (или общий с notify) */
+function notifyPromo(p, silent) {
+  if (!p || !p.code || p.revoked) return false;
+  const s = G.state;
+  s.promosSeen = s.promosSeen || {};
+  if (s.promosSeen[p.code]) return false;
+  const mine = p.to === s.playerId;
+  if (!mine && (p.to || !p.notify)) return false;
+  if (s.usedPromos && s.usedPromos[p.code]) return false;
+  s.promosSeen[p.code] = Date.now();
+  const parts = promoRewardSummary(p.reward);
+  const sub = (p.note ? p.note + ' · ' : '') + (parts.join(' · ') || 'Награда');
+  const added = addNotification({
+    id: 'promo:' + p.code,
+    kind: 'promo',
+    code: p.code,
+    title: (mine ? 'Тебе подарок: промокод ' : 'Промокод ') + p.code,
+    sub,
+    at: Date.now(),
+    personal: mine,
+  });
+  if (added && !silent) {
+    saveGame();
+    try { Audio2.chime(); toast('Новое уведомление', 'Промокод ' + p.code + ' ждёт в разделе «Уведомления»', 'gold'); } catch (e) {}
+  }
+  return added;
+}
+
+/* проверка промокодов для этого игрока (личные и общие с уведомлением) */
+let promoSyncBusy = false, promoLastTry = 0;
+async function syncPromos(force) {
+  const O = window.GameOnline;
+  if (!O || !O.fetchMyPromos) return 0;
+  if (promoSyncBusy) return 0;
+  if (!force && Date.now() - promoLastTry < 15000) return 0;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+  promoSyncBusy = true; promoLastTry = Date.now();
+  let res = null;
+  try { res = await O.fetchMyPromos(); } catch (e) { res = null; }
+  promoSyncBusy = false;
+  if (!res || !res.ok) return 0;
+  let added = 0;
+  for (const p of res.promos || []) {
+    if (notifyPromo(p, true)) added++;
+  }
+  if (added) {
+    saveGame();
+    updateNotifBadge();
+    if (currentPage === 'notif') renderNotifications();
+    try {
+      if (added === 1) toast('Новое уведомление', 'Промокод ждёт в разделе «Уведомления»', 'gold');
+      else toast('Новые уведомления', added + ' промокодов ждут в «Уведомлениях»', 'gold');
+      Audio2.chime();
+    } catch (e) {}
+  }
+  return added;
+}
+
+function renderNotifications() {
+  const box = document.querySelector('#p-notif');
+  if (!box) return;
+  const list = notifList();
+  const wasUnread = new Set(list.filter(n => n && !n.read).map(n => n.id));
+  const used = G.state.usedPromos || {};
+  const items = list.map(n => {
+    if (!n) return '';
+    const unread = wasUnread.has(n.id);
+    if (n.kind === 'promo') {
+      const code = String(n.code || '');
+      const active = !!(used[code] || n.activated);
+      return `<div class="notif-item promo ${unread ? 'unread' : ''} ${active ? 'is-done' : ''}">
+        <div class="notif-ic promo">${ISVG('gift')}</div>
+        <div class="notif-main">
+          <div class="notif-head">
+            <b class="notif-title">${adminEsc(n.title || ('Промокод ' + code))}</b>
+            ${n.personal ? '<span class="notif-tag personal">лично тебе</span>' : '<span class="notif-tag">промокод</span>'}
+            ${unread ? '<i class="notif-dot" title="Новое"></i>' : ''}
+            <span class="notif-time">${adminEsc(notifTime(n.at))}</span>
+          </div>
+          <div class="notif-sub">${adminEsc(n.sub || '')}</div>
+          <div class="notif-act">
+            <b class="notif-code">${adminEsc(code)}</b>
+            ${active
+              ? `<span class="notif-done">${ISVG('check')} Активирован</span>`
+              : `<button class="btn primary small" data-promo-act="${adminEsc(code)}">Активировать</button>`}
+            <button class="btn ghost small" data-promo-copy="${adminEsc(code)}">Копировать код</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    return `<div class="notif-item ${unread ? 'unread' : ''}">
+      <div class="notif-ic">${NOTIF_BELL}</div>
+      <div class="notif-main">
+        <div class="notif-head">
+          <b class="notif-title">${adminEsc(n.title || 'Уведомление')}</b>
+          ${unread ? '<i class="notif-dot" title="Новое"></i>' : ''}
+          <span class="notif-time">${adminEsc(notifTime(n.at))}</span>
+        </div>
+        <div class="notif-sub">${adminEsc(n.sub || '')}</div>
+      </div>
+    </div>`;
+  }).join('');
+  box.innerHTML = `
+    <div class="notif-grid">
+      <div class="set-card notif-code-card">
+        <h3>${ISVG('gift')}Активировать промокод</h3>
+        <p class="muted adm-mini" style="margin-bottom:10px">Введи код вида <b>XXXX-XXXX</b>. Личные промокоды от администратора приходят сюда автоматически — их можно активировать кнопкой в уведомлении.</p>
+        <div class="admin-row">
+          <input class="admin-input notif-code-in" id="notif-code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false">
+          <button class="btn primary" id="notif-code-go">Активировать</button>
+        </div>
+        <div class="admin-lock-err" id="notif-code-err"></div>
+        <div class="notif-hint">Активация проверяется онлайн через релеи Nostr: один и тот же код нельзя использовать повторно, а персональный код привязан к твоему ID <b>${adminEsc(G.state.playerId)}</b>.</div>
+      </div>
+      <div class="notif-list-head">
+        <span>${list.length ? `Уведомлений: <b>${list.length}</b>` : 'Уведомлений пока нет'}</span>
+        <button class="btn ghost small" id="notif-refresh">Проверить новые</button>
+      </div>
+    </div>
+    <div class="notif-list">
+      ${items}
+      ${list.length ? '' : `<div class="notif-empty"><div class="notif-empty-ic">${NOTIF_BELL}</div><b>Пока тихо</b><span>Когда администратор создаст для тебя промокод или подарит батл-пасс, уведомление появится здесь. Общий код можно ввести вручную выше.</span></div>`}
+    </div>`;
+
+  const inp = box.querySelector('#notif-code');
+  const goBtn = box.querySelector('#notif-code-go');
+  const err = box.querySelector('#notif-code-err');
+  const submit = async () => {
+    if (!goBtn || goBtn.disabled) return;
+    const O = window.GameOnline;
+    const code = O && O.normCode ? O.normCode(inp ? inp.value : '') : '';
+    if (!code) { if (err) err.textContent = 'Код должен быть вида XXXX-XXXX'; return; }
+    if (err) err.textContent = '';
+    goBtn.disabled = true;
+    const old = goBtn.textContent;
+    goBtn.textContent = 'Проверяю…';
+    const res = await activatePromoCode(code);
+    if (!(res && res.ok)) {
+      if (goBtn.isConnected) { goBtn.disabled = false; goBtn.textContent = old; }
+      if (err && err.isConnected) err.textContent = (res && res.msg) || 'Не удалось активировать код';
+    }
+  };
+  if (inp) {
+    inp.oninput = () => {
+      const v = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      inp.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      if (err) err.textContent = '';
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+  }
+  if (goBtn) goBtn.onclick = submit;
+  const ref = box.querySelector('#notif-refresh');
+  if (ref) ref.onclick = async () => {
+    if (ref.disabled) return;
+    ref.disabled = true;
+    const old = ref.textContent;
+    ref.textContent = 'Проверяю…';
+    const n = await syncPromos(true);
+    if (!ref.isConnected) return;
+    ref.disabled = false; ref.textContent = old;
+    if (currentPage === 'notif') renderNotifications();
+    if (!n) toast('Новых уведомлений нет', 'Проверено только что', 'info');
+  };
+  box.querySelectorAll('[data-promo-copy]').forEach(b => b.onclick = () => copyToClipboard(b.dataset.promoCopy, 'Код скопирован'));
+  box.querySelectorAll('[data-promo-act]').forEach(b => b.onclick = async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    const old = b.textContent;
+    b.textContent = 'Активирую…';
+    const res = await activatePromoCode(b.dataset.promoAct);
+    if (!(res && res.ok) && b.isConnected) { b.disabled = false; b.textContent = old; }
+  });
+  markNotifsRead();
+}
 
 /* =========================================================
    ГЛАВНАЯ
@@ -7467,6 +7884,8 @@ const devUI = {
   openInv: '', invLimit: 60,
   openCtl: '', givePick: {}, cmdBusy: {},
   cmds: null, cmdsOnline: false, cmdsAt: 0, cmdsBusy: false,
+  promos: null, promoRedeems: [], promosOnline: false, promosAt: 0, promosBusy: false,
+  promoDraft: null,
 };
 
 function devFmtTime(ts) {
@@ -7726,6 +8145,8 @@ function adminDevCardsHtml() {
         <div class="dev-codes" id="dev-codes-list"><div class="muted dev-empty">Загружаю список…</div></div>
       </div>
 
+      ${promoCardHtml()}
+
       <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
       <div class="set-card admin-wide dev-card" id="dev-players-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки, деньги, предметы и шансы <span class="dev-tag">DEV</span></h3>
@@ -7741,6 +8162,496 @@ function adminDevCardsHtml() {
         </div>
         <div class="dev-cmds" id="dev-cmds-list"><div class="muted dev-empty">Загружаю команды…</div></div>
       </div>`;
+}
+
+/* ---------- панель разработчика: конструктор промокодов ---------- */
+function promoDraft() {
+  if (!devUI.promoDraft) {
+    devUI.promoDraft = {
+      code: '', to: '', note: '', uses: 1, ttl: '', notify: true,
+      money: 0, bp: false, stickers: 0,
+      itemId: '', itemQty: 1, itemWear: 'FT', itemSt: false, q: '',
+      caseId: '', caseQty: 1, keyId: '', keyQty: 1,
+      containerId: '', containerQty: 1, agentId: '', agentQty: 1, musicId: '', musicQty: 1,
+    };
+  }
+  return devUI.promoDraft;
+}
+
+function promoCardHtml() {
+  const d = promoDraft();
+  const wearOpts = G.data.wear.map(w => `<option value="${w.code}" ${d.itemWear === w.code ? 'selected' : ''}>${adminEsc(w.short)} · ${adminEsc(w.ru)}</option>`).join('');
+  const caseOpts = sel => `<option value="">— не добавлять —</option>` + G.caseList.map(c => `<option value="${adminEsc(c.id)}" ${sel === c.id ? 'selected' : ''}>${adminEsc(c.nru)}</option>`).join('');
+  const contOpts = `<option value="">— не добавлять —</option>` + G.containers.slice().sort((a, b) => String(a.n || '').localeCompare(String(b.n || ''), 'ru')).map(c => `<option value="${adminEsc(c.id)}" ${d.containerId === c.id ? 'selected' : ''}>${adminEsc(c.n || c.id)}</option>`).join('');
+  const agentOpts = `<option value="">— не добавлять —</option>` + G.agents.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(a => `<option value="${adminEsc(a.id)}" ${d.agentId === a.id ? 'selected' : ''}>${adminEsc(a.n)}</option>`).join('');
+  const musicOpts = `<option value="">— не добавлять —</option>` + G.music.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(m => `<option value="${adminEsc(m.id)}" ${d.musicId === m.id ? 'selected' : ''}>${adminEsc(m.n)}</option>`).join('');
+  return `
+      <!-- ПРОМОКОДЫ (только версия разработчика) -->
+      <div class="set-card admin-wide dev-card" id="dev-promo-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M4 11h16v9H4z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 7.6h18V11H3zM12 7.6V20" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.6S11 3.6 8.8 3.6a2.2 2.2 0 0 0 0 4.4M12 7.6s1-4 3.2-4a2.2 2.2 0 0 1 0 4.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Промокоды <span class="dev-tag">DEV</span></h3>
+        <p class="muted adm-mini" style="margin-bottom:10px">Создай код <b>XXXX-XXXX</b> или нажми «Новый код», выбери награды — в том числе <b>Gold Pass (батл-пасс)</b>. Укажи ID игрока: код придёт ему в уведомления, и он активирует его там одной кнопкой. Оставь ID пустым — код станет общим (его можно показать всем или включить в уведомления всем игрокам).</p>
+        <div class="admin-row">
+          <input class="admin-input dev-code-in" id="dev-promo-code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" value="${adminEsc(d.code || '')}">
+          <button class="btn ghost" id="dev-promo-new">Новый код</button>
+          <button class="btn ghost" id="dev-promo-copy">Копировать</button>
+        </div>
+        <div class="admin-row" style="margin-top:8px">
+          <input class="admin-input" id="dev-promo-to" placeholder="ID игрока (6 цифр) или пусто — общий" maxlength="6" inputmode="numeric" autocomplete="off" value="${adminEsc(d.to || '')}">
+          <button class="btn ghost small" id="dev-promo-me" title="Подставить мой ID">Мой ID</button>
+        </div>
+        <div class="admin-row" style="margin-top:8px">
+          <input class="admin-input" id="dev-promo-note" placeholder="Подпись в уведомлении (необязательно)" maxlength="120" autocomplete="off" value="${adminEsc(d.note || '')}">
+        </div>
+        <div class="dev-promo-opts">
+          <label class="dev-promo-opt">Активаций для общего кода
+            <input class="admin-input" id="dev-promo-uses" type="number" min="1" max="100" step="1" value="${Math.max(1, Math.min(100, Math.round(Number(d.uses) || 1)))}">
+          </label>
+          <label class="dev-promo-opt">Срок действия
+            <select class="select" id="dev-promo-ttl">
+              <option value="" ${d.ttl ? '' : 'selected'}>Бессрочно</option>
+              <option value="1" ${d.ttl === '1' ? 'selected' : ''}>1 день</option>
+              <option value="7" ${d.ttl === '7' ? 'selected' : ''}>7 дней</option>
+              <option value="30" ${d.ttl === '30' ? 'selected' : ''}>30 дней</option>
+            </select>
+          </label>
+          <label class="adm-chk dev-promo-chk"><input type="checkbox" id="dev-promo-notify" ${d.notify ? 'checked' : ''}> Показывать в уведомлениях всем (общий код)</label>
+        </div>
+        <div class="dev-sub"><span>Награды промокода</span></div>
+        <div class="dev-promo-grid">
+          <div class="dev-ctl-box">
+            <div class="dev-ctl-t">Деньги и батл-пасс</div>
+            <label class="dev-promo-field">Сумма, ₽
+              <input class="admin-input" id="dev-promo-money" type="number" min="0" step="1" placeholder="0" value="${d.money > 0 ? d.money : ''}">
+            </label>
+            <label class="adm-chk dev-promo-bp"><input type="checkbox" id="dev-promo-bp" ${d.bp ? 'checked' : ''}> <span><b>Gold Pass — батл-пасс</b><br>премиум-дорожка на все 140 уровней</span></label>
+            <label class="dev-promo-field">Случайные наклейки, шт.
+              <input class="admin-input" id="dev-promo-stickers" type="number" min="0" max="999" step="1" placeholder="0" value="${d.stickers > 0 ? d.stickers : ''}">
+            </label>
+          </div>
+          <div class="dev-ctl-box">
+            <div class="dev-ctl-t">Кейсы и ключи</div>
+            <div class="dev-promo-pair">
+              <select class="select" id="dev-promo-case" title="Кейс">${caseOpts(d.caseId)}</select>
+              <input class="admin-input dev-promo-qty" id="dev-promo-case-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.caseQty) || 1)))}" title="Количество кейсов">
+            </div>
+            <div class="dev-promo-pair">
+              <select class="select" id="dev-promo-key" title="Ключ к кейсу">${caseOpts(d.keyId)}</select>
+              <input class="admin-input dev-promo-qty" id="dev-promo-key-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.keyQty) || 1)))}" title="Количество ключей">
+            </div>
+            <div class="dev-ctl-note">Кейс и ключ выбираются из списка кейсов; ключ выдаётся к выбранному кейсу.</div>
+          </div>
+          <div class="dev-ctl-box">
+            <div class="dev-ctl-t">Контейнер, агент, музыка</div>
+            <div class="dev-promo-pair">
+              <select class="select" id="dev-promo-container" title="Контейнер">${contOpts}</select>
+              <input class="admin-input dev-promo-qty" id="dev-promo-container-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.containerQty) || 1)))}" title="Количество контейнеров">
+            </div>
+            <div class="dev-promo-pair">
+              <select class="select" id="dev-promo-agent" title="Агент">${agentOpts}</select>
+              <input class="admin-input dev-promo-qty" id="dev-promo-agent-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.agentQty) || 1)))}" title="Количество агентов">
+            </div>
+            <div class="dev-promo-pair">
+              <select class="select" id="dev-promo-music" title="Музыкальный набор">${musicOpts}</select>
+              <input class="admin-input dev-promo-qty" id="dev-promo-music-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.musicQty) || 1)))}" title="Количество наборов">
+            </div>
+          </div>
+          <div class="dev-ctl-box dev-ctl-wide">
+            <div class="dev-ctl-t">Скин <span>клик по предмету — выбрать; износ и StatTrak™ на выбор</span></div>
+            <div class="admin-row">
+              <input class="admin-input" id="dev-promo-item-q" type="text" placeholder="Поиск: AK-47, Karambit, Printstream…" value="${adminEsc(d.q || '')}">
+            </div>
+            <div class="dev-give-list" id="dev-promo-give-list"></div>
+            <div class="dev-give-foot">
+              <select class="select" id="dev-promo-item-wear">${wearOpts}</select>
+              <label class="adm-chk"><input type="checkbox" id="dev-promo-item-st" ${d.itemSt ? 'checked' : ''}> StatTrak™</label>
+              <input class="admin-input dev-ctl-qty" id="dev-promo-item-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.itemQty) || 1)))}" title="Количество скинов">
+              <button class="btn ghost small" id="dev-promo-item-clear" title="Убрать скин из промокода">Убрать</button>
+            </div>
+            <div class="dev-ctl-note dev-give-sel" id="dev-promo-item-sel"></div>
+          </div>
+        </div>
+        <div class="dev-promo-preview" id="dev-promo-preview"></div>
+        <div class="admin-lock-err" id="dev-promo-err"></div>
+        <div class="admin-row" style="margin-top:8px">
+          <button class="btn primary" id="dev-promo-create">Создать промокод</button>
+          <button class="btn ghost" id="dev-promo-reset">Сбросить награды</button>
+        </div>
+        <div class="dev-code-result" id="dev-promo-result"></div>
+        <div class="dev-sub">
+          <span>Созданные промокоды</span>
+          <button class="btn ghost small" id="dev-promos-refresh">Обновить</button>
+        </div>
+        <div class="dev-promos" id="dev-promos-list"><div class="muted dev-empty">Загружаю список…</div></div>
+      </div>`;
+}
+
+function promoDraftReward() {
+  const d = promoDraft();
+  const r = {};
+  const qty = v => Math.max(1, Math.min(999, Math.round(Number(v) || 1)));
+  const money = Math.round(Number(d.money) || 0);
+  if (isFinite(money) && money > 0) r.money = Math.min(1000000000000, money);
+  if (d.bp) r.bp = true;
+  if (d.itemId && G.items.get(d.itemId)) {
+    r.item = { id: d.itemId, qty: qty(d.itemQty), wear: /^(FN|MW|FT|WW|BS)$/.test(String(d.itemWear || '')) ? d.itemWear : 'FT', st: !!d.itemSt };
+  }
+  const stickers = Math.round(Number(d.stickers) || 0);
+  if (isFinite(stickers) && stickers > 0) r.stickers = Math.min(999, stickers);
+  if (d.caseId && G.cases.get(d.caseId)) r.case = { id: d.caseId, qty: qty(d.caseQty) };
+  if (d.keyId && G.cases.get(d.keyId)) r.key = { id: d.keyId, qty: qty(d.keyQty) };
+  let cont = null;
+  try { cont = d.containerId ? containerById(d.containerId) : null; } catch (e) { cont = null; }
+  if (cont) r.container = { id: d.containerId, qty: qty(d.containerQty) };
+  if (d.agentId && G.agentMap.get(d.agentId)) r.agent = { id: d.agentId, qty: qty(d.agentQty) };
+  if (d.musicId && G.musicMap.get(d.musicId)) r.music = { id: d.musicId, qty: qty(d.musicQty) };
+  return Object.keys(r).length ? r : null;
+}
+
+function renderPromoItemSel() {
+  const el = document.querySelector('#dev-promo-item-sel');
+  if (!el) return;
+  const d = promoDraft();
+  const it = d.itemId && G.items.get(d.itemId);
+  const w = wearOf(d.itemWear || 'FT');
+  el.innerHTML = it
+    ? `Выбрано: <b>${adminEsc(it.n)}</b>${d.itemSt ? ' · StatTrak™' : ''}${w && w.short ? ' · ' + adminEsc(w.short) : ''} · ×${Math.max(1, Math.min(999, Math.round(Number(d.itemQty) || 1)))}`
+    : 'Скин не выбран (можно добавить деньги, Gold Pass, кейсы, ключи, контейнеры, агентов, музыку или наклейки)';
+}
+
+function renderPromoPreview() {
+  const el = document.querySelector('#dev-promo-preview');
+  if (!el) return;
+  const r = promoDraftReward();
+  const parts = r ? promoRewardSummary(r) : [];
+  el.innerHTML = parts.length
+    ? `<span>В промокоде:</span> ${parts.map(x => `<b>${adminEsc(x)}</b>`).join('<i>·</i>')}`
+    : '<span>Добавь хотя бы одну награду:</span> деньги, Gold Pass, скин, кейсы, ключи, контейнеры, агентов, музыку или наклейки.';
+}
+
+function renderPromoGiveList(q) {
+  const host = document.querySelector('#dev-promo-give-list');
+  if (!host) return;
+  const d = promoDraft();
+  const ql = String(q == null ? d.q : q).toLowerCase().trim();
+  let list = G.itemList.filter(it => !ql || nameHay(it).includes(ql));
+  list = list.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, 16);
+  host.innerHTML = list.map(it => {
+    const rr = rarityOf(it.r);
+    const on = d.itemId === it.id;
+    return `<button class="dev-give-item${on ? ' on' : ''}" style="--c:${rr.color}" data-promo-item="${adminEsc(it.id)}" title="${adminEsc(it.n + ' · ' + fmtMoney(it.p))}">
+      <img src="${itemImg(it)}" alt="" loading="lazy" decoding="async">
+      <span>${adminEsc(it.w)}<em>${adminEsc(it.s)}</em></span>
+    </button>`;
+  }).join('') || `<div class="muted dev-empty">Ничего не найдено</div>`;
+  host.querySelectorAll('[data-promo-item]').forEach(b => b.onclick = () => {
+    d.itemId = b.dataset.promoItem;
+    host.querySelectorAll('[data-promo-item]').forEach(x => x.classList.toggle('on', x.dataset.promoItem === d.itemId));
+    renderPromoItemSel();
+    renderPromoPreview();
+  });
+}
+
+function renderDevPromoList() {
+  const list = document.querySelector('#dev-promos-list');
+  if (!list) return;
+  const promos = (devUI.promos || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const redeems = devUI.promoRedeems || [];
+  const now = Date.now();
+  const activeN = promos.filter(p => p && !p.revoked && (!p.expiresAt || p.expiresAt > now)).length;
+  const head = `<div class="dev-codes-meta">${devUI.promosOnline ? 'Данные из сети' : 'Нет сети — показан последний кэш'} · всего: <b>${promos.length}</b> · активных: <b>${activeN}</b></div>`;
+  if (!promos.length) {
+    list.innerHTML = head + `<div class="muted dev-empty">Промокодов пока нет — создай первый выше.</div>`;
+    return;
+  }
+  list.innerHTML = head + promos.slice(0, 60).map(p => {
+    if (!p) return '';
+    const usedRows = redeems.filter(r => r && r.code === p.code);
+    const used = usedRows.length;
+    const expired = !!(p.expiresAt && p.expiresAt <= now);
+    const dead = !!p.revoked || expired;
+    const parts = promoRewardSummary(p.reward);
+    const who = p.to ? `для ID ${adminEsc(p.to)}` : `общий · ${used} / ${Math.max(1, Number(p.maxUses) || 1)} активаций`;
+    const users = usedRows.map(r => adminEsc(r.by || '—'));
+    const tag = p.revoked
+      ? `<span class="dev-st revoked">отозван</span>`
+      : expired
+        ? `<span class="dev-st used">истёк</span>`
+        : (p.to ? `<span class="dev-st personal">личный</span>` : `<span class="dev-st free">общий</span>`);
+    return `<div class="dev-promo-item${dead ? ' is-used' : ''}">
+      <div class="dev-promo-item-main">
+        <b class="dev-code-val">${adminEsc(p.code)}</b>
+        ${tag}
+        ${p.notify && !p.to ? `<span class="dev-st notify">в уведомлениях</span>` : ''}
+        <span class="dev-code-sub">${parts.map(x => adminEsc(x)).join(' · ') || '—'}</span>
+        <span class="dev-promo-meta">${who}${p.at ? ' · создан ' + devFmtTime(p.at) : ''}${p.expiresAt ? ' · до ' + devFmtTime(p.expiresAt) : ''}${p.note ? ' · «' + adminEsc(p.note) + '»' : ''}${users.length ? ' · активировали: ' + users.join(', ') : ''}</span>
+      </div>
+      <div class="dev-promo-item-act">
+        <button class="btn ghost small" data-promo-copy="${adminEsc(p.code)}">Копировать</button>
+        ${p.revoked ? '' : `<button class="btn red small" data-promo-revoke="${adminEsc(p.code)}">Отозвать</button>`}
+      </div>
+    </div>`;
+  }).join('') + (promos.length > 60 ? `<div class="muted dev-empty">Показаны последние 60 из ${promos.length}.</div>` : '');
+  list.querySelectorAll('[data-promo-copy]').forEach(b => b.onclick = () => copyToClipboard(b.dataset.promoCopy, 'Код скопирован'));
+  list.querySelectorAll('[data-promo-revoke]').forEach(b => b.onclick = async () => {
+    if (b.disabled) return;
+    const code = b.dataset.promoRevoke;
+    const p = (devUI.promos || []).find(x => x && x.code === code);
+    if (!p) return;
+    if (!confirm('Отозвать промокод ' + code + '? Новые активации станут невозможны; уже полученные награды останутся у игроков.')) return;
+    const O = window.GameOnline;
+    if (!O || !O.publishPromo) { toast('Промокоды недоступны', 'Нет модуля Nostr', 'bad'); return; }
+    b.disabled = true;
+    const old = b.textContent;
+    b.textContent = 'Отзываю…';
+    let res;
+    try { res = await O.publishPromo(Object.assign({}, p, { revoked: true })); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    if (!res || !res.ok) {
+      if (b.isConnected) { b.disabled = false; b.textContent = old; }
+      toast('Не удалось отозвать', (res && res.error) || 'Проверь интернет', 'bad');
+      return;
+    }
+    const np = res.promo || Object.assign({}, p, { revoked: true, at: res.at || Date.now() });
+    devUI.promos = (devUI.promos || []).map(x => (x && x.code === code) ? np : x);
+    renderDevPromoList();
+    try { toast('Промокод отозван', code, 'info'); } catch (e) {}
+    loadDevPromos(true);
+  });
+}
+
+async function loadDevPromos(force) {
+  const list = document.querySelector('#dev-promos-list');
+  if (!list) return;
+  const O = window.GameOnline;
+  if (!O || !O.fetchPromos) { list.innerHTML = `<div class="muted dev-empty">Модуль промокодов недоступен</div>`; return; }
+  if (devUI.promosBusy) return;
+  devUI.promosBusy = true;
+  if (!devUI.promos) list.innerHTML = `<div class="muted dev-empty">Загружаю список…</div>`;
+  let res;
+  try { res = await O.fetchPromos(); } catch (e) { res = { online: false, promos: devUI.promos || [], redeems: devUI.promoRedeems || [], error: String(e && e.message || e) }; }
+  devUI.promosBusy = false;
+  if (!document.querySelector('#dev-promos-list')) return;
+  devUI.promos = res.promos || devUI.promos || [];
+  devUI.promoRedeems = res.redeems || devUI.promoRedeems || [];
+  devUI.promosOnline = !!res.online;
+  devUI.promosAt = Date.now();
+  renderDevPromoList();
+}
+
+function bindPromoCard() {
+  if (!document.querySelector('#dev-promo-card')) return;
+  const O = window.GameOnline;
+  const d = promoDraft();
+  const $id = id => document.querySelector(id);
+  const codeIn = $id('#dev-promo-code');
+  const toIn = $id('#dev-promo-to');
+  const noteIn = $id('#dev-promo-note');
+  const usesIn = $id('#dev-promo-uses');
+  const ttlSel = $id('#dev-promo-ttl');
+  const notifyChk = $id('#dev-promo-notify');
+  const moneyIn = $id('#dev-promo-money');
+  const bpChk = $id('#dev-promo-bp');
+  const stickIn = $id('#dev-promo-stickers');
+  const itemQ = $id('#dev-promo-item-q');
+  const itemWear = $id('#dev-promo-item-wear');
+  const itemSt = $id('#dev-promo-item-st');
+  const itemQty = $id('#dev-promo-item-qty');
+  const caseSel = $id('#dev-promo-case');
+  const caseQty = $id('#dev-promo-case-qty');
+  const keySel = $id('#dev-promo-key');
+  const keyQty = $id('#dev-promo-key-qty');
+  const contSel = $id('#dev-promo-container');
+  const contQty = $id('#dev-promo-container-qty');
+  const agentSel = $id('#dev-promo-agent');
+  const agentQty = $id('#dev-promo-agent-qty');
+  const musicSel = $id('#dev-promo-music');
+  const musicQty = $id('#dev-promo-music-qty');
+  const errBox = $id('#dev-promo-err');
+  const resBox = $id('#dev-promo-result');
+  const createBtn = $id('#dev-promo-create');
+
+  const numOf = (el, def, min, max) => {
+    const raw = String(el && el.value != null ? el.value : '').trim();
+    const v = Math.round(Number(raw));
+    if (raw === '' || !isFinite(v)) return def;
+    return Math.max(min, Math.min(max, v));
+  };
+  const sync = () => {
+    if (codeIn) {
+      const v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      codeIn.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+      d.code = codeIn.value;
+    }
+    if (toIn) { toIn.value = String(toIn.value || '').replace(/\D/g, '').slice(0, 6); d.to = toIn.value; }
+    if (noteIn) d.note = String(noteIn.value || '').slice(0, 120);
+    d.uses = numOf(usesIn, 1, 1, 100);
+    d.ttl = ttlSel ? String(ttlSel.value || '') : '';
+    d.notify = notifyChk ? !!notifyChk.checked : true;
+    d.money = numOf(moneyIn, 0, 0, 1000000000000);
+    d.bp = !!(bpChk && bpChk.checked);
+    d.stickers = numOf(stickIn, 0, 0, 999);
+    d.q = itemQ ? String(itemQ.value || '') : d.q;
+    if (itemWear) d.itemWear = String(itemWear.value || 'FT');
+    d.itemSt = !!(itemSt && itemSt.checked);
+    d.itemQty = numOf(itemQty, 1, 1, 999);
+    if (caseSel) d.caseId = String(caseSel.value || '');
+    d.caseQty = numOf(caseQty, 1, 1, 999);
+    if (keySel) d.keyId = String(keySel.value || '');
+    d.keyQty = numOf(keyQty, 1, 1, 999);
+    if (contSel) d.containerId = String(contSel.value || '');
+    d.containerQty = numOf(contQty, 1, 1, 999);
+    if (agentSel) d.agentId = String(agentSel.value || '');
+    d.agentQty = numOf(agentQty, 1, 1, 999);
+    if (musicSel) d.musicId = String(musicSel.value || '');
+    d.musicQty = numOf(musicQty, 1, 1, 999);
+    if (errBox) errBox.textContent = '';
+  };
+  const onInput = () => { sync(); renderPromoPreview(); };
+  const onItemInput = () => { sync(); renderPromoItemSel(); renderPromoPreview(); };
+  const all = [codeIn, toIn, noteIn, usesIn, ttlSel, notifyChk, moneyIn, bpChk, stickIn, itemWear, itemSt, itemQty,
+    caseSel, caseQty, keySel, keyQty, contSel, contQty, agentSel, agentQty, musicSel, musicQty];
+  all.forEach(el => {
+    if (!el) return;
+    el.oninput = onInput;
+    el.onchange = onInput;
+  });
+  if (itemQ) itemQ.oninput = () => { sync(); renderPromoGiveList(itemQ.value); };
+  [itemWear, itemSt, itemQty].forEach(el => { if (el) { el.oninput = onItemInput; el.onchange = onItemInput; } });
+  const clearItemBtn = $id('#dev-promo-item-clear');
+  if (clearItemBtn) clearItemBtn.onclick = () => {
+    d.itemId = '';
+    renderPromoGiveList(itemQ ? itemQ.value : '');
+    renderPromoItemSel();
+    renderPromoPreview();
+  };
+
+  if (codeIn && !codeIn.value && O && O.genCode) { d.code = O.genCode(); codeIn.value = d.code; }
+  const newBtn = $id('#dev-promo-new');
+  if (newBtn) newBtn.onclick = () => {
+    if (!O || !O.genCode) return;
+    d.code = O.genCode();
+    if (codeIn) codeIn.value = d.code;
+    if (errBox) errBox.textContent = '';
+    if (resBox) resBox.innerHTML = '';
+  };
+  const copyBtn = $id('#dev-promo-copy');
+  if (copyBtn) copyBtn.onclick = () => {
+    const v = (codeIn && codeIn.value) || d.code;
+    if (v) copyToClipboard(v, 'Код скопирован');
+  };
+  const meBtn = $id('#dev-promo-me');
+  if (meBtn) meBtn.onclick = () => {
+    d.to = String(G.state.playerId || '');
+    if (toIn) toIn.value = d.to;
+    sync();
+  };
+
+  if (createBtn) createBtn.onclick = async () => {
+    if (createBtn.disabled) return;
+    if (errBox) errBox.textContent = '';
+    if (!O || !O.publishPromo) { if (errBox) errBox.textContent = 'Модуль промокодов недоступен'; return; }
+    sync();
+    let code = O.normCode ? O.normCode(d.code) : '';
+    if (!code) code = O.genCode ? O.genCode() : '';
+    if (!code) { if (errBox) errBox.textContent = 'Код должен быть вида XXXX-XXXX'; return; }
+    d.code = code;
+    if (codeIn) codeIn.value = code;
+    const to = String(d.to || '').trim();
+    if (to && !/^\d{6}$/.test(to)) { if (errBox) errBox.textContent = 'ID игрока — 6 цифр (например, 000001)'; return; }
+    const reward = promoDraftReward();
+    if (!reward) { if (errBox) errBox.textContent = 'Добавь хотя бы одну награду в промокод'; return; }
+    const exist = (devUI.promos || []).find(p => p && p.code === code && !p.revoked);
+    if (exist && !confirm('Промокод ' + code + ' уже создан. Перезаписать его новыми условиями?')) return;
+    const uses = to ? 1 : Math.max(1, Math.min(100, Math.round(Number(d.uses) || 1)));
+    const ttl = Number(d.ttl) || 0;
+    const expiresAt = ttl > 0 ? Date.now() + ttl * 86400000 : null;
+    const payload = { code, to, maxUses: uses, expiresAt, notify: !!d.notify, note: String(d.note || '').trim(), reward };
+    createBtn.disabled = true;
+    const old = createBtn.textContent;
+    createBtn.textContent = 'Публикую…';
+    let res;
+    try { res = await O.publishPromo(payload); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    createBtn.disabled = false;
+    createBtn.textContent = old;
+    if (!res || !res.ok) {
+      if (errBox) errBox.textContent = (res && res.error) || 'Не удалось создать промокод';
+      return;
+    }
+    const promo = res.promo || Object.assign({ v: 1, t: 'promo', at: res.at || Date.now(), revoked: false }, payload);
+    devUI.promos = [promo].concat((devUI.promos || []).filter(p => p && p.code !== promo.code));
+    devUI.promosOnline = true;
+    devUI.promosAt = Date.now();
+    if (resBox) {
+      resBox.innerHTML = `<div class="dev-code-ok"><span>Промокод опубликован${to ? ` для ID <b>${adminEsc(to)}</b> — придёт ему в уведомления` : (promo.notify ? ' — общий, придёт в уведомления всем игрокам' : ' — общий, активируется вводом кода')}:</span><b>${adminEsc(promo.code)}</b><button class="btn ghost small" data-copy-code="${adminEsc(promo.code)}">Скопировать код</button></div>`;
+      const cp = resBox.querySelector('[data-copy-code]');
+      if (cp) cp.onclick = () => copyToClipboard(promo.code, 'Код скопирован');
+    }
+    const notified = notifyPromo(promo, true);
+    try {
+      Audio2.chime();
+      toast('Промокод создан', promo.code + (to ? ' для ID ' + to : ' (общий)') + (notified ? ' · уже в твоих уведомлениях' : ''), 'gold');
+    } catch (e) {}
+    d.to = ''; d.note = ''; d.uses = 1; d.ttl = ''; d.notify = true;
+    d.code = O.genCode ? O.genCode() : '';
+    if (toIn) toIn.value = '';
+    if (noteIn) noteIn.value = '';
+    if (usesIn) usesIn.value = '1';
+    if (ttlSel) ttlSel.value = '';
+    if (notifyChk) notifyChk.checked = true;
+    if (codeIn) codeIn.value = d.code;
+    renderDevPromoList();
+    loadDevPromos(true);
+  };
+
+  const resetBtn = $id('#dev-promo-reset');
+  if (resetBtn) resetBtn.onclick = () => {
+    Object.assign(d, {
+      money: 0, bp: false, stickers: 0,
+      itemId: '', itemQty: 1, itemWear: 'FT', itemSt: false, q: '',
+      caseId: '', caseQty: 1, keyId: '', keyQty: 1,
+      containerId: '', containerQty: 1, agentId: '', agentQty: 1, musicId: '', musicQty: 1,
+    });
+    if (moneyIn) moneyIn.value = '';
+    if (bpChk) bpChk.checked = false;
+    if (stickIn) stickIn.value = '';
+    if (itemQ) itemQ.value = '';
+    if (itemWear) itemWear.value = 'FT';
+    if (itemSt) itemSt.checked = false;
+    if (itemQty) itemQty.value = '1';
+    if (caseSel) caseSel.value = '';
+    if (caseQty) caseQty.value = '1';
+    if (keySel) keySel.value = '';
+    if (keyQty) keyQty.value = '1';
+    if (contSel) contSel.value = '';
+    if (contQty) contQty.value = '1';
+    if (agentSel) agentSel.value = '';
+    if (agentQty) agentQty.value = '1';
+    if (musicSel) musicSel.value = '';
+    if (musicQty) musicQty.value = '1';
+    if (errBox) errBox.textContent = '';
+    if (resBox) resBox.innerHTML = '';
+    renderPromoGiveList('');
+    renderPromoItemSel();
+    renderPromoPreview();
+  };
+
+  const refBtn = $id('#dev-promos-refresh');
+  if (refBtn) refBtn.onclick = () => loadDevPromos(true);
+
+  renderPromoGiveList(d.q || '');
+  renderPromoItemSel();
+  renderPromoPreview();
+}
+
+function devPromoToPlayer(id) {
+  const d = promoDraft();
+  d.to = String(id || '').replace(/\D/g, '').slice(0, 6);
+  const toIn = document.querySelector('#dev-promo-to');
+  if (toIn) toIn.value = d.to;
+  const card = document.querySelector('#dev-promo-card');
+  if (card && card.scrollIntoView) { try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+  const noteIn = document.querySelector('#dev-promo-note');
+  if (noteIn) { try { noteIn.focus(); } catch (e) {} }
+  toast('ID подставлен в промокод', 'Выбери награды в карточке «Промокоды» и нажми «Создать промокод»', 'info');
 }
 
 function renderDevGrantsList() {
@@ -7943,6 +8854,7 @@ function renderDevPlayersList() {
           ${canCmd ? `<button class="btn ${ctl ? 'on' : 'primary'} small" data-dev-ctl="${adminEsc(p.id)}">${ctl ? 'Скрыть управление' : 'Управление'}</button>` : ''}
           <button class="btn ghost small" data-dev-inv="${adminEsc(p.id)}">${open ? 'Скрыть инвентарь' : 'Инвентарь'}</button>
           <button class="btn ghost small" data-dev-grant="${adminEsc(p.id)}">Выдать доступ</button>
+          <button class="btn ghost small" data-dev-promo="${adminEsc(p.id)}">Промокод</button>
         </div>
       </div>
       ${ctl ? devCtlHtml(p) : ''}
@@ -7973,6 +8885,7 @@ function renderDevPlayersList() {
     }
   });
   list.querySelectorAll('[data-dev-grant]').forEach(b => b.onclick = () => devGrantToPlayer(b.dataset.devGrant));
+  list.querySelectorAll('[data-dev-promo]').forEach(b => b.onclick = () => devPromoToPlayer(b.dataset.devPromo));
   const moreBtn = list.querySelector('#dev-inv-more');
   if (moreBtn) moreBtn.onclick = () => { devUI.invLimit = (devUI.invLimit || 60) + 60; renderDevPlayersList(); };
 
@@ -8164,6 +9077,7 @@ async function devGrantToPlayer(toId) {
 
 function bindDevCards() {
   const O = window.GameOnline;
+  bindPromoCard();
   const codeIn = document.querySelector('#dev-code-val');
   const toIn = document.querySelector('#dev-code-to');
   const sendBtn = document.querySelector('#dev-code-send');
@@ -8232,9 +9146,11 @@ function bindDevCards() {
   if (devUI.grants) renderDevGrantsList(); else loadDevGrants();
   if (devUI.playersLoaded) renderDevPlayersList(); else loadDevPlayers();
   if (devUI.cmds) renderDevCmdLog(); else if (!devUI.cmdsBusy) loadDevCommands();
+  if (devUI.promos) renderDevPromoList(); else loadDevPromos();
   if (devUI.grants && !devUI.grantsBusy && Date.now() - devUI.grantsAt > 30000) loadDevGrants(true);
   if (devUI.playersLoaded && !devUI.playersBusy && Date.now() - devUI.playersAt > 45000) loadDevPlayers(true);
   if (devUI.cmds && !devUI.cmdsBusy && Date.now() - devUI.cmdsAt > 30000) loadDevCommands();
+  if (devUI.promos && !devUI.promosBusy && Date.now() - devUI.promosAt > 30000) loadDevPromos(true);
 }
 
 function renderAdmin() {
@@ -9048,6 +9964,7 @@ const PAGE_RENDERERS = {
   wheel: renderWheel,
   tasks: renderTasks,
   battlepass: renderBattlepass,
+  notif: renderNotifications,
   tops: renderTops,
   rating: renderRating,
   ach: renderAch,
@@ -9061,7 +9978,7 @@ window.GamePages = {
   go, renderHome, renderCases, renderKeys, renderMarket, renderSkins, renderStickers,
   renderCapsules, renderAgents, renderMusic, renderMisc,
   renderInventory, renderUpgrade, renderContracts, renderWheel, renderTasks,
-  renderBattlepass,
+  renderBattlepass, renderNotifications,
   renderTops, renderRating, renderAch, renderMedals, renderProfilePage,
   renderSettings, renderAdmin,
   showItem, showCaseContents, openCaseFlow, openOverlay, closeOverlay,
@@ -9073,4 +9990,5 @@ window.GamePages = {
   claimDailyCase, checkDailyCase, showDailyCase, openFavPicker, openBgPicker,
   closeOpenScreen,
   syncAdminCommands, autoRefreshBoards, refreshRating, loadTopsOnline,
+  syncPromos, activatePromoCode, notifyPromo, addNotification, updateNotifBadge,
 };
