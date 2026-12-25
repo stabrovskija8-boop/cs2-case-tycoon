@@ -32,7 +32,8 @@ window.GameOnline = (() => {
     for (let i = 0; i < a.length; i++) a[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
     return a;
   };
-  const ID_RE = /^CS2-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+  /* ID игрока — номер из 6 цифр: 000001 … 999999 */
+  const ID_RE = /^\d{6}$/;
 
   function hasNostr() {
     return !!(window.NostrTools && window.NostrTools.generateSecretKey && window.NostrTools.SimplePool && window.NostrTools.finalizeEvent);
@@ -292,8 +293,8 @@ window.GameOnline = (() => {
     } catch (e) { return []; }
   }
   function addFriend(id) {
-    id = String(id || '').trim().toUpperCase();
-    if (!ID_RE.test(id)) return { ok: false, msg: 'Формат ID: CS2-XXXX-XXXX' };
+    id = String(id || '').trim();
+    if (!ID_RE.test(id)) return { ok: false, msg: 'ID — номер из 6 цифр, например 000001' };
     if (id === G.state.playerId) return { ok: false, msg: 'Это твой собственный ID' };
     const list = friendsList();
     if (list.includes(id)) return { ok: false, msg: 'Этот игрок уже в друзьях' };

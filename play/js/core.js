@@ -217,16 +217,15 @@ async function loadGameData() {
 }
 
 /* ---------- идентификатор игрока и пароль админки ---------- */
-const DEFAULT_ADMIN_PASS = 'CS2T-2026';
+/* Номер игрока: 6 цифр (000001 … 999999). Выдаётся один раз при создании
+   аккаунта и не меняется; новый номер — только у нового аккаунта. */
 function genPlayerId() {
-  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const part = () => {
-    let s = '';
-    for (let i = 0; i < 4; i++) s += abc[Math.floor(Math.random() * abc.length)];
-    return s;
-  };
-  return `CS2-${part()}-${part()}`;
+  const n = 1 + Math.floor(Math.random() * 999999);
+  return String(n).padStart(6, '0');
 }
+/* Пароль админки нигде не показывается. По умолчанию в сохранении лежит
+   только его хэш; сам пароль знает владелец, сменить его можно в админке. */
+const DEFAULT_ADMIN_HASH = 'q3bp7j3ig4';
 /* быстрый детерминированный хэш пароля (cyrb53) */
 function adminHash(pass) {
   const s = String(pass == null ? '' : pass);
@@ -254,7 +253,7 @@ function newState() {
     stickerInv: {},       // stickerId -> count
     miscInv: {},          // граффити/нашивки/брелоки/значки: id -> count
     applied: {},          // key предмета -> [{ id, x, y, rot }]
-    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: adminHash(DEFAULT_ADMIN_PASS) },
+    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: DEFAULT_ADMIN_HASH },
     floats: {},           // key -> float (для экземпляров, опционально)
     caseStock: {},        // caseId -> count
     keyStock: {},         // caseId -> count
@@ -340,10 +339,11 @@ function mergeSave(s, defaults) {
   out.settings = Object.assign({}, defaults.settings, s.settings || {});
   out.stats = Object.assign({}, defaults.stats, s.stats || {});
   out.admin = Object.assign({}, defaults.admin, s.admin || {});
-  if (!out.playerId || !/^CS2-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(out.playerId)) {
-    out.playerId = (defaults && defaults.playerId) || genPlayerId();
+  /* старые ID (CS2-XXXX-XXXX) переводим на формат «номер игрока»: 6 цифр */
+  if (!out.playerId || !/^\d{6}$/.test(String(out.playerId))) {
+    out.playerId = genPlayerId();
   }
-  if (!out.admin.passHash) out.admin.passHash = adminHash(DEFAULT_ADMIN_PASS);
+  if (!out.admin.passHash) out.admin.passHash = DEFAULT_ADMIN_HASH;
   /* старые шансы были множителями (×1 = честно) — переводим в проценты/веса */
   if (!s.admin || s.admin.chancesV !== 2) {
     const oldCh = (s.admin && s.admin.chances) || {};
@@ -1328,7 +1328,7 @@ async function initCore() {
 
 window.GameCore = {
   G, SEP, $, $$, el, clamp, rand, pick, fmt, fmtMoney, fmtShort,
-  genPlayerId, adminHash, DEFAULT_ADMIN_PASS,
+  genPlayerId, adminHash, DEFAULT_ADMIN_HASH,
   invKey, parseKey, addItem, removeItem, invEntries, invValue, invCount,
   addSticker, removeSticker, stickerEntries, stickerInvCount, stickerInvValue,
   appliedStickers, appliedValue,
