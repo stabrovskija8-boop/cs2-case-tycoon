@@ -187,6 +187,7 @@ function go(page) {
     adminCodeState.autoBusy = false;
   }
   currentPage = page;
+  if (page !== 'battlepass') bpUI.vis = false;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('on', n.dataset.p === page));
   // активный пункт всегда раскрывает свою группу
   document.querySelectorAll('.nav-group').forEach(g => {
@@ -5040,73 +5041,262 @@ function renderTasks() {
    ========================================================= */
 
 /* уровни пасса: XP пасса = уровень игрока × 100 + очки за задания */
-const BP_TIERS = 30;
+const BP_TIERS = 140;
+const BP_FREE_TIERS = 30;
 const BP_PREMIUM_PRICE = 499000;
 const BP_XP_PER_TIER = 1000;
 
-/* награды: бесплатный трек и премиум-трек.
-   Почти каждая ячейка — настоящий дроп с картинкой: скины, кейсы, агенты,
-   музыка и наклейки. План строится один раз и детерминированно, поэтому
-   награда за уровень всегда одна и та же. */
+/* награды: бесплатный трек (только 30 уровней) и Gold-трек (140 уровней).
+   Почти каждая ячейка — настоящий дроп с картинкой: скины, кейсы, сувенирные
+   наборы (Cobblestone и др.), капсулы, агенты, музыка, наклейки, нашивки,
+   брелоки, значки, деньги и «секретные» награды. План строится один раз и
+   детерминированно, поэтому награда за уровень всегда одна и та же. */
 let bpPlanCache = null;
+let bpMiscMapCache = null;
+function bpMiscMap() {
+  if (bpMiscMapCache) return bpMiscMapCache;
+  const m = new Map();
+  for (const arr of [G.graffiti, G.patches, G.charms, G.pins]) {
+    (arr || []).forEach(x => { if (x && x.id) m.set(x.id, x); });
+  }
+  bpMiscMapCache = m;
+  return m;
+}
+
 function bpRewardPlan() {
   if (bpPlanCache) return bpPlanCache;
   const plan = [];
-  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0).slice().sort((a, b) => a.p - b.p);
-  const n = list.length;
+  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0);
+  const weapons = list.filter(it => it.c === 'weapon').slice().sort((a, b) => a.p - b.p);
+  const knives = list.filter(it => it.c === 'knife').slice().sort((a, b) => a.p - b.p);
+  const gloves = list.filter(it => it.c === 'gloves').slice().sort((a, b) => a.p - b.p);
   const used = new Set();
-  const skin = (tier, paid) => {
-    if (!n) return { kind: 'money', value: 5000 + tier * 500, label: fmt(5000 + tier * 500) + ' ₽' };
-    const t = (tier - 1) / Math.max(1, BP_TIERS - 1);
-    const q = paid ? 0.52 + t * 0.44 : 0.15 + t * 0.43;
-    let idx = clamp(Math.floor(q * (n - 1)), 0, n - 1);
-    let it = list[idx];
-    for (let k = 0; k < 60 && used.has(it.id); k++) { idx = (idx + 1) % n; it = list[idx]; }
-    used.add(it.id);
-    return { kind: 'skin', item: it.id, wear: 'FT', label: (it.w || it.n) + ' | ' + (it.s || '') };
+
+  const money = (v, note) => ({ kind: 'money', value: Math.max(0, Math.round(v)), label: fmtMoney(Math.max(0, Math.round(v))) + (note ? ' · ' + note : '') });
+  const secret = () => ({ kind: 'secret', label: 'Секретный дроп · ???' });
+
+  /* берём предмет из пула по доле f, пропуская уже использованные */
+  const pickUnused = (pool, idx) => {
+    const n = pool ? pool.length : 0;
+    if (!n) return null;
+    let i = clamp(Math.round(idx), 0, n - 1);
+    for (let d = 0; d < n; d++) {
+      const x = pool[(i + d) % n];
+      if (x && !used.has(x.id)) { used.add(x.id); return x; }
+    }
+    return pool[i] || null;
   };
+  const skinReward = it => it
+    ? { kind: 'skin', item: it.id, wear: 'FT', label: (it.w || '') + (it.s ? ' | ' + it.s : '') }
+    : money(5000);
+
+  const byRar = r => weapons.filter(it => it.r === r);
+  const rarPools = { milspec: byRar('milspec'), restricted: byRar('restricted'), classified: byRar('classified'), covert: byRar('covert') };
+  const pickRar = (r, f) => {
+    const pool = rarPools[r] || weapons;
+    return skinReward(pickUnused(pool, Math.floor(clamp(f, 0, 0.999) * Math.max(1, pool.length))));
+  };
+
+  /* скин по целевой цене: плавный рост от дешёвых к дорогим, без ножей */
+  const weaponByPrice = target => {
+    if (!weapons.length) return money(5000);
+    let lo = 0, hi = weapons.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (weapons[mid].p < target) lo = mid + 1; else hi = mid; }
+    for (let d = 0; d < weapons.length; d++) {
+      for (const idx of [lo + d, lo - 1 - d]) {
+        if (idx < 0 || idx >= weapons.length) continue;
+        const it = weapons[idx];
+        if (used.has(it.id)) continue;
+        used.add(it.id);
+        return skinReward(it);
+      }
+    }
+    return money(5000);
+  };
+  const goldSkinForTier = tier => {
+    const t = clamp((tier - 1) / Math.max(1, BP_TIERS - 1), 0, 1);
+    return weaponByPrice(70 * Math.pow(150000 / 70, t));
+  };
+
+  /* кейсы */
   const cases = (G.caseList || []).slice().sort((a, b) => (a.price || 0) - (b.price || 0));
   const caseBy = idx => {
-    const c = cases[clamp(idx, 0, Math.max(0, cases.length - 1))];
-    return c ? { kind: 'case', case: c.id, label: c.nru || ('Кейс ' + c.id) } : null;
+    const c = cases[clamp(Math.round(idx), 0, Math.max(0, cases.length - 1))];
+    return c ? { kind: 'case', case: c.id, label: c.nru || ('Кейс ' + c.id) } : money(10000);
   };
-  const agents = (G.agents || []).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+
+  /* агенты */
+  const agents = (G.agents || []).filter(a => a && a.id).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
   const agentBy = f => {
-    const a = agents[clamp(Math.floor(f * Math.max(0, agents.length - 1)), 0, Math.max(0, agents.length - 1))];
-    return a ? { kind: 'agent', agentId: a.id, label: 'Агент · ' + String(a.n || '').split('|')[0].trim() } : null;
+    const a = pickUnused(agents, Math.floor(clamp(f, 0, 0.999) * Math.max(1, agents.length)));
+    return a ? { kind: 'agent', agentId: a.id, label: 'Агент · ' + String(a.n || '').split('|')[0].trim() } : money(10000);
   };
-  const music = (G.music || []).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+
+  /* музыкальные наборы */
+  const music = (G.music || []).filter(m => m && m.id).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
   const musicBy = f => {
-    const m = music[clamp(Math.floor(f * Math.max(0, music.length - 1)), 0, Math.max(0, music.length - 1))];
-    return m ? { kind: 'music', musicId: m.id, label: 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 24) } : null;
+    const m = pickUnused(music, Math.floor(clamp(f, 0, 0.999) * Math.max(1, music.length)));
+    return m ? { kind: 'music', musicId: m.id, label: 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 26) } : money(10000);
   };
-  const stickers = (G.stickers || []).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+
+  /* наклейки: без космических цен, но с дорогими Holo/Foil */
+  const stickersAll = (G.stickers || []).filter(s => s && s.id && (s.p || 0) > 0).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const stickers = stickersAll.filter(s => (s.p || 0) <= 4000);
   const stickerBy = f => {
-    const s = stickers[clamp(Math.floor(f * Math.max(0, stickers.length - 1)), 0, Math.max(0, stickers.length - 1))];
-    return s ? { kind: 'sticker', stickerId: s.id, value: 1, label: 'Наклейка · ' + String(s.n || '').replace(/^Sticker \| /, '').slice(0, 26) } : null;
+    const pool = stickers.length ? stickers : stickersAll;
+    const s = pickUnused(pool, Math.floor(clamp(f, 0, 0.999) * Math.max(1, pool.length)));
+    return s ? { kind: 'sticker', stickerId: s.id, value: 1, label: 'Наклейка · ' + String(s.n || '').replace(/^Sticker \| /, '').slice(0, 30) } : money(5000);
   };
-  /* особые награды на «звёздных» уровнях; остальные — скины */
-  const freeSpecial = {
-    5: caseBy(4),     // Фрактура
-    10: caseBy(10),   // Сны и кошмары
-    15: caseBy(14),   // Фальшион
-    20: caseBy(18),   // Спектр 2
-    25: caseBy(21),   // Гамма
-    30: caseBy(33),   // Кейс с перчатками
+
+  /* контейнеры и капсулы: сувенирные наборы (Cobblestone и др.), стикер-капсулы */
+  const contAll = (G.containers || []).filter(c => c && c.id && (c.p || 0) > 0).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const souvenirs = contAll.filter(c => c.kind === 'souvenir');
+  const capsList = (G.capsules || []).filter(c => c && c.id && (c.p || 0) > 0).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const contReward = c => {
+    if (!c) return money(10000);
+    const short = String(c.n || '').replace(/^Сувенирный набор\s*/i, '').replace(/^Стикер-капсула\s*/i, '');
+    const isSouv = c.kind === 'souvenir';
+    return {
+      kind: 'container', containerId: c.id,
+      label: (isSouv ? 'Набор · ' : 'Капсула · ') + (short || c.id).slice(0, 34),
+    };
   };
+  const contById = id => contReward(contAll.find(c => c.id === id) || contAll[0]);
+  const contBy = (arr, f) => {
+    const pool = arr && arr.length ? arr : contAll;
+    const c = pickUnused(pool, Math.floor(clamp(f, 0, 0.999) * Math.max(1, pool.length)));
+    return contReward(c);
+  };
+
+  /* коллекционное: нашивки, брелоки, значки */
+  const miscPool = []
+    .concat((G.patches || []).map(x => Object.assign({ _kind: 'patch' }, x)))
+    .concat((G.charms || []).map(x => Object.assign({ _kind: 'charm' }, x)))
+    .concat((G.pins || []).map(x => Object.assign({ _kind: 'pin' }, x)))
+    .filter(x => x && x.id && (x.p || 0) > 0 && (x.p || 0) <= 15000)
+    .sort((a, b) => (a.p || 0) - (b.p || 0));
+  const miscBy = f => {
+    const m = pickUnused(miscPool, Math.floor(clamp(f, 0, 0.999) * Math.max(1, miscPool.length)));
+    return m ? { kind: 'misc', miscId: m.id, label: String(m.n || 'Коллекционное').slice(0, 36) } : money(5000);
+  };
+
+  /* ножи и перчатки — редко, только на особых уровнях */
+  const pickSpecialSkin = (pool, f) => {
+    const it = pickUnused(pool, Math.floor(clamp(f, 0, 0.999) * Math.max(1, pool.length)));
+    return skinReward(it);
+  };
+  const knifeBy = f => pickSpecialSkin(knives, f);
+  const gloveBy = f => pickSpecialSkin(gloves, f);
+
+  /* бесплатный трек: ровно 30 уровней, скромные и приятные награды */
+  const freeSpec = [
+    money(5000),
+    pickRar('milspec', 0.25),
+    pickRar('milspec', 0.55),
+    pickRar('restricted', 0.12),
+    stickerBy(0.45),
+    pickRar('milspec', 0.8),
+    money(8000),
+    pickRar('restricted', 0.32),
+    contBy(capsList, 0.25),
+    caseBy(Math.floor(cases.length * 0.3)),
+    pickRar('restricted', 0.5),
+    pickRar('milspec', 0.92),
+    money(12000),
+    contBy(souvenirs, 0.3),
+    pickRar('classified', 0.12),
+    pickRar('restricted', 0.68),
+    stickerBy(0.7),
+    pickRar('classified', 0.32),
+    money(20000),
+    caseBy(Math.floor(cases.length * 0.55)),
+    pickRar('restricted', 0.85),
+    contBy(souvenirs, 0.45),
+    pickRar('classified', 0.52),
+    money(30000),
+    pickRar('covert', 0.1),
+    contBy(capsList, 0.6),
+    pickRar('classified', 0.78),
+    stickerBy(0.88),
+    pickRar('covert', 0.35),
+    pickRar('covert', 0.55),
+  ];
+
+  /* золотой трек: особые уровни (кейсы, наборы, агенты, ножи/перчатки, секреты) */
   const goldSpecial = {
-    3: caseBy(1),     // Революция
-    8: caseBy(2),     // Отдача
-    13: caseBy(5),    // Клатч
-    18: caseBy(11),   // Опасная зона
-    23: caseBy(16),   // Тень
-    27: caseBy(29),   // Сломанный клык
-    30: caseBy(cases.length - 1), // Оружейный кейс CS:GO
+    5: contById('crate-4027'),    // Сувенирный набор «Cobblestone» · ESL One Cologne 2014
+    7: agentBy(0.3),
+    13: contById('crate-4036'),   // Сувенирный набор «DreamHack 2014 Cobblestone»
+    15: money(40000),
+    20: gloveBy(0.2),             // первые перчатки
+    25: knifeBy(0.15),            // первый нож — не раньше 25 уровня
+    27: contBy(capsList, 0.55),
+    30: secret(),
+    33: agentBy(0.45),
+    37: musicBy(0.6),
+    40: contBy(souvenirs, 0.78),
+    43: stickerBy(0.95),
+    45: contById('crate-4134'),   // Cobblestone · ESL One Cologne 2015
+    47: miscBy(0.55),
+    50: agentBy(0.85),
+    53: gloveBy(0.35),
+    57: secret(),
+    60: knifeBy(0.3),
+    63: agentBy(0.6),
+    67: caseBy(cases.length - 3),
+    70: contById('crate-4346'),   // Cobblestone · Atlanta 2017
+    73: musicBy(0.85),
+    77: miscBy(0.8),
+    80: agentBy(0.95),
+    83: contById('crate-4398'),   // Cobblestone · Kraków 2017
+    87: stickerBy(0.85),
+    90: money(300000),
+    93: agentBy(0.98),
+    97: knifeBy(0.45),
+    100: gloveBy(0.6),
+    103: contById('crate-4084'),  // Cobblestone · ESL One Katowice 2015
+    107: miscBy(0.95),
+    110: secret(),
+    113: gloveBy(0.75),
+    117: contBy(capsList, 0.9),
+    120: knifeBy(0.6),
+    123: agentBy(0.9),
+    127: contById('crate-4228'),  // Cobblestone · MLG Columbus 2016
+    130: caseBy(cases.length - 1),
+    133: musicBy(0.95),
+    135: secret(),
+    137: stickerBy(0.99),
+    139: money(500000),
+    140: secret(),
   };
+
+  /* разное между особыми уровнями: деньги, коллекции, скины */
+  const varietyKinds = ['agent', 'music', 'sticker', 'capsule', 'misc', 'container', 'case'];
   for (let tier = 1; tier <= BP_TIERS; tier++) {
+    let gold;
+    if (goldSpecial[tier]) {
+      gold = goldSpecial[tier];
+    } else {
+      const m = tier % 10;
+      if (m === 4) {
+        gold = money(Math.round((8000 + tier * 900) / 1000) * 1000);
+      } else if (m === 8) {
+        const block = Math.floor(tier / 10);
+        const k = varietyKinds[block % varietyKinds.length];
+        if (k === 'agent') gold = agentBy(0.2 + ((block * 0.13) % 0.7));
+        else if (k === 'music') gold = musicBy(0.2 + ((block * 0.17) % 0.7));
+        else if (k === 'sticker') gold = stickerBy(0.35 + ((block * 0.11) % 0.6));
+        else if (k === 'capsule') gold = contBy(capsList, 0.15 + ((block * 0.13) % 0.8));
+        else if (k === 'misc') gold = miscBy(0.2 + ((block * 0.19) % 0.75));
+        else if (k === 'container') gold = contBy(souvenirs, 0.25 + ((block * 0.14) % 0.65));
+        else gold = caseBy(Math.floor(cases.length * (0.3 + ((block * 0.13) % 0.6))));
+      } else {
+        gold = goldSkinForTier(tier);
+      }
+    }
     plan.push({
-      free: freeSpecial[tier] || skin(tier, false),
-      premium: goldSpecial[tier] || skin(tier, true),
+      free: tier <= BP_FREE_TIERS ? freeSpec[tier - 1] : null,
+      premium: gold,
     });
   }
   bpPlanCache = plan;
@@ -5117,7 +5307,7 @@ function bpTierRewards(tier, i) {
   const p = plan[clamp((Number(tier) || 1) - 1, 0, plan.length - 1)];
   if (p) return p;
   return {
-    free: { kind: 'money', value: 5000, label: '5 000 ₽' },
+    free: null,
     premium: { kind: 'money', value: 12000, label: '12 000 ₽' },
   };
 }
@@ -5133,6 +5323,10 @@ function bpRewardImg(reward, i) {
     const c = (reward.case && G.cases.get(reward.case)) || G.caseList[G.caseList.length - 1];
     return c ? 'assets/img/' + c.img : '';
   }
+  if (reward.kind === 'container') {
+    const c = (G.containerMap && G.containerMap.get(reward.containerId)) || (G.capsuleMap && G.capsuleMap.get(reward.containerId));
+    return c ? 'assets/img/' + c.img : '';
+  }
   if (reward.kind === 'agent') {
     const a = (reward.agentId && G.agentMap.get(reward.agentId)) || G.agents[i % Math.max(1, G.agents.length)];
     return a ? 'assets/img/' + a.img : '';
@@ -5145,6 +5339,10 @@ function bpRewardImg(reward, i) {
     const st = (reward.stickerId && G.stickerMap.get(reward.stickerId)) || G.stickers[(i * 3) % Math.max(1, G.stickers.length)];
     return st ? 'assets/img/' + st.img : '';
   }
+  if (reward.kind === 'misc') {
+    const m = reward.miscId && bpMiscMap().get(reward.miscId);
+    return m ? 'assets/img/' + m.img : '';
+  }
   return '';
 }
 function bpRewardColor(reward) {
@@ -5154,9 +5352,13 @@ function bpRewardColor(reward) {
     if (it) return rarityOf(it.r).color;
   }
   if (reward.kind === 'case') return '#ffb020';
+  if (reward.kind === 'container') return '#e4ae39';
   if (reward.kind === 'agent') return '#7c9cff';
   if (reward.kind === 'music') return '#c084fc';
   if (reward.kind === 'sticker') return '#4ade80';
+  if (reward.kind === 'misc') return '#d32ce6';
+  if (reward.kind === 'secret') return '#b06bff';
+  if (reward.kind === 'money') return '#4ade80';
   return '#8fa2c0';
 }
 function bpRewardShort(reward) {
@@ -5169,9 +5371,20 @@ function bpRewardShort(reward) {
     const c = reward.case && G.cases.get(reward.case);
     return c ? String(c.nru || 'Кейс').replace(/^Кейс\s*/i, '') : 'Кейс';
   }
+  if (reward.kind === 'container') {
+    const lbl = String(reward.label || '');
+    const tail = lbl.split('·').slice(1).join('·').trim();
+    return tail || lbl || 'Набор';
+  }
   if (reward.kind === 'agent') return 'Агент';
   if (reward.kind === 'music') return 'Музыка';
   if (reward.kind === 'sticker') return 'Наклейка';
+  if (reward.kind === 'misc') {
+    const m = reward.miscId && bpMiscMap().get(reward.miscId);
+    const nm = m ? String(m.n || '') : String(reward.label || '');
+    return nm.replace(/^[^|]+\|\s*/, '') || 'Коллекц.';
+  }
+  if (reward.kind === 'secret') return 'Секрет';
   if (reward.kind === 'money') return fmtShort(reward.value || 0) + ' ₽';
   return reward.label || '';
 }
@@ -5197,52 +5410,98 @@ function bpClaimable() {
   const s = G.state, p = bpProgress();
   let n = 0;
   for (let i = 1; i <= p.tier; i++) {
-    if (!s.bp.claimed['f' + i]) n++;
+    if (!s.bp.claimed['f' + i] && bpTierRewards(i, i - 1).free) n++;
     if (s.bp.premium && !s.bp.claimed['p' + i]) n++;
   }
   return n;
 }
 
 function bpGive(reward) {
-  if (!reward) return;
+  if (!reward) return null;
   const s = G.state;
-  if (reward.kind === 'money') { addMoney(reward.value || 0); return; }
+  if (reward.kind === 'money') { addMoney(reward.value || 0); return null; }
   if (reward.kind === 'skin') {
     const it = reward.item && G.items.get(reward.item);
     if (it) addItem(it.id, reward.wear || 'FT', false, null, null, null);
-    return;
+    return null;
   }
   if (reward.kind === 'case') {
     const c = reward.case && G.cases.get(reward.case);
     const pickCase = c || G.caseList[G.caseList.length - 1];
     s.caseStock[pickCase.id] = (s.caseStock[pickCase.id] || 0) + 1;
     if (caseNeedsKey(pickCase)) s.keyStock[pickCase.id] = (s.keyStock[pickCase.id] || 0) + 1;
-    return;
+    return null;
   }
   if (reward.kind === 'sticker') {
     if (reward.stickerId && G.stickerMap && G.stickerMap.get(reward.stickerId)) {
       addSticker(reward.stickerId, Math.max(1, reward.value || 1));
-      return;
+      return null;
     }
     const pool = G.stickers.slice(0, 400);
     for (let k = 0; k < (reward.value || 1); k++) {
       const st = pool[(Math.random() * pool.length) | 0];
       if (st) addSticker(st.id, 1);
     }
-    return;
+    return null;
   }
   if (reward.kind === 'agent') {
     const a = (reward.agentId && G.agentMap && G.agentMap.get(reward.agentId)) || G.agents[(Math.random() * G.agents.length) | 0];
     if (a) s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1;
-    return;
+    return null;
   }
   if (reward.kind === 'music') {
     const m = (reward.musicId && G.musicMap && G.musicMap.get(reward.musicId)) || G.music[(Math.random() * G.music.length) | 0];
     if (m) s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1;
+    return null;
   }
+  if (reward.kind === 'container') {
+    const c = (G.containerMap && G.containerMap.get(reward.containerId)) || (G.capsuleMap && G.capsuleMap.get(reward.containerId));
+    if (c) s.capsuleStock[c.id] = (s.capsuleStock[c.id] || 0) + 1;
+    return null;
+  }
+  if (reward.kind === 'misc') {
+    const m = reward.miscId && bpMiscMap().get(reward.miscId);
+    if (m) s.miscInv[m.id] = (s.miscInv[m.id] || 0) + 1;
+    return null;
+  }
+  if (reward.kind === 'secret') {
+    /* секретный дроп: случайная ценная награда, возвращаем описание для тоста */
+    const roll = Math.random();
+    if (roll < 0.22) {
+      const v = 50000 + Math.floor(Math.random() * 26) * 10000;
+      addMoney(v);
+      return '+' + fmtMoney(v);
+    }
+    if (roll < 0.46) {
+      const covert = (G.itemList || []).filter(it => it && it.c === 'weapon' && it.r === 'covert' && (it.p || 0) > 0);
+      const it = covert[(Math.random() * covert.length) | 0];
+      if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
+    }
+    if (roll < 0.64) {
+      const kn = (G.itemList || []).filter(it => it && (it.c === 'knife' || it.c === 'gloves') && (it.p || 0) > 0);
+      const it = kn[(Math.random() * kn.length) | 0];
+      if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
+    }
+    if (roll < 0.80) {
+      const ag = (G.agents || []).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.agents || []).length * 0.35)));
+      const a = ag[(Math.random() * ag.length) | 0];
+      if (a) { s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1; return 'Агент · ' + String(a.n || '').split('|')[0].trim(); }
+    }
+    if (roll < 0.90) {
+      const mu = (G.music || []).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.music || []).length * 0.4)));
+      const m = mu[(Math.random() * mu.length) | 0];
+      if (m) { s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1; return 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 30); }
+    }
+    const stAll = (G.stickers || []).filter(x => x && x.id && (x.p || 0) > 0).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.stickers || []).length * 0.1)));
+    const st = stAll[(Math.random() * stAll.length) | 0];
+    if (st) { addSticker(st.id, 1); return 'Наклейка · ' + String(st.n || '').replace(/^Sticker \| /, '').slice(0, 34); }
+    addMoney(100000);
+    return '+' + fmtMoney(100000);
+  }
+  return null;
 }
 
-const bpUI = { tab: 'reward', sel: 0 };
+const bpUI = { tab: 'reward', sel: 0, needScroll: true, inited: false };
 
 /* карточка уровня в горизонтальной ленте */
 function bpTierCell(n, p, prem) {
@@ -5252,18 +5511,27 @@ function bpTierCell(n, p, prem) {
   const claimedF = !!G.state.bp.claimed['f' + n];
   const claimedP = !!G.state.bp.claimed['p' + n];
   const cur = n === p.tier;
-  const milestone = n % 5 === 0;
+  const milestone = n % 10 === 0;
 
   const cell = (r, paid) => {
+    if (!r) {
+      return `<div class="bp-cell free off" title="Бесплатная дорожка — только до ${BP_FREE_TIERS} уровня">
+        <span class="bp-cell-art"><i class="bp-cell-lock">${ISVG('lock')}</i></span>
+        <span class="bp-cell-cap">только Gold</span>
+      </div>`;
+    }
     const claimed = paid ? claimedP : claimedF;
     const can = paid ? (prem && unlocked && !claimed) : (unlocked && !claimed);
     const img = bpRewardImg(r, i);
     const locked = paid && !prem;
     const rc = bpRewardColor(r);
     const short = bpRewardShort(r);
+    const art = img
+      ? `<img src="${img}" alt="" decoding="async" loading="lazy">`
+      : (r.kind === 'secret' ? '<span class="bp-secret">?</span>' : '<span class="bp-coin">₽</span>');
     return `<button class="bp-cell ${paid ? 'gold' : 'free'} ${unlocked ? '' : 'locked'} ${claimed ? 'taken' : ''} ${can ? 'can' : ''} ${bpUI.sel === i ? 'sel' : ''}"
         data-bptier="${n}" ${unlocked ? '' : 'disabled'} title="${adminEsc(r.label)}" style="--rc:${rc}">
-      <span class="bp-cell-art">${img ? `<img src="${img}" alt="" decoding="async" loading="lazy">` : `<span class="bp-coin">₽</span>`}</span>
+      <span class="bp-cell-art">${art}</span>
       <span class="bp-cell-cap">${adminEsc(short)}</span>
       ${claimed ? `<i class="bp-cell-ok">${ISVG('check')}</i>` : ''}
       ${locked && !claimed ? `<i class="bp-cell-lock">${ISVG('lock')}</i>` : ''}
@@ -5313,22 +5581,33 @@ function bpTasksHtml() {
 
 function renderBattlepass() {
   const box = document.querySelector('#p-battlepass');
+  const vis = !!(box && box.offsetParent !== null);
+  if (vis && !bpUI.vis) bpUI.needScroll = true;
+  bpUI.vis = vis;
+  const prevScrollEl = box && box.querySelector('#bp-scroll');
+  const prevScroll = prevScrollEl ? prevScrollEl.scrollLeft : 0;
   const s = G.state;
   const p = bpProgress();
   const prem = s.bp.premium;
   const claimable = bpClaimable();
 
   if (!G.state.bp) G.state.bp = { claimed: {}, premium: false };
+  if (!bpUI.inited) { bpUI.inited = true; bpUI.sel = p.tier - 1; bpUI.needScroll = true; }
   if (bpUI.sel >= BP_TIERS) bpUI.sel = Math.max(0, p.tier - 1);
 
   const selN = clamp(bpUI.sel + 1, 1, BP_TIERS);
   const sel = bpTierRewards(selN, selN - 1);
+  const selFree = sel.free;
   const selUnlocked = selN <= p.tier;
   const selClaimedF = !!s.bp.claimed['f' + selN];
   const selClaimedP = !!s.bp.claimed['p' + selN];
-  const selImg = bpRewardImg(sel.free, selN - 1);
+  const selImg = bpRewardImg(selFree, selN - 1);
   const selImgGold = bpRewardImg(sel.premium, selN - 1);
   const ringPct = clamp((p.tier - 1 + p.into) / BP_TIERS * 100, 0, 100);
+
+  const detailImg = (r, img) => img
+    ? `<img src="${img}" alt="" decoding="async">`
+    : (r && r.kind === 'secret' ? '<i class="bp-secret">?</i>' : '<i>₽</i>');
 
   box.innerHTML = `
     <div class="bp-h">
@@ -5361,7 +5640,7 @@ function renderBattlepass() {
             </div>
           </div>
           <div class="bp-prog-foot">
-            <div class="bp-prog-note">${prem ? 'Gold Pass активен — открыты обе дорожки наград' : 'Gold Pass открывает вторую дорожку и премиальные дропы'}</div>
+            <div class="bp-prog-note">${prem ? 'Gold Pass активен — открыты обе дорожки наград' : `Gold Pass открывает премиальную дорожку на всех ${BP_TIERS} уровнях, включая ножи, перчатки, наборы Cobblestone и секретные дропы`}</div>
             <button class="bp-gold-btn ${prem ? 'on' : ''}" id="bp-prem" ${prem ? 'disabled' : ''}>
               ${prem ? 'GOLD PASS АКТИВЕН' : `ПОЛУЧИТЬ GOLD PASS · ${fmtMoney(BP_PREMIUM_PRICE)}`}
             </button>
@@ -5380,32 +5659,39 @@ function renderBattlepass() {
           <div class="bp-detail-rows">
             <div class="bp-drow gold">
               <span class="bp-drow-tag">GOLD</span>
-              <span class="bp-drow-img">${selImgGold ? `<img src="${selImgGold}" alt="" decoding="async">` : '<i>₽</i>'}</span>
+              <span class="bp-drow-img">${detailImg(sel.premium, selImgGold)}</span>
               <span class="bp-drow-t">${adminEsc(sel.premium.label)}</span>
               ${selClaimedP ? `<b class="bp-ok">${ISVG('check')}</b>`
                 : (prem && selUnlocked)
                   ? `<button class="bp-take" data-bp="p${selN}">Забрать</button>`
                   : `<b class="bp-lock">${prem ? 'закрыт' : 'нужен Gold'}</b>`}
             </div>
+            ${selFree ? `
             <div class="bp-drow free">
               <span class="bp-drow-tag">FREE</span>
-              <span class="bp-drow-img">${selImg ? `<img src="${selImg}" alt="" decoding="async">` : '<i>₽</i>'}</span>
-              <span class="bp-drow-t">${adminEsc(sel.free.label)}</span>
+              <span class="bp-drow-img">${detailImg(selFree, selImg)}</span>
+              <span class="bp-drow-t">${adminEsc(selFree.label)}</span>
               ${selClaimedF ? `<b class="bp-ok">${ISVG('check')}</b>`
                 : selUnlocked
                   ? `<button class="bp-take" data-bp="f${selN}">Забрать</button>`
                   : '<b class="bp-lock">закрыт</b>'}
-            </div>
+            </div>` : `
+            <div class="bp-drow free off">
+              <span class="bp-drow-tag">FREE</span>
+              <span class="bp-drow-img"><i>${ISVG('lock')}</i></span>
+              <span class="bp-drow-t">Бесплатная дорожка — только до ${BP_FREE_TIERS} уровня</span>
+              <b class="bp-lock">только Gold</b>
+            </div>`}
           </div>
-          <div class="bp-detail-note">Награды падают сразу в инвентарь. На ленте звёздочкой отмечены особые уровни с кейсами, агентами, музыкой и наклейками.</div>
+          <div class="bp-detail-note">Награды падают сразу в инвентарь. На ленте отмечены особые уровни: ножи, перчатки, наборы Cobblestone, агенты, музыка, наклейки, деньги и секретные дропы.</div>
         </div>
       </div>
 
       <div class="bp-h-pass">
         <div class="bp-h-labels">
           <div class="bp-h-label-spacer"><span>УР.</span></div>
-          <div class="bp-h-label gold"><span>GOLD PASS</span></div>
-          <div class="bp-h-label free"><span>FREE PASS</span></div>
+          <div class="bp-h-label gold"><span>GOLD PASS · ${BP_TIERS} УР.</span></div>
+          <div class="bp-h-label free"><span>FREE PASS · ${BP_FREE_TIERS} УР.</span></div>
         </div>
         <div class="bp-h-scroll" id="bp-scroll">
           <div class="bp-h-cols">
@@ -5414,8 +5700,8 @@ function renderBattlepass() {
         </div>
       </div>
       <div class="bp-h-legend">
-        <span><i class="bp-dot gold"></i>Gold Pass — премиум-дорожка</span>
-        <span><i class="bp-dot free"></i>Free Pass — бесплатно</span>
+        <span><i class="bp-dot gold"></i>Gold Pass — все ${BP_TIERS} уровней</span>
+        <span><i class="bp-dot free"></i>Free Pass — ${BP_FREE_TIERS} уровней бесплатно</span>
         <span class="bp-legend-r">Клик по ячейке — посмотреть награду · повторный клик по выбранной — забрать</span>
       </div>`}
     </div>
@@ -5424,6 +5710,7 @@ function renderBattlepass() {
   /* вкладки */
   box.querySelectorAll('[data-bptab]').forEach(b => b.onclick = () => {
     bpUI.tab = b.dataset.bptab;
+    if (bpUI.tab === 'reward') bpUI.needScroll = true;
     Audio2.click();
     renderBattlepass();
   });
@@ -5434,7 +5721,7 @@ function renderBattlepass() {
     if (!spendMoney(BP_PREMIUM_PRICE)) { toast('Не хватает денег', fmtMoney(BP_PREMIUM_PRICE), 'bad'); return; }
     s.bp.premium = true;
     saveGame(); Audio2.chime();
-    toast('Gold Pass активирован', 'Теперь доступны обе награды', 'gold');
+    toast('Gold Pass активирован', `Теперь доступны награды Gold на всех ${BP_TIERS} уровнях`, 'gold');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
   };
 
@@ -5444,8 +5731,11 @@ function renderBattlepass() {
     if (!n) return;
     if (bpUI.sel === n - 1) {
       // повторный клик по выбранному уровню — забрать доступную награду
-      const code = (prem && s.bp.claimed['f' + n] && !s.bp.claimed['p' + n]) ? 'p' + n : 'f' + n;
-      if (!s.bp.claimed[code] && n <= p.tier) { claimBpTier(code); return; }
+      const rf = bpTierRewards(n, n - 1);
+      let code = '';
+      if (rf.free && !s.bp.claimed['f' + n]) code = 'f' + n;
+      else if (prem && !s.bp.claimed['p' + n]) code = 'p' + n;
+      if (code && n <= p.tier) { claimBpTier(code); return; }
       return;
     }
     bpUI.sel = n - 1;
@@ -5467,11 +5757,13 @@ function renderBattlepass() {
     if (n > bpProgress().tier) return;
     const { free, premium } = bpTierRewards(n, n - 1);
     const reward = paid ? premium : free;
-    bpGive(reward);
+    if (!reward) return;
+    const res = bpGive(reward);
     s.bp.claimed[code] = 1;
     saveGame();
     Audio2.chime();
-    toast('Награда пасса', reward.label, 'gold');
+    if (res) toast('Секретная награда', res, 'gold');
+    else toast('Награда пасса', reward.label, 'gold');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
     if (window.GameAch) window.GameAch.sync();
   }
@@ -5493,30 +5785,38 @@ function renderBattlepass() {
   /* забрать всё */
   const allBtn = document.querySelector('#bp-all');
   if (allBtn) allBtn.onclick = () => {
-    let got = 0;
+    let got = 0, secretNote = '';
     for (let n = 1; n <= bpProgress().tier; n++) {
       for (const paid of [false, true]) {
         if (paid && !s.bp.premium) continue;
         const code = (paid ? 'p' : 'f') + n;
         if (s.bp.claimed[code]) continue;
         const { free, premium } = bpTierRewards(n, n - 1);
-        bpGive(paid ? premium : free);
+        const reward = paid ? premium : free;
+        if (!reward) continue;
+        const extra = bpGive(reward);
+        if (extra) secretNote = extra;
         s.bp.claimed[code] = 1;
         got++;
       }
     }
     if (!got) return;
     saveGame(); Audio2.chime();
-    toast('Награды пасса забраны', `${got} шт.`, 'gold');
+    toast('Награды пасса забраны', secretNote ? `${got} шт. · Секрет: ${secretNote}` : `${got} шт.`, 'gold');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
     if (window.GameAch) window.GameAch.sync();
   };
 
-  /* прокрутка ленты к текущему уровню */
+  /* прокрутка ленты: к текущему уровню при открытии, иначе сохраняем позицию */
   const sc = document.querySelector('#bp-scroll');
   if (sc) {
-    const cur = sc.querySelector('.bp-col.cur');
-    if (cur) sc.scrollLeft = Math.max(0, cur.offsetLeft - sc.clientWidth / 2 + cur.offsetWidth / 2);
+    if (bpUI.needScroll) {
+      bpUI.needScroll = false;
+      const cur = sc.querySelector('.bp-col.cur');
+      if (cur) sc.scrollLeft = Math.max(0, cur.offsetLeft - sc.clientWidth / 2 + cur.offsetWidth / 2);
+    } else if (prevScroll > 0) {
+      sc.scrollLeft = prevScroll;
+    }
   }
 }
 
