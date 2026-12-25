@@ -21,6 +21,7 @@ const TITLES = {
   tasks: ['Задания', 'Выполняй и получай награды'],
   battlepass: ['Батл-пасс', '30 уровней наград: бесплатный и премиум-трек'],
   tops: ['Топы', 'Лучшие игроки сервера — по кейсам, деньгам и дропам'],
+  rating: ['Рейтинг', 'Общий рейтинг игроков по богатству · друзья по ID'],
   ach: ['Достижения', 'Список целей: открывай, торгуй, апгрейди — получай награды'],
   medals: ['Медали', 'Награды за достижения и медали на заказ'],
   profile: ['Профиль', 'Обои, рамка, аватар и медали — оформи себя'],
@@ -179,6 +180,8 @@ let currentPage = 'home';
 
 function go(page) {
   if (!TITLES[page]) page = 'home';
+  /* ушёл с админки — панель снова под паролем */
+  if (page !== 'admin') adminUnlocked = false;
   currentPage = page;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('on', n.dataset.p === page));
   // активный пункт всегда раскрывает свою группу
@@ -221,9 +224,39 @@ function nameHay(it) {
   return (it.n + ' ' + it.w + ' ' + (it.s || '') + ' ' + en).toLowerCase();
 }
 
-const priceOfEx = (it, w, st, ph) => GameMarket.priceOf(it, w, st, ph);
-const sellPriceEx = (it, w, st, ph) => GameMarket.marketSellPrice(it.id, w, st, ph);
-const buyPriceEx = (it, w, st, ph) => GameMarket.marketBuyPrice(it.id, w, st, ph);
+const priceOfEx = (it, w, st, ph, pat, flt) => GameMarket.priceOf(it, w, st, ph, pat, flt);
+const sellPriceEx = (it, w, st, ph, pat, flt) => GameMarket.marketSellPrice(it.id, w, st, ph, pat, flt);
+const buyPriceEx = (it, w, st, ph, pat, flt) => GameMarket.marketBuyPrice(it.id, w, st, ph, pat, flt);
+
+/* паттерн/float: компактные подписи для карточек и модалок */
+function patBadge(it, wear, flt, pat, phase) {
+  return window.GamePatterns ? window.GamePatterns.badge(it, wear, flt, pat, phase) : '';
+}
+function patText(it, wear, flt, pat, phase) {
+  return window.GamePatterns ? window.GamePatterns.clearText(it, wear, flt, pat, phase) : '';
+}
+function itemPatLine(it, e) {
+  return patBadge(it, e.wear, e.flt, e.pat, e.phase);
+}
+
+/* копирование ID / текста в буфер (работает и в WebView2, и в браузере) */
+function copyToClipboard(txt, okMsg) {
+  const done = () => toast(okMsg || 'Скопировано', String(txt).slice(0, 40), 'good');
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove(); done();
+    } catch (e) { toast('Не удалось скопировать', String(txt), 'bad'); }
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(fallback);
+    } else fallback();
+  } catch (e) { fallback(); }
+}
+function copyPlayerId() { copyToClipboard(G.state.playerId || '', 'ID скопирован'); }
 
 /* =========================================================
    ГЛАВНАЯ
@@ -286,10 +319,11 @@ function renderHome() {
             const it = G.items.get(d.id);
             if (!it) return '';
             const rr = rarityOf(it.r);
-            return `<div class="mini-drop" style="--c:${rr.color}" data-item="${it.id}">
+            return `<div class="mini-drop" style="--c:${rr.color}" data-item="${it.id}" data-w="${d.wear || ''}" data-st="${d.st ? 1 : 0}" data-ph="${d.phase || ''}" data-pat="${d.pat != null ? d.pat : ''}" data-flt="${d.flt != null ? d.flt : ''}">
               <img src="${itemImg(it)}" alt="">
               <div class="nm">${it.w}</div>
-              <div class="pr">${fmt(priceOfEx(it, d.wear, d.st, d.phase))} ₽</div>
+              <div class="pr">${fmt(priceOfEx(it, d.wear, d.st, d.phase, d.pat, d.flt))} ₽</div>
+              ${d.pat != null || d.flt != null ? `<div class="pat-line">${patBadge(it, d.wear, d.flt, d.pat, d.phase)}</div>` : ''}
             </div>`;
           }).join('') : `<div class="empty-state" style="padding:34px">Пока пусто — открой первый кейс</div>`}
         </div>
@@ -399,7 +433,7 @@ function grantFreeCase(id, n = 1) {
 let caseFilter = { q: '', sort: 'price-asc' };
 
 function caseOddsLine(c) {
-  return c.pool.map(p => ({ r: p.r, w: p.w }));
+  return (GameMarket.caseOdds(c.id) || []).map(o => ({ r: o.r, w: o.pct / 100, pct: o.pct }));
 }
 
 function renderCases() {
@@ -726,7 +760,9 @@ function showCaseContents(caseId) {
      можно было открыть кейс ещё раз и получить лишний дроп */
   if (openBusy) return;
   const groups = {};
-  c.pool.forEach(p => { groups[p.r] = { w: p.w, ids: p.items }; });
+  const odds = {};
+  (GameMarket.caseOdds(caseId) || []).forEach(o => { odds[o.r] = o.pct; });
+  c.pool.forEach(p => { groups[p.r] = { w: p.w, pct: odds[p.r] != null ? odds[p.r] : p.w * 100, ids: p.items }; });
   const order = RAR_LIST;
   const have = G.state.caseStock[caseId] || 0;
   const keys = caseNeedsKey(c) ? (G.state.keyStock[caseId] || 0) : 0;
@@ -740,7 +776,7 @@ function showCaseContents(caseId) {
     `${totalItems} скинов · ${c.date}${have ? ` · в инвентаре: ${have}` : ''}${keys ? ` · ключей: ${keys}` : ''}${freeN ? ` · бесплатных: ${freeN}` : ''}${c.desc ? ' · ' + c.desc : ''}`;
   document.querySelector('#cm-odds').innerHTML = order.filter(r => groups[r]).map(r => {
     const rr = rarityOf(r);
-    return `<span class="pill" style="color:${rr.color};border-color:${rr.color}44;background:${rr.color}10">${rr.ru} · ${(groups[r].w * 100).toFixed(groups[r].w * 100 < 1 ? 2 : 1)}%</span>`;
+    return `<span class="pill" style="color:${rr.color};border-color:${rr.color}44;background:${rr.color}10">${rr.ru} · ${groups[r].pct.toFixed(groups[r].pct < 1 ? 2 : 1)}%</span>`;
   }).join('');
 
   const body = document.querySelector('#cm-body');
@@ -750,7 +786,7 @@ function showCaseContents(caseId) {
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px">
         <span style="width:8px;height:8px;border-radius:50%;background:${rr.color};box-shadow:0 0 8px ${rr.color}"></span>
         <b style="font-size:12px;letter-spacing:.3px;color:${rr.color}">${rr.ru}</b>
-        <span class="muted" style="font-size:10.5px;font-weight:700">${(groups[r].w * 100).toFixed(groups[r].w * 100 < 1 ? 2 : 1)}% · ${groups[r].ids.length} шт.</span>
+        <span class="muted" style="font-size:10.5px;font-weight:700">${groups[r].pct.toFixed(groups[r].pct < 1 ? 2 : 1)}% · ${groups[r].ids.length} шт.</span>
       </div>
       <div class="skins-grid">
         ${groups[r].ids.map(id => {
@@ -1046,7 +1082,7 @@ function bindMarketCards() {
   document.querySelectorAll('#p-market [data-ord-open]').forEach(r => {
     r.onclick = () => {
       const o = GameMarket.myOrders().find(x => x.oid === r.dataset.ordOpen);
-      if (o) showItem(o.id, o.wear, true, o.st, o.phase);
+      if (o) showItem(o.id, o.wear, true, o.st, o.phase, o.pat, o.flt);
     };
   });
 }
@@ -1059,10 +1095,11 @@ function marketOrdersHtml() {
     const it = G.items.get(o.id);
     if (!it) return '';
     const rr = rarityOf(it.r);
-    const ref = GameMarket.orderRef(o.kind, o.id, o.wear, o.st, o.phase);
+    const ref = GameMarket.orderRef(o.kind, o.id, o.wear, o.st, o.phase, o.pat, o.flt);
     const sec = GameMarket.waitSeconds(o.kind, o.price, ref);
     const isSell = o.kind === 'sell';
-    return `<div class="ord-row" style="--c:${rr.color}" data-ord-open="${o.id}">
+    const oit = it;
+    return `<div class="ord-row" style="--c:${rr.color}" data-ord-open="${o.oid}">
       <div class="ord-img"><img src="${itemImg(it)}" alt="" decoding="async"></div>
       <div class="ord-body">
         <div class="ord-name">${it.w}${it.s ? ' | ' + it.s : ''}</div>
@@ -1071,6 +1108,7 @@ function marketOrdersHtml() {
           ${o.wear ? `<span>${wearOf(o.wear).short}</span>` : ''}
           ${o.st ? '<span style="color:#ff8a4c">ST</span>' : ''}
           ${o.phase ? `<span>${o.phase}</span>` : ''}
+          ${o.pat != null || o.flt != null ? `<span class="pat-line">${patBadge(oit, o.wear, o.flt, o.pat, o.phase)}</span>` : ''}
           <span>×${o.count}</span>
         </div>
       </div>
@@ -1252,7 +1290,7 @@ function renderStickers() {
       <div class="stk-target-info">
         <div class="lbl">Наклеиваю на</div>
         <div class="nm">${target.it.w}${target.it.s ? ' | ' + target.it.s : ''}</div>
-        <div class="wt">${wearOf(target.wear).short}${target.st ? ' · StatTrak™' : ''} · ${fmtMoney(priceOfEx(target.it, target.wear, target.st, target.phase))}</div>
+        <div class="wt">${wearOf(target.wear).short}${target.st ? ' · StatTrak™' : ''}${target.pat != null || target.flt != null ? ' · ' + patText(target.it, target.wear, target.flt, target.pat, target.phase) : ''} · ${fmtMoney(priceOfEx(target.it, target.wear, target.st, target.phase, target.pat, target.flt))}</div>
         <div class="muted" style="font-size:11px;margin-top:8px">${stickerInvCount()
           ? (stkUI.tab === 'own' ? 'Выбери наклейку ниже — она сразу появится на оружии' : 'Купи наклейку — она сразу ляжет на этот скин')
           : 'Сначала купи наклейку в каталоге'}</div>
@@ -1914,7 +1952,12 @@ function contGive(drop) {
   const s = G.state;
   if (drop.kind === 'skin') {
     const w = GameMarket.rollWearFor(drop.it);
-    addItem(drop.id, w.wear, false, null);
+    const gp = window.GamePatterns;
+    const pat = gp ? gp.rollTemplate() : null;
+    const phase = gp ? gp.rollPhase(drop.it) : null;
+    const flt = gp ? gp.rollFloat(drop.it, w.wear) : null;
+    addItem(drop.id, w.wear, false, phase, pat, flt);
+    drop.pat = pat; drop.phase = phase; drop.flt = flt;
     return w.wear;
   }
   if (drop.kind === 'sticker') { addSticker(drop.id, 1); return null; }
@@ -2067,6 +2110,7 @@ function openContainers(id, n) {
         <img src="${d.img}" alt="">
         <div class="w">${d.name}</div>
         <div class="muted" style="font-size:9px;font-weight:800">${d.wearGot || d.sub || ''}</div>
+        ${d.kind === 'skin' && d.it && (d.pat != null || d.flt != null) ? `<div class="pat-line" style="justify-content:center">${patBadge(d.it, d.wearGot, d.flt, d.pat, d.phase)}</div>` : ''}
         <div class="p">${fmt(d.price)} ₽</div>
       </div>`).join('');
     res.classList.add('show');
@@ -2181,7 +2225,7 @@ function showCapsuleDetail(id) {
     const st = G.stickerMap.get(sid);
     if (st) { showStickerDetail(st); return; }
     const it = G.items.get(sid);
-    if (it) { showItem(it, 'FT'); return; }
+    if (it) { showItem(it.id, 'FT', true); return; }
     const mu = G.musicMap.get(sid);
     if (mu) { showMusicDetail(sid); return; }
     const mi = G.miscMap.get(sid);
@@ -2858,7 +2902,7 @@ function renderInventory() {
     if (invUI.q && !nameHay(e.it).includes(invUI.q.toLowerCase())) return false;
     return true;
   });
-  const val = e => priceOfEx(e.it, e.wear, e.st, e.phase);
+  const val = e => priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
   const sorters = {
     value: (a, b) => val(b) * b.count - val(a) * a.count,
     'value-asc': (a, b) => val(a) * a.count - val(b) * b.count,
@@ -2915,6 +2959,7 @@ function renderInventory() {
             <img src="${itemImg(e.it)}" alt="" decoding="async">
             <div class="w">${e.it.w}</div>
             <div class="s">${e.it.s}${e.phase ? ' · ' + e.phase : ''}</div>
+            <div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>
             <div class="foot"><div class="p">${fmt(val(e))} ₽</div><div class="wtag">${we.short}</div></div>
           </div>`;
         }).join('') || `<div class="empty-state">Пока пусто. Открой кейс или купи скин на рынке</div>`}
@@ -2986,7 +3031,7 @@ function renderInventory() {
     card.onclick = () => {
       const k = decodeURIComponent(card.dataset.k);
       const p = parseKey(k);
-      showItem(p.id, p.wear, false, p.st, p.phase);
+      showItem(p.id, p.wear, false, p.st, p.phase, p.pat, p.flt);
     };
   });
   box.querySelectorAll('[data-c]').forEach(card => card.onclick = () => showCaseContents(card.dataset.c));
@@ -3006,14 +3051,16 @@ function renderInventory() {
 /* =========================================================
    КАРТОЧКА ПРЕДМЕТА (модалка)
    ========================================================= */
-let itemModalState = { id: null, wear: 'FT', st: false, phase: null, buyQty: 1, sellQty: 1, buyPrice: 0, sellPrice: 0 };
+let itemModalState = { id: null, wear: 'FT', st: false, phase: null, pat: null, flt: null, buyQty: 1, sellQty: 1, buyPrice: 0, sellPrice: 0 };
 
-function showItem(id, wear, trade, st, phase) {
+function showItem(id, wear, trade, st, phase, pat, flt) {
   const it = G.items.get(id);
   if (!it) return;
+  const pn = pat != null && pat !== '' && isFinite(Number(pat)) ? Number(pat) : null;
+  const fn = flt != null && flt !== '' && isFinite(Number(flt)) ? Number(flt) : null;
   itemModalState = {
     id, wear: wear || (it.c === 'knife' || it.c === 'gloves' ? 'MW' : 'FT'),
-    st: !!st, phase: phase || null, buyQty: 1, sellQty: 1,
+    st: !!st, phase: phase || null, pat: pn, flt: fn, buyQty: 1, sellQty: 1,
     buyPrice: 0, sellPrice: 0,
   };
   renderItemModal(true);
@@ -3028,11 +3075,14 @@ function renderItemModal(resetQty) {
   const s = itemModalState;
   const it = G.items.get(s.id);
   const rr = rarityOf(it.r);
-  const price = priceOfEx(it, s.wear, s.st, s.phase);
-  const buyP = buyPriceEx(it, s.wear, s.st, s.phase);
-  const sellP = sellPriceEx(it, s.wear, s.st, s.phase);
+  const price = priceOfEx(it, s.wear, s.st, s.phase, s.pat, s.flt);
+  const buyP = buyPriceEx(it, s.wear, s.st, null);
+  const sellP = sellPriceEx(it, s.wear, s.st, s.phase, s.pat, s.flt);
   const variants = ownedVariants(it.id);
-  const own = variants.reduce((a, e) => a + e.count, 0);
+  const curKey = invKey(it.id, s.wear, s.st, s.phase, s.pat, s.flt);
+  const own = G.state.inv[curKey] || 0;
+  const ownAll = variants.reduce((a, e) => a + e.count, 0);
+  const pinfo = window.GamePatterns ? GamePatterns.info(it, s.wear, s.flt, s.pat, s.phase) : null;
   const m = GameMarket.marketGet(it.id);
   const tr = GameMarket.marketTrend(it.id);
   const casesWith = (G.itemCases.get(it.id) || []).slice(0, 3);
@@ -3049,14 +3099,17 @@ function renderItemModal(resetQty) {
   const wearList = wearAllowed.length ? wearAllowed : G.data.wear;
   if (!wearList.some(w => w.code === s.wear)) s.wear = wearList[wearList.length - 1].code;
 
-  const phases = it.phases || [];
+  let phases = it.phases || [];
+  if ((!phases || !phases.length) && window.GamePatterns && GamePatterns.familyOf(it) === 'doppler') {
+    phases = ['Phase 1', 'Phase 2', 'Phase 3', 'Phase 4', 'Emerald', 'Ruby', 'Sapphire', 'Black Pearl'];
+  }
 
   document.querySelector('#item-modal').innerHTML = `
     <div class="pm-head" style="border-bottom:0;padding-bottom:6px">
       <div class="pm-case">
         <div>
           <h2 style="font-size:20px">${it.w}${it.s ? ' <span style="color:' + rr.color + '">| ' + it.s + '</span>' : ''}</h2>
-          <p>${catName(it.c)} · ${rr.ru}${s.phase ? ' · ' + s.phase : ''}${s.st ? ' · StatTrak™' : ''}</p>
+          <p>${catName(it.c)} · ${rr.ru}${s.phase ? ' · ' + s.phase : ''}${pinfo && pinfo.label && !s.phase ? ' · ' + pinfo.label : ''}${s.st ? ' · StatTrak™' : ''}</p>
         </div>
       </div>
       <button class="icon-btn" id="im-close">${ISVG('cross')}</button>
@@ -3073,6 +3126,9 @@ function renderItemModal(resetQty) {
               ${rarityBadge(it.r)}
               <span class="pill">${wearOf(s.wear).ru}</span>
               ${it.fmin != null ? `<span class="pill">Float ${it.fmin.toFixed(2)}–${it.fmax.toFixed(2)}</span>` : ''}
+              ${s.pat != null ? `<span class="pill">Шаблон #${s.pat}</span>` : ''}
+              ${s.flt != null ? `<span class="pill">Float ${GamePatterns.fmtFloat(s.flt)}</span>` : ''}
+              ${pinfo && pinfo.label ? `<span class="pill" style="color:var(--acc);border-color:rgba(255,176,32,.4)">${pinfo.label} · ×${pinfo.patternMult.toFixed(2)}</span>` : ''}
             </div>
           </div>
           <div class="chart-box" style="margin-top:14px">
@@ -3083,12 +3139,12 @@ function renderItemModal(resetQty) {
         </div>
         <div class="id-right">
           <div class="price-box">
-            <div class="price-big">${fmt(price)} <small>₽ · ${wearOf(s.wear).short}${s.st ? ' ST' : ''}</small></div>
+            <div class="price-big">${fmt(price)} <small>₽ · ${wearOf(s.wear).short}${s.st ? ' ST' : ''}${s.pat != null || s.flt != null ? ' · паттерн' : ''}</small></div>
             <div class="price-chg ${tr >= 0 ? 'up' : 'down'}">${tr >= 0 ? '+' : ''}${tr.toFixed(1)}% за последние тики</div>
             <div class="price-grid">
               <div class="price-cell"><div class="l">Купить</div><div class="v" style="color:var(--acc)">${fmt(buyP)} ₽</div></div>
-              <div class="price-cell"><div class="l">Продать</div><div class="v" style="color:var(--green)">${fmt(sellP)} ₽</div></div>
-              <div class="price-cell"><div class="l">У тебя</div><div class="v">${own} шт.</div></div>
+              <div class="price-cell"><div class="l">Продать${s.pat != null || s.flt != null ? ' (копия)' : ''}</div><div class="v" style="color:var(--green)">${fmt(sellP)} ₽</div></div>
+              <div class="price-cell"><div class="l">У тебя</div><div class="v">${ownAll} шт.</div></div>
               <div class="price-cell"><div class="l">В кейсах</div><div class="v">${(G.itemCases.get(it.id) || []).length}</div></div>
             </div>
           </div>
@@ -3106,7 +3162,7 @@ function renderItemModal(resetQty) {
             <div class="chart-title" style="margin-bottom:6px"><span>Фаза / паттерн</span></div>
             <div class="wear-tabs" id="im-phases" style="flex-wrap:wrap">
               <button data-ph="" class="${!s.phase ? 'on' : ''}">Любая</button>
-              ${phases.map(p => `<button data-ph="${p}" class="${s.phase === p ? 'on' : ''}">${p}</button>`).join('')}
+              ${phases.map(p => `<button data-ph="${p}" class="${s.phase === p ? 'on' : ''}" title="×${(window.GamePatterns ? GamePatterns.phaseMult(p) : 1).toFixed(2)}">${p}</button>`).join('')}
             </div>
           </div>` : ''}
 
@@ -3150,15 +3206,16 @@ function renderItemModal(resetQty) {
           </div>
 
           ${variants.length ? `<div>
-            <div class="chart-title" style="margin-bottom:4px"><span>Твои копии</span></div>
+            <div class="chart-title" style="margin-bottom:4px"><span>Твои копии</span><span style="color:var(--muted2);font-weight:700">нажми, чтобы выбрать копию для продажи</span></div>
             <div class="own-list">
-              ${variants.map(v => `<div class="own-row">
+              ${variants.map(v => `<button class="own-row ${v.k === curKey ? 'sel' : ''}" data-var="${encodeURIComponent(v.k)}">
                 <span class="wtag">${wearOf(v.wear).short}</span>
                 ${v.st ? '<span class="wtag" style="color:#ff8a4c">ST</span>' : ''}
                 ${v.phase ? `<span class="wtag">${v.phase}</span>` : ''}
+                <span class="pat-line">${patBadge(v.it, v.wear, v.flt, v.pat, v.phase)}</span>
                 <span style="color:var(--muted2)">×${v.count}</span>
-                <span class="p">${fmt(priceOfEx(v.it, v.wear, v.st, v.phase))} ₽</span>
-              </div>`).join('')}
+                <span class="p">${fmt(priceOfEx(v.it, v.wear, v.st, v.phase, v.pat, v.flt))} ₽</span>
+              </button>`).join('')}
             </div>
           </div>` : ''}
 
@@ -3176,12 +3233,33 @@ function renderItemModal(resetQty) {
   document.querySelector('#im-close').onclick = () => closeOverlay('ov-item');
   document.querySelectorAll('#im-wears button').forEach(b => b.onclick = () => {
     itemModalState.wear = b.dataset.w;
+    itemModalState.phase = null;
+    itemModalState.pat = null;
+    itemModalState.flt = null;
     renderItemModal(true);
   });
   const stT = document.querySelector('#im-st');
-  if (stT) stT.onclick = () => { itemModalState.st = !itemModalState.st; renderItemModal(true); };
+  if (stT) stT.onclick = () => {
+    itemModalState.st = !itemModalState.st;
+    itemModalState.pat = null;
+    itemModalState.flt = null;
+    renderItemModal(true);
+  };
   document.querySelectorAll('#im-phases button').forEach(b => b.onclick = () => {
     itemModalState.phase = b.dataset.ph || null;
+    itemModalState.pat = null;
+    itemModalState.flt = null;
+    renderItemModal(true);
+  });
+  document.querySelectorAll('#item-modal [data-var]').forEach(b => b.onclick = () => {
+    const v = parseKey(decodeURIComponent(b.dataset.var));
+    itemModalState.wear = v.wear || itemModalState.wear;
+    itemModalState.st = v.st;
+    itemModalState.phase = v.phase;
+    itemModalState.pat = v.pat;
+    itemModalState.flt = v.flt;
+    itemModalState.sellPrice = 0;
+    itemModalState.sellQty = 1;
     renderItemModal(true);
   });
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
@@ -3209,8 +3287,11 @@ function renderItemModal(resetQty) {
   };
 
   document.querySelector('#im-buy').onclick = () => {
-    const ok = GameMarket.placeBuy(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
-      itemModalState.buyQty, itemModalState.buyPrice || buyP);
+    /* покупка всегда по базовой цене износа — без паттерна и фазы,
+       иначе можно было бы купить Ruby/Sapphire по цене обычного скина */
+    const baseBuy = buyPriceEx(it, itemModalState.wear, itemModalState.st, null);
+    const ok = GameMarket.placeBuy(it.id, itemModalState.wear, itemModalState.st, null,
+      itemModalState.buyQty, itemModalState.buyPrice || baseBuy);
     if (ok) {
       itemModalState.buyPrice = 0;
       renderItemModal(false);
@@ -3222,11 +3303,13 @@ function renderItemModal(resetQty) {
     }
   };
   document.querySelector('#im-sell').onclick = () => {
-    const k = invKey(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase);
+    const k = invKey(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
+      itemModalState.pat, itemModalState.flt);
     const have = G.state.inv[k] || 0;
-    if (!have) { toast('Нет такого варианта', 'Выбери износ или StatTrak™, который есть в инвентаре', 'bad'); }
+    if (!have) { toast('Нет такого варианта', 'Выбери износ, StatTrak™ или конкретную копию в списке «Твои копии»', 'bad'); }
     else if (GameMarket.placeSell(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
-      Math.min(itemModalState.sellQty, have), itemModalState.sellPrice || sellP)) {
+      Math.min(itemModalState.sellQty, have), itemModalState.sellPrice || sellP,
+      itemModalState.pat, itemModalState.flt)) {
       itemModalState.sellPrice = 0;
       renderItemModal(false);
       updateHeaderStats(); updateNavBadges();
@@ -3250,9 +3333,12 @@ function refreshTradeUI() {
   const s = itemModalState;
   const it = G.items.get(s.id);
   if (!it) return;
-  const buyP = buyPriceEx(it, s.wear, s.st, s.phase);
-  const sellP = sellPriceEx(it, s.wear, s.st, s.phase);
-  const own = ownedVariants(it.id).reduce((a, e) => a + e.count, 0);
+  /* покупка базового износа без фазы/паттерна */
+  const buyP = buyPriceEx(it, s.wear, s.st, null);
+  /* продажа — по выбранной конкретной копии */
+  const sellP = sellPriceEx(it, s.wear, s.st, s.phase, s.pat, s.flt);
+  const curKey = invKey(it.id, s.wear, s.st, s.phase, s.pat, s.flt);
+  const own = G.state.inv[curKey] || 0;
 
   const bp = s.buyPrice || buyP;
   const sp = s.sellPrice || sellP;
@@ -3309,7 +3395,8 @@ function drawItemChart() {
   const svg = document.querySelector('#im-chart');
   if (!svg) return;
   const h = m.history.slice(-80);
-  const base = it.p * wearOf(s.wear).mult;
+  const curMult = h[h.length - 1] || 1;
+  const base = priceOfEx(it, s.wear, s.st, s.phase, s.pat, s.flt) / curMult;
   const data = h.map(v => base * v);
   const W = svg.clientWidth || 420, H = 150, pad = 6;
   const mn = Math.min(...data), mx = Math.max(...data), rng = mx - mn || 1;
@@ -3434,11 +3521,13 @@ function runOpen(caseId, count, instant) {
   if (drops.length >= 10) G.state.stats.bursts = (G.state.stats.bursts || 0) + 1;
   incTask('open', drops.length);
   drops.forEach(d => {
-    addItem(d.it.id, d.wear, d.st, d.phase);
+    addItem(d.it.id, d.wear, d.st, d.phase, d.pat, d.flt);
     addXP(8 + rarityOf(d.it.r).ord * 4);
-    const val = priceOfEx(d.it, d.wear, d.st, d.phase);
-    if (!G.state.stats.bestDrop || val > priceOfEx(G.items.get(G.state.stats.bestDrop.id), G.state.stats.bestDrop.wear, G.state.stats.bestDrop.st, G.state.stats.bestDrop.phase)) {
-      G.state.stats.bestDrop = { id: d.it.id, wear: d.wear, st: d.st, phase: d.phase };
+    const val = priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt);
+    const bd = G.state.stats.bestDrop;
+    const bdIt = bd ? G.items.get(bd.id) : null;
+    if (!bd || !bdIt || val > priceOfEx(bdIt, bd.wear, bd.st, bd.phase, bd.pat, bd.flt)) {
+      G.state.stats.bestDrop = { id: d.it.id, wear: d.wear, st: d.st, phase: d.phase, pat: d.pat, flt: d.flt };
     }
 
     /* --- счётчики для достижений --- */
@@ -3453,7 +3542,7 @@ function runOpen(caseId, count, instant) {
     if (d.it.id === 'skin-m4a4-howl' || /howl/i.test(d.it.w || '')) S.hasHowl = true;
 
     if (rarityOf(d.it.r).ord >= 5) incTask('rare', 1);
-    G.state.recent.push({ id: d.it.id, wear: d.wear, st: d.st, phase: d.phase });
+    G.state.recent.push({ id: d.it.id, wear: d.wear, st: d.st, phase: d.phase, pat: d.pat, flt: d.flt });
     G.state.stats.totalDrops++;
   });
   if (G.state.recent.length > 30) G.state.recent = G.state.recent.slice(-30);
@@ -3470,9 +3559,10 @@ function runOpen(caseId, count, instant) {
   document.querySelector('#open-eyebrow').textContent = 'Открытие кейса';
   document.querySelector('#open-title').textContent = count > 1 ? `${c.nru} × ${count}` : c.nru;
   const rateRow = document.querySelector('#open-rate');
-  rateRow.innerHTML = c.pool.map(p => {
-    const rr = rarityOf(p.r);
-    return `<div class="rate-pill" style="color:${rr.color}"><i></i>${rr.ru} ${(p.w * 100).toFixed(p.w * 100 < 1 ? 2 : 1)}%</div>`;
+  rateRow.innerHTML = (GameMarket.caseOdds(caseId) || []).map(o => {
+    const rr = rarityOf(o.r);
+    const pc = o.pct;
+    return `<div class="rate-pill" style="color:${rr.color}"><i></i>${rr.ru} ${pc.toFixed(pc < 1 ? 2 : 1)}%</div>`;
   }).join('');
   const reels = document.querySelector('#reels');
   reels.innerHTML = '';
@@ -3564,12 +3654,14 @@ function showOpenResults(c, drops, instant) {
       <img src="${itemImg(d.it)}" alt="">
       <div class="w">${d.it.w}${d.it.s ? ' | ' + d.it.s : ''}</div>
       <div class="muted" style="font-size:9px;font-weight:800">${wearOf(d.wear).short}${d.phase ? ' · ' + d.phase : ''}</div>
-      <div class="p">${fmt(priceOfEx(d.it, d.wear, d.st, d.phase))} ₽</div>
+      ${d.pat != null || d.flt != null ? `<div class="pat-line" style="justify-content:center">${patBadge(d.it, d.wear, d.flt, d.pat, d.phase)}</div>` : ''}
+      <div class="p">${fmt(priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt))} ₽</div>
     </div>`;
   }).join('');
   res.classList.add('show');
-  const totalVal = drops.reduce((a, d) => a + priceOfEx(d.it, d.wear, d.st, d.phase), 0);
-  const best = drops.slice().sort((a, b) => priceOfEx(b.it, b.wear, b.st, b.phase) - priceOfEx(a.it, a.wear, a.st, a.phase))[0];
+  const totalVal = drops.reduce((a, d) => a + priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt), 0);
+  const dropVal = d => priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt);
+  const best = drops.slice().sort((a, b) => dropVal(b) - dropVal(a))[0];
   document.querySelector('#open-actions').innerHTML = `
     <div class="pill" style="font-size:12px">Всего: <b style="color:var(--acc);margin-left:4px">${fmtMoney(totalVal)}</b></div>
     <button class="btn ghost" id="open-inv">В инвентарь</button>
@@ -3578,10 +3670,11 @@ function showOpenResults(c, drops, instant) {
   if (!instant) {
     Audio2.chime();
     const br = rarityOf(best.it.r);
+    const patStr = patText(best.it, best.wear, best.flt, best.pat, best.phase);
     if (br.ord >= 5) {
-      toast(`${ICO('🔥')} ${br.ru}!`, `${best.it.w} | ${best.it.s}`, 'gold');
+      toast(`${ICO('🔥')} ${br.ru}!`, `${best.it.w} | ${best.it.s}${patStr ? ' · ' + patStr : ''}`, 'gold');
     } else {
-      toast(`Дроп: ${best.it.w}`, `${best.it.s || ''} · ${fmtMoney(priceOfEx(best.it, best.wear, best.st, best.phase))}`, 'good');
+      toast(`Дроп: ${best.it.w}`, `${best.it.s || ''}${patStr ? ' · ' + patStr : ''} · ${fmtMoney(dropVal(best))}`, 'good');
     }
   }
   document.querySelector('#open-inv').onclick = () => { closeOverlay('ov-open'); go('inventory'); };
@@ -3643,7 +3736,7 @@ function upValue(e) {
   if (e.kind === 'sticker') return e.stk.p;
   if (e.kind === 'agent') return e.ag.p;
   if (e.kind === 'music') return e.mu.p;
-  return priceOfEx(e.it, e.wear, e.st, e.phase);
+  return priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
 }
 const upSrcValue = () => upValue(upg.src);
 const upTgtValue = () => upValue(upg.tgt);
@@ -3806,11 +3899,14 @@ function upSlotHtml(side) {
   const sub = s.kind === 'skin'
     ? `${wearOf(s.wear).short}${s.st ? ' · StatTrak™' : ''}${s.phase ? ' · ' + s.phase : ''}`
     : m.sub;
+  const patLine = s.kind === 'skin' && (s.pat != null || s.flt != null)
+    ? `<div class="pat-line">${patBadge(s.it, s.wear, s.flt, s.pat, s.phase)}</div>` : '';
   return `<div class="uga-slot filled" id="up-${side}" style="--c:${m.color}">
     <div class="clr" id="up-${side}-clr">${ISVG('cross')}</div>
     <div class="im"><img src="${m.img}" alt=""></div>
     <div class="nm">${m.name}</div>
     <div class="wt">${sub}</div>
+    ${patLine}
     <div class="pr">${fmtMoney(val)}</div>
     <div class="rr" style="color:${m.color}">${m.rar}</div>
   </div>`;
@@ -3820,7 +3916,7 @@ function upSlotHtml(side) {
 function upInvEntries() {
   const out = [];
   for (const e of invEntries()) {
-    out.push({ kind: 'skin', k: e.k, id: e.it.id, it: e.it, wear: e.wear, st: e.st, phase: e.phase, count: e.count });
+    out.push({ kind: 'skin', k: e.k, id: e.it.id, it: e.it, wear: e.wear, st: e.st, phase: e.phase, pat: e.pat, flt: e.flt, count: e.count });
   }
   for (const e of stickerEntries()) out.push({ kind: 'sticker', id: e.id, stk: e.st, count: e.count });
   for (const id in G.state.agentsOwned) {
@@ -4057,13 +4153,14 @@ function upPoolCard(e, isInv) {
   const tooCheap = !isInv && upg.src && val <= upSrcValue();
   const chance = (!isInv && upg.src && !tooCheap) ? upChance(upSrcValue(), val) : null;
   const wearLine = e.kind === 'skin'
-    ? `${wearOf(e.wear).short}${e.st ? ' ST' : ''}`
+    ? `${wearOf(e.wear).short}${e.st ? ' ST' : ''}${e.phase ? ' · ' + e.phase : ''}`
     : m.sub;
   return `<div class="uga-item ${sel ? 'sel' : ''} ${tooCheap ? 'cheap' : ''}" style="--c:${m.color}" data-uk="${encodeURIComponent(selKey)}" title="${m.name}">
     <img src="${m.img}" alt="" decoding="async">
     <div class="w">${e.kind === 'skin' ? e.it.w : m.name}</div>
     <div class="s">${e.kind === 'skin' ? (e.it.s || '') : m.rar}</div>
     <div class="wear">${wearLine}${isInv ? ' ×' + e.count : ''}</div>
+    ${isInv && e.kind === 'skin' && (e.pat != null || e.flt != null) ? `<div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>` : ''}
     <div class="p">${fmt(val)} ₽</div>
     ${chance != null ? `<div class="ch">${chance.toFixed(1)}%</div>` : tooCheap ? '<div class="ch dim">дешевле</div>' : ''}
   </div>`;
@@ -4254,11 +4351,11 @@ function upHasSrc(s) {
   return (G.state.inv[s.k] || 0) > 0;
 }
 /* выдать цель апгрейда */
-function upGiveTgt(t) {
+function upGiveTgt(t, got) {
   if (t.kind === 'sticker') { addSticker(t.id, 1); return; }
   if (t.kind === 'agent') { G.state.agentsOwned[t.id] = (G.state.agentsOwned[t.id] || 0) + 1; return; }
   if (t.kind === 'music') { G.state.musicOwned[t.id] = (G.state.musicOwned[t.id] || 0) + 1; return; }
-  addItem(t.it.id, t.wear, t.st, t.phase);
+  addItem(t.it.id, t.wear, t.st, got ? got.phase : t.phase, got ? got.pat : null, got ? got.flt : null);
 }
 
 function doUpgrade() {
@@ -4271,47 +4368,63 @@ function doUpgrade() {
   if (!upHasSrc(s)) { toast('Предмета нет', '', 'bad'); return; }
   if (!upTakeSrc(s)) { toast('Предмета нет', '', 'bad'); return; }
 
-  upg.busy = true;
-  upg.last = null;
-  renderUpgrade();
-
-  // бросок решается сразу — стрелка честно летит в его точку
+  /* бросок делаем сразу: исход фиксируется и сохраняется ДО анимации,
+     поэтому перезагрузка/закрытие окна посреди прокрутки не вернёт предмет */
   const land = Math.random() * 100;
   const win = land < chance;
 
   const srcName = upMeta(s).name, tgtName = upMeta(t).name;
 
+  if (win) {
+    let got = null;
+    if (t.kind === 'skin') {
+      const gp = window.GamePatterns;
+      got = gp
+        ? { pat: gp.rollTemplate(), phase: gp.rollPhase(t.it), flt: gp.rollFloat(t.it, t.wear) }
+        : { pat: null, phase: t.phase || null, flt: null };
+    }
+    upGiveTgt(t, got);
+    addXP(25);
+    incTask('upgrade', 1);
+    G.state.stats.upWins = (G.state.stats.upWins || 0) + 1;
+    G.state.stats.bestUpValue = Math.max(G.state.stats.bestUpValue || 0, tgtVal);
+    upg._winGot = got;
+  } else {
+    G.state.stats.upLosses = (G.state.stats.upLosses || 0) + 1;
+    upg._winGot = null;
+  }
+  G.state.stats.upgrades = (G.state.stats.upgrades || 0) + 1;
+  saveGame();
+  if (window.GameAch) window.GameAch.sync();
+
+  upg.busy = true;
+  upg.last = null;
+  renderUpgrade();
+
   animateUpNeedle(land, () => {
     const bar = document.querySelector('#up-gauge');
     if (bar) bar.classList.add(win ? 'hit-win' : 'hit-lose');
     const res = document.querySelector('#ug-res');
+    const got = upg._winGot;
+    const patStr = win && got && t.kind === 'skin' ? patText(t.it, t.wear, got.flt, got.pat, got.phase) : '';
     if (res) {
       res.className = 'ug-result show ' + (win ? 'win' : 'lose');
       res.innerHTML = win
-        ? `<b>Успех!</b> Стрелка в золотой зоне — ${tgtName} твой`
+        ? `<b>Успех!</b> Стрелка в золотой зоне — ${tgtName}${patStr ? ' (' + patStr + ')' : ''} твой`
         : `<b>Провал</b> Стрелка прошла мимо золотой зоны — ${srcName} сгорел`;
     }
 
     if (win) {
-      upGiveTgt(t);
-      addXP(25);
-      incTask('upgrade', 1);
-      G.state.stats.upWins = (G.state.stats.upWins || 0) + 1;
-      G.state.stats.bestUpValue = Math.max(G.state.stats.bestUpValue || 0, tgtVal);
       Audio2.chime();
-      toast('Апгрейд удался!', `${tgtName} · ${fmtMoney(tgtVal)}`, 'gold');
+      toast('Апгрейд удался!', `${tgtName}${patStr ? ' · ' + patStr : ''} · ${fmtMoney(tgtVal)}`, 'gold');
     } else {
-      G.state.stats.upLosses = (G.state.stats.upLosses || 0) + 1;
       Audio2.tick(150, .32, .06, 'sawtooth');
       toast('Апгрейд провален', `Потерян ${srcName} · ${fmtMoney(srcVal)}`, 'bad');
     }
 
-    G.state.stats.upgrades++;
-    saveGame();
-    if (window.GameAch) window.GameAch.sync();
     upg.last = {
       win,
-      name: win ? tgtName : srcName,
+      name: win ? tgtName + (patStr ? ' · ' + patStr : '') : srcName,
       value: win ? tgtVal : srcVal,
     };
 
@@ -4319,6 +4432,7 @@ function doUpgrade() {
       upg.src = null;
       upg.tgt = null;
       upg.busy = false;
+      upg._winGot = null;
       renderUpgrade();
       updateHeaderStats(); updateNavBadges(); renderProfile();
     }, 2200);
@@ -4388,8 +4502,9 @@ function renderContracts() {
       <div class="con-last-badge">Получено</div>
       <div class="con-last-img" style="--c:${rr.color}"><img src="${itemImg(l.it)}" alt=""></div>
       <div class="t">${l.it.w}${l.it.s ? ' | ' + l.it.s : ''}</div>
-      <div class="s">${wearOf(l.wear).short}${l.st ? ' · StatTrak™' : ''}</div>
-      <div class="rar-line" style="color:${rr.color};background:${rr.color}14">${rr.ru} · ${fmtMoney(priceOfEx(l.it, l.wear, l.st, null))}</div>
+      <div class="s">${wearOf(l.wear).short}${l.st ? ' · StatTrak™' : ''}${l.phase ? ' · ' + l.phase : ''}</div>
+      ${l.pat != null || l.flt != null ? `<div class="pat-line" style="justify-content:center">${patBadge(l.it, l.wear, l.flt, l.pat, l.phase)}</div>` : ''}
+      <div class="rar-line" style="color:${rr.color};background:${rr.color}14">${rr.ru} · ${fmtMoney(priceOfEx(l.it, l.wear, l.st, l.phase, l.pat, l.flt))}</div>
       <button class="btn ghost full" id="con-again">Собрать ещё</button>
     `;
     document.querySelector('#con-again').onclick = () => { con.last = null; con.sel = []; renderContracts(); };
@@ -4411,7 +4526,8 @@ function renderContracts() {
       <img src="${itemImg(e.it)}" alt="" decoding="async">
       <div class="w">${e.it.w}</div>
       <div class="muted" style="font-size:8.5px;font-weight:800">${wearOf(e.wear).short} × ${e.count}</div>
-      <div class="p">${fmt(priceOfEx(e.it, e.wear, e.st, e.phase))} ₽</div>
+      <div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>
+      <div class="p">${fmt(priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt))} ₽</div>
     </div>`;
   }).join('') || `<div class="empty-state">Нет подходящих скинов</div>`;
   pool.querySelectorAll('[data-k]').forEach(t => t.onclick = () => {
@@ -4443,7 +4559,20 @@ function doContract() {
   const win = pick(pool);
   const w = GameMarket.rollWearFor(win);
   const st = !!win.st && Math.random() < 0.1;
+  const gp = window.GamePatterns;
+  const pat = gp ? gp.rollTemplate() : null;
+  const phase = gp ? gp.rollPhase(win) : null;
+  const flt = gp ? gp.rollFloat(win, w.wear) : null;
   const rr = rarityOf(nextRar);
+
+  /* исход и награда фиксируются сразу, до анимации */
+  addItem(win.id, w.wear, st, phase, pat, flt);
+  addXP(20);
+  incTask('contract', 1);
+  G.state.stats.contracts = (G.state.stats.contracts || 0) + 1;
+  G.state.stats.bestDropValue = Math.max(G.state.stats.bestDropValue || 0, priceOfEx(win, w.wear, st, phase, pat, flt));
+  saveGame();
+  if (window.GameAch) window.GameAch.sync();
 
   const res = document.querySelector('#con-result');
   const slotsBox = document.querySelector('#con-slots');
@@ -4474,19 +4603,13 @@ function doContract() {
     if (m) m.classList.add('burst');
 
     setTimeout(() => {
-      addItem(win.id, w.wear, st, null);
-      addXP(20);
-      incTask('contract', 1);
-      G.state.stats.contracts = (G.state.stats.contracts || 0) + 1;
-      G.state.stats.bestDropValue = Math.max(G.state.stats.bestDropValue || 0, priceOfEx(win, w.wear, st, null));
-      saveGame();
       con.sel = [];
       con.busy = false;
-      con.last = { it: win, wear: w.wear, st };
+      con.last = { it: win, wear: w.wear, st, phase, pat, flt };
       renderContracts();
       updateHeaderStats(); updateNavBadges(); renderProfile();
-      toast('Контракт создан!', `${win.w} | ${win.s} · ${wearOf(w.wear).short}`, 'gold');
-      if (window.GameAch) window.GameAch.sync();
+      const pStr = patText(win, w.wear, flt, pat, phase);
+      toast('Контракт создан!', `${win.w} | ${win.s} · ${wearOf(w.wear).short}${pStr ? ' · ' + pStr : ''}`, 'gold');
       // подсветим результат
       const again = document.querySelector('#con-result');
       if (again) again.classList.add('fresh');
@@ -4804,11 +4927,16 @@ function applyWheelPrize(p) {
     const pool = G.itemList.filter(i => i.r === p.rarity);
     const it = pick(pool);
     const w = GameMarket.rollWearFor(it);
-    addItem(it.id, w.wear, false, null);
+    const gp = window.GamePatterns;
+    const pat = gp ? gp.rollTemplate() : null;
+    const phase = gp ? gp.rollPhase(it) : null;
+    const flt = gp ? gp.rollFloat(it, w.wear) : null;
+    addItem(it.id, w.wear, false, phase, pat, flt);
     title = `${it.w} | ${it.s}`;
-    sub = `${p.label} · ${wearOf(w.wear).short}`;
+    const pStr = patText(it, w.wear, flt, pat, phase);
+    sub = `${p.label} · ${wearOf(w.wear).short}${pStr ? ' · ' + pStr : ''}`;
     img = itemImg(it);
-    value = priceOfEx(it, w.wear, false, null);
+    value = priceOfEx(it, w.wear, false, phase, pat, flt);
     if (rarityOf(it.r).ord >= 5) incTask('rare', 1);
   }
   saveGame();
@@ -5315,6 +5443,212 @@ function topRows(kind) {
   const key = kind === 'money' ? 'money' : kind === 'level' ? 'lvl' : 'opened';
   all.sort((a, b) => (b[key] || 0) - (a[key] || 0));
   return all;
+}
+
+/* =========================================================
+   ОБЩИЙ РЕЙТИНГ (Nostr) + ДРУЗЬЯ ПО ID
+   ========================================================= */
+const ratingUI = { friendsOnly: false, busy: false, loaded: false, entries: [], at: 0, online: false, source: '', error: '', req: 0 };
+
+const escRating = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+function ratingMySnap() {
+  const O = window.GameOnline;
+  if (!O) return null;
+  try { return O.buildSnapshot(); } catch (e) { return null; }
+}
+
+function ratingRows() {
+  const O = window.GameOnline;
+  const friends = O ? O.friendsList() : [];
+  const myId = G.state.playerId;
+  let rows = (ratingUI.entries || []).slice();
+  if (ratingUI.friendsOnly) {
+    const set = new Set(friends); set.add(myId);
+    rows = rows.filter(e => set.has(e.id));
+  }
+  rows.sort((a, b) => (b.wealth - a.wealth) || (b.at - a.at));
+  return { rows, friends, myId };
+}
+
+function ratingTime(at) {
+  if (!at) return '—';
+  try {
+    const d = new Date(at);
+    return d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return '—'; }
+}
+
+function renderRating() {
+  const box = document.querySelector('#p-rating');
+  if (!box) return;
+  const O = window.GameOnline;
+  const my = ratingMySnap();
+  const myId = G.state.playerId;
+
+  if (!O) {
+    box.innerHTML = `<div class="rating-card"><div class="rating-empty"><b>Рейтинг недоступен</b><span>Не загрузился модуль онлайн-рейтинга (js/online.js). Игра работает офлайн, прогресс не потерян.</span></div></div>`;
+    return;
+  }
+
+  if (!ratingUI.loaded && !ratingUI.busy) {
+    setTimeout(() => refreshRating(false), 30);
+  }
+
+  const { rows, friends } = ratingRows();
+  const myRank = rows.findIndex(r => r.id === myId) + 1;
+  const friendSet = new Set(friends);
+  const total = rows.length;
+
+  const statusText = ratingUI.busy
+    ? 'Синхронизация с релеями…'
+    : ratingUI.online
+      ? `Онлайн · обновлено ${ratingTime(ratingUI.at)}`
+      : ratingUI.loaded
+        ? `${ratingUI.source === 'cache' ? 'Офлайн-кэш' : 'Офлайн'} · обновлено ${ratingTime(ratingUI.at)}${ratingUI.error ? ' · ' + escRating(ratingUI.error) : ''}`
+        : 'Готовим рейтинг…';
+
+  const myPub = (() => { try { return O.getPub(); } catch (e) { return ''; } })();
+  const relayList = (O.RELAYS || []).map(r => String(r).replace(/^wss:\/\//, '')).join(' · ');
+
+  box.innerHTML = `
+    <div class="rating-hero">
+      <div class="rating-me">
+        <div class="rating-av">Я</div>
+        <div class="rating-me-info">
+          <div class="rating-me-name">${escRating((G.state.profile && G.state.profile.name) || 'Игрок')} <span class="rt-id-pill">${escRating(myId)}</span></div>
+          <div class="rating-me-sub">Богатство: <b class="gold">${my ? fmtMoney(my.wealth) : '—'}</b> · уровень ${G.state.level} · открыто ${fmt((G.state.stats && G.state.stats.opened) || 0)} кейсов</div>
+          <div class="rating-me-id">
+            <span>ID: <b>${escRating(myId)}</b></span>
+            <button class="btn ghost small" id="rt-copy">Копировать ID</button>
+            <button class="btn ghost small" id="rt-friend-copy">ID для друзей</button>
+          </div>
+        </div>
+      </div>
+      <div class="rating-hero-stats">
+        <div class="rating-cell"><span>Твоё место</span><b class="gold">${myRank ? '#' + myRank : '—'}</b></div>
+        <div class="rating-cell"><span>Игроков</span><b>${total}</b></div>
+        <div class="rating-cell"><span>Друзей</span><b>${friends.length}</b></div>
+      </div>
+    </div>
+
+    <div class="rating-bar">
+      <div class="rating-status ${ratingUI.online ? 'on' : (ratingUI.busy ? 'wait' : 'off')}"><i></i><span>${statusText}</span></div>
+      <div class="rating-actions">
+        <label class="rating-chk"><input type="checkbox" id="rt-friends-only" ${ratingUI.friendsOnly ? 'checked' : ''}><span>Только друзья</span></label>
+        <button class="btn ghost small" id="rt-publish" ${ratingUI.busy ? 'disabled' : ''}>Опубликовать</button>
+        <button class="btn primary small" id="rt-refresh" ${ratingUI.busy ? 'disabled' : ''}>${ratingUI.busy ? 'Обновляем…' : 'Обновить рейтинг'}</button>
+      </div>
+    </div>
+
+    <div class="rating-friends">
+      <div class="rating-friends-head">
+        <div class="rating-friends-txt">
+          <b>Друзья по ID</b>
+          <span>Добавь ID друга — он подсветится в таблице, а «Только друзья» оставит в рейтинге лишь тебя и друзей. Список хранится локально.</span>
+        </div>
+        <div class="rating-friend-add">
+          <input class="admin-input" id="rt-friend-in" maxlength="13" placeholder="CS2-XXXX-XXXX" autocomplete="off" spellcheck="false">
+          <button class="btn primary small" id="rt-friend-add">Добавить</button>
+        </div>
+      </div>
+      ${friends.length ? `<div class="rating-chips">
+        ${friends.map(id => `<span class="rt-chip">${escRating(id)}<button data-rt-rm="${escRating(id)}" title="Убрать из друзей">✕</button></span>`).join('')}
+      </div>` : `<div class="rating-nofriends">Пока никого нет. Попроси друга скинуть его ID из профиля или настроек.</div>`}
+    </div>
+
+    <div class="rating-table">
+      <div class="rt-row head">
+        <div class="rt-rank">#</div>
+        <div class="rt-player">Игрок</div>
+        <div class="rt-val">Богатство</div>
+        <div class="rt-extra">Уровень · кейсы</div>
+        <div class="rt-best">Лучший дроп</div>
+      </div>
+      ${ratingUI.busy && !total ? `<div class="rating-loading"><div class="rating-spin"></div><span>Запрашиваем рейтинг у релеев Nostr…</span></div>` : ''}
+      ${rows.map((e, i) => {
+        const isMe = e.id === myId;
+        const isFr = friendSet.has(e.id);
+        const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+        const nm = escRating(e.name || 'Игрок');
+        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal}">
+          <div class="rt-rank">${i + 1}</div>
+          <div class="rt-player">
+            <div class="rt-av" style="--a:${avatarHue(e.name || 'Игрок')}">${escRating((e.name || 'И').slice(0, 1).toUpperCase())}</div>
+            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
+            <div class="rt-id">${escRating(e.id)}</div>
+          </div>
+          <div class="rt-val">${fmtMoney(e.wealth)}</div>
+          <div class="rt-extra">ур. ${e.level} · ${fmt(e.opened)}</div>
+          <div class="rt-best">${escRating(e.bestDrop || '—')}</div>
+        </div>`;
+      }).join('')}
+      ${ratingUI.loaded && !rows.length ? `<div class="rating-empty"><b>${ratingUI.friendsOnly ? 'Среди друзей пока пусто' : 'В рейтинге пока никого'}</b><span>${ratingUI.friendsOnly ? 'Проверь ID друзей или выключи фильтр.' : 'Нажми «Опубликовать» — твой результат появится в таблице.'}</span></div>` : ''}
+    </div>
+
+    <div class="rating-foot">
+      <div><b>Как это работает:</b> игра подписывает твой результат ключом устройства и отправляет в публичные релеи Nostr (${escRating(relayList)}). Никто не может подделать чужой результат без ключа, а без сети показывается последний кэш.</div>
+      <div class="rating-pub">Ключ подписи: <b>${myPub ? escRating(myPub.slice(0, 16)) + '…' : '—'}</b></div>
+    </div>
+  `;
+
+  const copyId = () => copyPlayerId();
+  const cp1 = box.querySelector('#rt-copy'); if (cp1) cp1.onclick = copyId;
+  const cp2 = box.querySelector('#rt-friend-copy'); if (cp2) cp2.onclick = copyId;
+  const btnR = box.querySelector('#rt-refresh'); if (btnR) btnR.onclick = () => refreshRating(true);
+  const btnP = box.querySelector('#rt-publish'); if (btnP) btnP.onclick = async () => {
+    if (ratingUI.busy) return;
+    ratingUI.busy = true; renderRating();
+    try { await O.publishSnapshot(true); toast('Результат опубликован', 'Рейтинг обновится при синхронизации', 'good'); }
+    catch (e) { toast('Не удалось опубликовать', 'Проверь интернет', 'bad'); }
+    ratingUI.busy = false;
+    if (currentPage === 'rating') renderRating();
+  };
+  const chk = box.querySelector('#rt-friends-only'); if (chk) chk.onchange = () => { ratingUI.friendsOnly = !!chk.checked; renderRating(); };
+
+  const addFriend = () => {
+    const inp = box.querySelector('#rt-friend-in');
+    if (!inp) return;
+    const res = O.addFriend(inp.value);
+    if (!res || !res.ok) { toast('Не добавлен', (res && res.msg) || 'Проверь ID', 'bad'); inp.focus(); return; }
+    toast('Друг добавлен', inp.value.trim().toUpperCase(), 'good');
+    renderRating();
+  };
+  const fbtn = box.querySelector('#rt-friend-add'); if (fbtn) fbtn.onclick = addFriend;
+  const finp = box.querySelector('#rt-friend-in');
+  if (finp) finp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFriend(); } };
+  box.querySelectorAll('[data-rt-rm]').forEach(b => b.onclick = () => {
+    O.removeFriend(b.dataset.rtRm);
+    toast('Убран из друзей', b.dataset.rtRm, 'info');
+    renderRating();
+  });
+}
+
+async function refreshRating(publishFirst) {
+  const O = window.GameOnline;
+  if (!O || ratingUI.busy) return;
+  ratingUI.busy = true;
+  ratingUI.req++;
+  const req = ratingUI.req;
+  if (currentPage === 'rating') renderRating();
+  try {
+    if (publishFirst) { try { await O.publishSnapshot(true); } catch (e) {} }
+    const res = await O.fetchBoard({ force: true });
+    if (req !== ratingUI.req) return;
+    ratingUI.entries = res.entries || [];
+    ratingUI.at = res.at || 0;
+    ratingUI.online = !!res.online;
+    ratingUI.source = res.source || '';
+    ratingUI.error = res.online ? '' : (res.error === 'timeout' ? 'релеи не ответили' : '');
+    ratingUI.loaded = true;
+  } catch (e) {
+    if (req !== ratingUI.req) return;
+    ratingUI.loaded = true;
+    ratingUI.online = false;
+    ratingUI.error = String((e && e.message) || e || '');
+  }
+  ratingUI.busy = false;
+  if (currentPage === 'rating') renderRating();
 }
 
 function renderTops() {
@@ -5852,6 +6186,9 @@ function renderProfilePage() {
           <span class="pf-rank-ic">${rankGlyph(wornRank, 'sm')}</span>
           <b>${wornRank.name}</b>
         </div>` : ''}
+        <div class="pf-hero-sub">ID: <b class="pf-id" id="pf-id">${s.playerId}</b>
+          <button class="btn ghost small pf-id-copy" id="pf-id-copy" title="Скопировать ID игрока">Копировать</button>
+        </div>
         <div class="pf-hero-sub">Уровень ${s.level} · ${A.doneCount()} / ${A.total} достижений · медалей ${Object.keys(s.medals).length}</div>
         <div class="pf-hero-medals">
           ${wornMeds.length ? wornMeds.map(m => `<span class="pf-medal" style="--c:${m.color}" title="${m.name}">${medalGlyph(m)}</span>`).join('')
@@ -5974,6 +6311,8 @@ function renderProfilePage() {
     const f = document.querySelector('#pf-av-file');
     if (f) f.click();
   });
+  const pfIdCopy = box.querySelector('#pf-id-copy');
+  if (pfIdCopy) pfIdCopy.onclick = () => copyPlayerId();
 
   /* «Любимое»: скин / кейс / агент */
   box.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => openFavPicker(b.dataset.fav));
@@ -6182,6 +6521,7 @@ function renderSettings() {
     <div class="settings-grid">
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 17.9A8 8 0 0 1 4 12c0-.6.1-1.2.2-1.8L9 15v1a2 2 0 0 0 2 2v1.9zm6.9-2.5A2 2 0 0 0 16 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.4A8 8 0 0 1 19 12a8 8 0 0 1-1.1 5.4z"/></svg>Основное</h3>
+        ${row('ID игрока', 'Твой ID для общего рейтинга и друзей', `<div class="set-id"><b id="set-id">${G.state.playerId}</b><button class="btn ghost small" id="set-id-copy">Копировать</button></div>`)}
         ${row('Звук', 'Эффекты и клики', tog('sound'))}
         ${row('Анимации', 'Прокрутка при открытии', tog('animations'))}
         ${row('Мгновенное открытие', 'Без анимации, сразу результат', tog('instantOpen'))}
@@ -6217,7 +6557,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 2.0 · Desktop', '<b>2.0.0</b>')}
+        ${row('Версия', 'Сборка 3.7 · Desktop', '<b>v3.7</b>')}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -6273,6 +6613,8 @@ function renderSettings() {
     saveGame();
     box.querySelectorAll('#set-scale button').forEach(x => x.classList.toggle('on', x === b));
   });
+  const setid = document.querySelector('#set-id-copy');
+  if (setid) setid.onclick = () => copyPlayerId();
   const reset = document.querySelector('#set-reset');
   if (reset) reset.onclick = () => confirmHardReset();
 }
@@ -6288,6 +6630,9 @@ const ADMIN_RARITIES = [
   ['milspec', 'Армейское'],
 ];
 
+/* разблокировка админки живёт только в памяти: ушёл со страницы — снова нужен пароль */
+let adminUnlocked = false;
+
 /* базовые веса редкостей берём из пула любого кейса */
 function adminBaseWeights() {
   const out = {};
@@ -6295,24 +6640,114 @@ function adminBaseWeights() {
   if (c && c.pool) c.pool.forEach(p => { out[p.r] = p.w; });
   return out;
 }
+function adminBasePct() {
+  const out = {};
+  const c = G.caseList[0];
+  if (c && c.pool) c.pool.forEach(p => { out[p.r] = Math.round(p.w * 1000) / 10; });
+  return out;
+}
+/* кейс, в пуле которого есть все пять редкостей — по нему показываем эффективные % */
+function adminOddsCase() {
+  const rs = ADMIN_RARITIES.map(x => x[0]);
+  return G.caseList.find(c => c.pool && rs.every(r => c.pool.some(p => p.r === r))) || G.caseList[0];
+}
+function adminChanceVal(r) {
+  const ad = G.state.admin || {};
+  if (ad.chances && ad.chances[r] != null && isFinite(Number(ad.chances[r]))) return Number(ad.chances[r]);
+  const bp = adminBasePct();
+  return bp[r] != null ? bp[r] : 0;
+}
+function adminEffectiveOdds() {
+  const c = adminOddsCase();
+  const out = {};
+  if (c) (GameMarket.caseOdds(c.id) || []).forEach(o => { out[o.r] = o.pct; });
+  return out;
+}
+function adminFmtW(v) {
+  const n = Math.round(Number(v || 0) * 100) / 100;
+  return String(n);
+}
+function adminFmtPct(v) {
+  const n = Number(v || 0);
+  if (!isFinite(n)) return '0';
+  if (n >= 10) return String(Math.round(n * 10) / 10);
+  if (n >= 1) return String(Math.round(n * 100) / 100);
+  return String(Math.round(n * 1000) / 1000);
+}
+function adminEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
 
-/* слайдер нелинейный: 0..100 -> 0..x100, чтобы мелкие значения настраивались точно */
-const adminSliderToMult = v => Math.round((v * v) / 100 * 10) / 10;
-const adminMultToSlider = m => Math.round(Math.sqrt(Math.max(0, m) * 100));
+function adminLockHtml() {
+  return `<div class="admin-lock">
+    <div class="admin-lock-ic">${ISVG('lock')}</div>
+    <h2>Панель администратора</h2>
+    <p class="muted">Введи пароль, чтобы открыть расширенное меню. Пароль хранится только в сохранении игры.</p>
+    <div class="admin-lock-row">
+      <input class="admin-input" id="adm-pass" type="password" placeholder="xxxx-xxxx" autocomplete="off" maxlength="9">
+      <button class="btn primary" id="adm-pass-go">Войти</button>
+    </div>
+    <div class="admin-lock-err" id="adm-pass-err"></div>
+    <div class="admin-lock-hint">Пароль по умолчанию: <b>CS2T-2026</b>. Формат нового пароля: 4 символа, дефис, 4 символа (A–Z, 0–9).</div>
+  </div>`;
+}
+
+function bindAdminLock() {
+  const submit = () => {
+    const inp = document.querySelector('#adm-pass');
+    const err = document.querySelector('#adm-pass-err');
+    if (!inp) return;
+    const val = (inp.value || '').trim().toUpperCase();
+    if (adminHash(val) === G.state.admin.passHash) {
+      adminUnlocked = true;
+      Audio2.chime();
+      renderAdmin();
+    } else {
+      if (err) err.textContent = 'Неверный пароль. Попробуй ещё раз.';
+      inp.classList.add('adm-shake');
+      setTimeout(() => inp.classList.remove('adm-shake'), 420);
+      inp.select();
+    }
+  };
+  const go = document.querySelector('#adm-pass-go');
+  if (go) go.onclick = submit;
+  const inp = document.querySelector('#adm-pass');
+  if (inp) {
+    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 40);
+  }
+}
 
 function renderAdmin() {
   const box = document.querySelector('#p-admin');
+  if (!box) return;
+
+  /* пароль-гейт: без него расширенное меню не показываем */
+  if (!adminUnlocked) {
+    box.innerHTML = adminLockHtml();
+    bindAdminLock();
+    return;
+  }
+
   const st = G.state;
-  const ad = st.admin;
-  const mult = (r) => (ad.chances && ad.chances[r] != null) ? ad.chances[r] : 1;
+  const ad = st.admin || (st.admin = {});
+  const eff = adminEffectiveOdds();
+  let chSum = 0;
+  ADMIN_RARITIES.forEach(([r]) => { chSum += adminChanceVal(r); });
+
+  const caseOpts = G.caseList.map(c => `<option value="${c.id}">${adminEsc(c.nru)}</option>`).join('');
+  const contOpts = G.containers.map(c => `<option value="${c.id}">${adminEsc(c.n || c.id)}</option>`).join('');
+  const agentOpts = G.agents.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(a => `<option value="${a.id}">${adminEsc(a.n)} · ${fmtMoney(a.p)}</option>`).join('');
+  const musicOpts = G.music.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).map(m => `<option value="${m.id}">${adminEsc(m.n)} · ${fmtMoney(m.p)}</option>`).join('');
 
   box.innerHTML = `
     <div class="admin-banner">
       <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
       <div>
         <b>Режим администратора</b>
-        <span>Изменения сохраняются сразу. Сброс вернёт честные шансы Valve.</span>
+        <span>Изменения сохраняются сразу. Пароль спрашивается заново при каждом входе. ID игрока: <b>${st.playerId}</b>.</span>
       </div>
+      <button class="btn ghost small" id="adm-lock" style="margin-left:auto">Заблокировать</button>
     </div>
 
     <div class="admin-grid">
@@ -6349,18 +6784,22 @@ function renderAdmin() {
       <!-- ШАНСЫ -->
       <div class="set-card admin-wide">
         <h3><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Шансы выпадения</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:12px">Множитель к весу редкости. ×1 — честные шансы, ×50 — редкости падают в 50 раз чаще.</p>
+        <p class="muted adm-ch-desc">Вес редкости в процентах (0–100). Веса нормализуются по пулу кейса: эффективный шанс = вес / сумма весов. Если у редкости вес <b>100</b> — остальные обнуляются, и она падает гарантированно (100%).</p>
         ${ADMIN_RARITIES.map(([r, name]) => {
           const rr = rarityOf(r);
-          const base = adminBaseWeights()[r] || 0;
-          const val = mult(r);
+          const val = adminChanceVal(r);
+          const fill = clamp(val, 0, 100);
           return `<div class="admin-chance" style="--c:${rr.color}">
             <div class="ch-name"><i style="background:${rr.color}"></i>${name}</div>
-            <div class="ch-base">база ${(base * 100).toFixed(2)}%</div>
-            <input class="admin-range" type="range" min="0" max="100" step="1" value="${adminMultToSlider(val)}" data-chance="${r}" style="--fill:${adminMultToSlider(val)}%">
-            <div class="ch-val" id="chv-${r}">×${val.toFixed(1)}</div>
+            <div class="ch-base">вес <input class="admin-input adm-ch-num" type="number" min="0" max="100" step="0.1" value="${adminFmtW(val)}" data-chance="${r}"> %</div>
+            <input class="admin-range" type="range" min="0" max="100" step="0.1" value="${fill}" data-chance-range="${r}" style="--fill:${fill}%">
+            <div class="ch-val" id="chv-${r}">${adminFmtPct(eff[r] || 0)}%</div>
           </div>`;
         }).join('')}
+        <div class="adm-ch-sumline">
+          <span>Сумма весов: <b id="adm-ch-sum">${chSum.toFixed(1)}%</b></span>
+          <span class="muted" id="adm-ch-note">${Math.abs(chSum - 100) < 0.05 ? 'Сумма 100% — шансы как указаны' : (chSum > 0 ? 'Веса нормализуются: эффективный % = вес / сумма' : 'Все веса 0 — вернутся честные шансы Valve')}</span>
+        </div>
         <div class="admin-row" style="margin-top:12px">
           <div class="admin-luck">
             <label>Удача (шанс на самый редкий дроп)</label>
@@ -6369,17 +6808,30 @@ function renderAdmin() {
           </div>
         </div>
         <div class="admin-quick" style="margin-top:10px">
-          <button class="btn ghost" id="adm-chance-reset">Сбросить ×1</button>
-          <button class="btn ghost" data-chance-all="5">Все ×5</button>
-          <button class="btn ghost" data-chance-all="25">Все ×25</button>
-          <button class="btn ghost" data-chance-all="100">Все ×100</button>
+          <button class="btn ghost" id="adm-chance-reset">Сброс (Valve)</button>
+          <button class="btn ghost" id="adm-chance-even">Поровну (по 20%)</button>
+          <button class="btn ghost" id="adm-chance-guarantee">100% особо редкий</button>
         </div>
       </div>
 
-      <!-- ВЫДАЧА -->
-      <div class="set-card">
-        <h3><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Выдать предмет</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Любой скин, нож или перчатка — сразу в инвентарь.</p>
+      <!-- ВЫДАЧА СКИНА -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Выдать скин</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Любой скин, нож или перчатка — сразу в инвентарь. Можно задать износ, StatTrak™, шаблон и float; пустые поля заполнятся случайно.</p>
+        <div class="adm-give-opts">
+          <label>Износ
+            <select class="select" id="adm-give-wear">
+              ${G.data.wear.map(w => `<option value="${w.code}" ${w.code === 'FT' ? 'selected' : ''}>${w.short} · ${w.ru}</option>`).join('')}
+            </select>
+          </label>
+          <label class="adm-chk"><input type="checkbox" id="adm-give-st"> StatTrak™</label>
+          <label>Шаблон 0–999
+            <input class="admin-input" id="adm-give-pat" type="number" min="0" max="999" step="1" placeholder="авто">
+          </label>
+          <label>Float 0–1
+            <input class="admin-input" id="adm-give-flt" type="number" min="0" max="1" step="0.000001" placeholder="авто">
+          </label>
+        </div>
         <div class="search" style="height:36px">
           <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
           <input id="adm-give-q" placeholder="AK-47, Karambit, Gloves...">
@@ -6387,13 +6839,63 @@ function renderAdmin() {
         <div class="admin-give-list" id="adm-give-list"></div>
       </div>
 
-      <!-- НАКЛЕЙКИ -->
+      <!-- КЕЙСЫ И КЛЮЧИ -->
       <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6z"/></svg>Кейсы и ключи</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-case-sel">${caseOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-case-qty" type="number" min="1" max="999" value="10">
+            <button class="btn primary" id="adm-case-give">Выдать кейсы</button>
+            <button class="btn ghost" id="adm-key-give">Выдать ключи</button>
+          </div>
+        </div>
+        <p class="muted adm-mini">Склад кейсов: <b id="adm-case-have">${st.caseStock ? Object.values(st.caseStock).reduce((a, b) => a + b, 0) : 0}</b> шт. · ключей: <b>${st.keyStock ? Object.values(st.keyStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
+      </div>
+
+      <!-- КОНТЕЙНЕРЫ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M7.5 2A5.5 5.5 0 0 0 2 7.5v9A5.5 5.5 0 0 0 7.5 22h9a5.5 5.5 0 0 0 5.5-5.5v-9A5.5 5.5 0 0 0 16.5 2h-9zm0 2h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z"/></svg>Контейнеры</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-cont-sel">${contOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-cont-qty" type="number" min="1" max="999" value="5">
+            <button class="btn primary" id="adm-cont-give">Выдать</button>
+          </div>
+        </div>
+        <p class="muted adm-mini">В запасе: <b>${st.capsuleStock ? Object.values(st.capsuleStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
+      </div>
+
+      <!-- АГЕНТЫ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z"/></svg>Агенты</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-agent-sel">${agentOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-agent-qty" type="number" min="1" max="99" value="1">
+            <button class="btn primary" id="adm-agent-give">Выдать</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- МУЗЫКА -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 3v10.6a3.4 3.4 0 1 0 2 3.1V7h5V3h-7z"/></svg>Музыка</h3>
+        <div class="admin-col">
+          <select class="select" id="adm-music-sel">${musicOpts}</select>
+          <div class="admin-row">
+            <input class="admin-input" id="adm-music-qty" type="number" min="1" max="99" value="1">
+            <button class="btn primary" id="adm-music-give">Выдать</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- НАКЛЕЙКИ -->
+      <div class="set-card admin-wide">
         <h3><svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-3 8.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1 5 0zM6 18l3.5-4.5 2.5 3 1.5-1.8L17 18z"/></svg>Наклейки</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Выдай себе наклейки для теста или выдай случайные.</p>
         <div class="admin-quick">
           <button class="btn ghost" data-stk-give="1">5 случайных</button>
-          <button class="btn ghost" data-stk-give="10">20 случайных</button>
+          <button class="btn ghost" data-stk-give="4">20 случайных</button>
           <button class="btn ghost" id="adm-stk-rich">Топ-10 самых дорогих</button>
         </div>
         <div class="search" style="height:36px;margin-top:10px">
@@ -6403,15 +6905,62 @@ function renderAdmin() {
         <div class="admin-give-list" id="adm-stk-list"></div>
       </div>
 
+      <!-- ПРОФИЛЬ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Профиль и ID</h3>
+        <div class="admin-row">
+          <input class="admin-input" id="adm-name-in" maxlength="18" placeholder="Имя" value="${adminEsc(st.profile.name)}">
+          <button class="btn primary" id="adm-name-set">Имя</button>
+        </div>
+        <div class="adm-id-box">
+          <span class="muted">ID игрока</span>
+          <b id="adm-id-val">${st.playerId}</b>
+        </div>
+        <div class="admin-quick">
+          <button class="btn ghost" id="adm-id-copy">Скопировать ID</button>
+          <button class="btn ghost" id="adm-id-regen">Новый ID</button>
+        </div>
+      </div>
+
+      <!-- ПАРОЛЬ -->
+      <div class="set-card">
+        <h3><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Пароль админки</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Новый пароль: 4 символа, дефис, 4 символа (A–Z, 0–9). Например: <b>K7M2-9QXZ</b>.</p>
+        <div class="admin-col">
+          <input class="admin-input" id="adm-pass-new" maxlength="9" placeholder="xxxx-xxxx" autocomplete="off">
+          <input class="admin-input" id="adm-pass-new2" maxlength="9" placeholder="повтори пароль" autocomplete="off">
+          <div class="admin-row">
+            <button class="btn primary" id="adm-pass-save">Сменить пароль</button>
+            <button class="btn ghost" id="adm-pass-default">Сбросить на CS2T-2026</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ИМПОРТ -->
+      <div class="set-card admin-wide">
+        <h3><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Импорт сохранения</h3>
+        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Вставь JSON сейва (например, из экспорта) или выбери файл. Текущий прогресс будет заменён.</p>
+        <textarea class="admin-input adm-import" id="adm-import-text" placeholder='{"version":5, ...}'></textarea>
+        <div class="admin-row" style="margin-top:10px">
+          <button class="btn primary" id="adm-import-go">Импортировать</button>
+          <label class="btn ghost adm-file-btn">Выбрать файл<input type="file" id="adm-import-file" accept=".json,application/json" hidden></label>
+        </div>
+      </div>
+
       <!-- СЕРВИС -->
       <div class="set-card admin-wide">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>Сервис</h3>
+        <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>Сервис и разблокировки</h3>
         <div class="admin-quick">
           <button class="btn ghost" id="adm-cases-all">Все кейсы по 10 шт.</button>
           <button class="btn ghost" id="adm-tasks-done">Выполнить все задания</button>
           <button class="btn ghost" id="adm-wheel-reset">Сбросить Фортуну</button>
+          <button class="btn ghost" id="adm-unlock-ach">Все достижения</button>
+          <button class="btn ghost" id="adm-unlock-medals">Все медали</button>
+          <button class="btn ghost" id="adm-unlock-cos">Все обои и рамки</button>
+          <button class="btn ghost" id="adm-market-reset">Сбросить рынок</button>
+          <button class="btn ghost" id="adm-orders-clear">Отменить заявки</button>
           <button class="btn ghost" id="adm-export">Экспорт сейва</button>
-          <button class="btn ghost" id="adm-reset">Полный сброс</button>
+          <button class="btn ghost" id="adm-reset" style="color:var(--red)">Полный сброс</button>
         </div>
         <div class="admin-stat-row">
           <div><span>Открыто кейсов</span><b>${fmt(st.stats.opened)}</b></div>
@@ -6428,9 +6977,59 @@ function renderAdmin() {
   renderAdminStickerList('');
 }
 
+function adminUpdateChancesUI() {
+  const ad = G.state.admin || {};
+  const eff = adminEffectiveOdds();
+  let sum = 0;
+  ADMIN_RARITIES.forEach(([r]) => {
+    const v = adminChanceVal(r);
+    sum += v;
+    const num = document.querySelector(`[data-chance="${r}"]`);
+    const rng = document.querySelector(`[data-chance-range="${r}"]`);
+    const fill = clamp(v, 0, 100);
+    if (num && document.activeElement !== num) num.value = adminFmtW(v);
+    if (rng) {
+      rng.value = fill;
+      rng.style.setProperty('--fill', fill + '%');
+    }
+    const lbl = document.querySelector(`#chv-${r}`);
+    if (lbl) lbl.textContent = adminFmtPct(eff[r] || 0) + '%';
+  });
+  const sumEl = document.querySelector('#adm-ch-sum');
+  if (sumEl) sumEl.textContent = sum.toFixed(1) + '%';
+  const note = document.querySelector('#adm-ch-note');
+  if (note) note.textContent = Math.abs(sum - 100) < 0.05
+    ? 'Сумма 100% — шансы как указаны'
+    : (sum > 0 ? 'Веса нормализуются: эффективный % = вес / сумма' : 'Все веса 0 — вернутся честные шансы Valve');
+}
+
+function adminSetChance(r, raw) {
+  const ad = G.state.admin || (G.state.admin = {});
+  ad.chancesV = 2;
+  if (!ad.chances) ad.chances = {};
+  const bp = adminBasePct();
+  ADMIN_RARITIES.forEach(([k]) => {
+    if (ad.chances[k] == null || !isFinite(Number(ad.chances[k]))) ad.chances[k] = bp[k] != null ? bp[k] : 0;
+  });
+  let v = Number(raw);
+  if (!isFinite(v)) v = 0;
+  v = clamp(Math.round(v * 10) / 10, 0, 100);
+  ad.chances[r] = v;
+  /* 100% у редкости = остальные обнуляются, дроп гарантированный */
+  if (v >= 100) ADMIN_RARITIES.forEach(([k]) => { if (k !== r) ad.chances[k] = 0; });
+  saveGame();
+  adminUpdateChancesUI();
+}
+
 function bindAdmin() {
   const box = document.querySelector('#p-admin');
   const ad = G.state.admin;
+
+  document.querySelector('#adm-lock').onclick = () => {
+    adminUnlocked = false;
+    renderAdmin();
+    toast('Панель заблокирована', 'Пароль спросим снова', 'info');
+  };
 
   // деньги
   document.querySelector('#adm-money-add').onclick = () => {
@@ -6475,28 +7074,45 @@ function bindAdmin() {
     toast('Уровень повышен', String(G.state.level), 'gold');
   });
 
-  // шансы
-  box.querySelectorAll('[data-chance]').forEach(inp => inp.oninput = () => {
-    const r = inp.dataset.chance;
-    const v = adminSliderToMult(+inp.value);
-    if (!ad.chances) ad.chances = {};
-    ad.chances[r] = v;
-    inp.style.setProperty('--fill', inp.value + '%');
-    const lbl = document.querySelector(`#chv-${r}`);
-    if (lbl) lbl.textContent = '×' + v.toFixed(1);
-    saveGame();
+  // шансы (проценты/веса)
+  box.querySelectorAll('[data-chance]').forEach(inp => {
+    inp.oninput = () => {
+      const r = inp.dataset.chance;
+      const v = clamp(+inp.value || 0, 0, 100);
+      adminSetChance(r, v);
+    };
+    inp.onchange = () => {
+      const r = inp.dataset.chance;
+      const v = clamp(+inp.value || 0, 0, 100);
+      inp.value = adminFmtW(v);
+      adminSetChance(r, v);
+    };
   });
-  box.querySelectorAll('[data-chance-all]').forEach(b => b.onclick = () => {
-    const v = +b.dataset.chanceAll;
-    ad.chances = {};
-    ADMIN_RARITIES.forEach(([r]) => { ad.chances[r] = v; });
-    saveGame(); renderAdmin();
-    toast('Шансы изменены', '×' + v + ' ко всем редкостям', 'gold');
+  box.querySelectorAll('[data-chance-range]').forEach(rng => {
+    rng.oninput = () => {
+      const r = rng.dataset.chanceRange;
+      rng.style.setProperty('--fill', rng.value + '%');
+      adminSetChance(r, +rng.value);
+    };
   });
   document.querySelector('#adm-chance-reset').onclick = () => {
-    ad.chances = {}; ad.luck = 0;
+    ad.chances = {}; ad.chancesV = 2; ad.luck = 0;
     saveGame(); renderAdmin();
     toast('Честные шансы', 'Возвращены значения Valve', 'good');
+  };
+  document.querySelector('#adm-chance-even').onclick = () => {
+    ad.chancesV = 2;
+    ad.chances = {};
+    ADMIN_RARITIES.forEach(([r]) => { ad.chances[r] = 20; });
+    saveGame(); renderAdmin();
+    toast('Шансы выровнены', 'По 20% на каждую редкость', 'gold');
+  };
+  document.querySelector('#adm-chance-guarantee').onclick = () => {
+    ad.chancesV = 2;
+    ad.chances = {};
+    ADMIN_RARITIES.forEach(([r]) => { ad.chances[r] = r === 'extraordinary' ? 100 : 0; });
+    saveGame(); renderAdmin();
+    toast('Гарантированный дроп', 'Особо редкий — 100%', 'gold');
   };
   const luckInp = document.querySelector('#adm-luck');
   luckInp.oninput = () => {
@@ -6524,6 +7140,129 @@ function bindAdmin() {
     toast('Топ-10 наклеек выданы', '', 'gold');
   };
 
+  // кейсы и ключи
+  document.querySelector('#adm-case-give').onclick = () => {
+    const id = document.querySelector('#adm-case-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-case-qty').value || 1), 1, 999);
+    const c = G.cases.get(id);
+    if (!c) return;
+    G.state.caseStock[id] = (G.state.caseStock[id] || 0) + n;
+    saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
+    toast('Кейсы выданы', `${c.nru} × ${n}`, 'gold');
+  };
+  document.querySelector('#adm-key-give').onclick = () => {
+    const id = document.querySelector('#adm-case-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-case-qty').value || 1), 1, 999);
+    const c = G.cases.get(id);
+    if (!c) return;
+    G.state.keyStock[id] = (G.state.keyStock[id] || 0) + n;
+    saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
+    toast('Ключи выданы', `${c.nru} × ${n}`, 'gold');
+  };
+
+  // контейнеры
+  document.querySelector('#adm-cont-give').onclick = () => {
+    const id = document.querySelector('#adm-cont-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-cont-qty').value || 1), 1, 999);
+    const c = containerById(id);
+    if (!c) return;
+    G.state.capsuleStock[id] = (G.state.capsuleStock[id] || 0) + n;
+    saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
+    toast('Контейнеры выданы', `${c.n} × ${n}`, 'gold');
+  };
+
+  // агенты
+  document.querySelector('#adm-agent-give').onclick = () => {
+    const id = document.querySelector('#adm-agent-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-agent-qty').value || 1), 1, 99);
+    const a = G.agentMap.get(id);
+    if (!a) return;
+    G.state.agentsOwned[id] = (G.state.agentsOwned[id] || 0) + n;
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Агент выдан', `${a.n} × ${n}`, 'gold');
+  };
+
+  // музыка
+  document.querySelector('#adm-music-give').onclick = () => {
+    const id = document.querySelector('#adm-music-sel').value;
+    const n = clamp(Math.round(+document.querySelector('#adm-music-qty').value || 1), 1, 99);
+    const m = G.musicMap.get(id);
+    if (!m) return;
+    G.state.musicOwned[id] = (G.state.musicOwned[id] || 0) + n;
+    saveGame(); renderAdmin(); updateNavBadges();
+    toast('Музыка выдана', `${m.n} × ${n}`, 'gold');
+  };
+
+  // профиль и ID
+  document.querySelector('#adm-name-set').onclick = () => {
+    const v = document.querySelector('#adm-name-in').value;
+    if (window.GameAch && window.GameAch.setName) window.GameAch.setName(v);
+    else G.state.profile.name = String(v || '').slice(0, 18) || 'Игрок';
+    saveGame(); renderAdmin(); renderProfile(); renderProfilePage();
+    toast('Имя изменено', G.state.profile.name, 'good');
+  };
+  document.querySelector('#adm-id-copy').onclick = () => copyPlayerId();
+  document.querySelector('#adm-id-regen').onclick = () => {
+    G.state.playerId = genPlayerId();
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Новый ID игрока', G.state.playerId, 'gold');
+  };
+
+  // пароль
+  document.querySelector('#adm-pass-save').onclick = () => {
+    const p1 = (document.querySelector('#adm-pass-new').value || '').trim().toUpperCase();
+    const p2 = (document.querySelector('#adm-pass-new2').value || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p1)) {
+      toast('Неверный формат', 'Нужно xxxx-xxxx: 4 символа, дефис, 4 символа (A–Z, 0–9)', 'bad');
+      return;
+    }
+    if (p1 !== p2) { toast('Пароли не совпадают', 'Повтори новый пароль', 'bad'); return; }
+    G.state.admin.passHash = adminHash(p1);
+    saveGame();
+    document.querySelector('#adm-pass-new').value = '';
+    document.querySelector('#adm-pass-new2').value = '';
+    toast('Пароль изменён', p1, 'gold');
+  };
+  document.querySelector('#adm-pass-default').onclick = () => {
+    G.state.admin.passHash = adminHash(DEFAULT_ADMIN_PASS);
+    saveGame();
+    toast('Пароль сброшен', DEFAULT_ADMIN_PASS, 'good');
+  };
+
+  // импорт
+  document.querySelector('#adm-import-go').onclick = () => {
+    const ta = document.querySelector('#adm-import-text');
+    let parsed;
+    try { parsed = JSON.parse((ta && ta.value || '').trim()); }
+    catch (e) { toast('Некорректный JSON', String(e && e.message || e), 'bad'); return; }
+    if (!parsed || (parsed.version !== 5 && parsed.version !== 4 && parsed.version !== 3)) {
+      toast('Это не сохранение игры', 'Нужен JSON из экспорта CS2 Case Tycoon', 'bad');
+      return;
+    }
+    const merged = GameCore.mergeSave(parsed, GameCore.newState());
+    for (const k of Object.keys(G.state)) delete G.state[k];
+    Object.assign(G.state, merged);
+    G._marketReady = false;
+    saveGame();
+    Audio2.chime();
+    renderAdmin(); updateHeaderStats(); updateNavBadges(); renderProfile();
+    toast('Сохранение импортировано', 'Прогресс заменён', 'gold');
+  };
+  const impFile = document.querySelector('#adm-import-file');
+  if (impFile) impFile.onchange = () => {
+    const f = impFile.files && impFile.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const ta = document.querySelector('#adm-import-text');
+      if (ta) ta.value = String(fr.result || '');
+      toast('Файл загружен', 'Нажми «Импортировать»', 'info');
+    };
+    fr.onerror = () => toast('Не удалось прочитать файл', '', 'bad');
+    fr.readAsText(f);
+    impFile.value = '';
+  };
+
   // сервис
   document.querySelector('#adm-cases-all').onclick = () => {
     G.caseList.forEach(c => {
@@ -6542,15 +7281,40 @@ function bindAdmin() {
     G.state.lastWheel = 0; saveGame();
     toast('Фортуна доступна', 'Крути бесплатно', 'good');
   };
-  document.querySelector('#adm-export').onclick = () => {
-    const data = JSON.stringify(G.state);
-    try {
-      navigator.clipboard.writeText(data);
-      toast('Сейв скопирован', 'JSON в буфере обмена', 'good');
-    } catch (e) {
-      console.log(data);
-      toast('Сейв в консоли', 'DevTools', 'good');
+  document.querySelector('#adm-unlock-ach').onclick = () => {
+    const defs = (window.GameAch && window.GameAch.defs) || [];
+    defs.forEach(a => { if (!G.state.achievements[a.id]) G.state.achievements[a.id] = Date.now(); });
+    saveGame(); renderAdmin(); renderProfile(); updateNavBadges();
+    toast('Достижения открыты', `${defs.length} шт.`, 'gold');
+  };
+  document.querySelector('#adm-unlock-medals').onclick = () => {
+    const A = ACH();
+    let n = 0;
+    if (A) A.medalList().forEach(m => { if (!(G.state.medals[m.id] > 0)) n++; G.state.medals[m.id] = 1; });
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Медали открыты', `${n} новых`, 'gold');
+  };
+  document.querySelector('#adm-unlock-cos').onclick = () => {
+    const A = ACH();
+    if (A) {
+      (A.walls || []).forEach(w => { if (!G.state.profile.wallsOwned.includes(w.id)) G.state.profile.wallsOwned.push(w.id); });
+      (A.frames || []).forEach(f => { if (!G.state.profile.framesOwned.includes(f.id)) G.state.profile.framesOwned.push(f.id); });
     }
+    saveGame(); renderAdmin(); renderProfile();
+    toast('Обои и рамки открыты', '', 'gold');
+  };
+  document.querySelector('#adm-market-reset').onclick = () => {
+    G.state.market = {}; G._marketReady = false;
+    saveGame(); renderAdmin();
+    toast('Рынок сброшен', 'Цены вернулись к базовым', 'good');
+  };
+  document.querySelector('#adm-orders-clear').onclick = () => {
+    G.state.orders = [];
+    saveGame(); renderAdmin(); updateHeaderStats();
+    toast('Заявки отменены', 'Лоты и заявки очищены', 'good');
+  };
+  document.querySelector('#adm-export').onclick = () => {
+    copyToClipboard(JSON.stringify(G.state), 'Сейв скопирован');
   };
   document.querySelector('#adm-reset').onclick = () => confirmHardReset();
 }
@@ -6561,21 +7325,39 @@ function renderAdminGiveList(q) {
   q = (q || '').toLowerCase();
   let list = G.itemList.filter(it => !q || nameHay(it).includes(q));
   list = list.sort((a, b) => b.p - a.p).slice(0, 24);
+  const wearSel = document.querySelector('#adm-give-wear');
+  const wear = wearSel ? wearSel.value : 'FT';
   host.innerHTML = list.map(it => {
     const rr = rarityOf(it.r);
+    const pv = window.GamePatterns ? GamePatterns.info(it, wear, null, 0, null) : null;
+    const lb = pv && pv.label ? ` · ${pv.label}` : '';
     return `<div class="adm-item" style="--c:${rr.color}" data-give="${it.id}">
       <img src="${itemImg(it)}" alt="" decoding="async">
       <div class="n">${it.w}</div>
-      <div class="s">${it.s}</div>
+      <div class="s">${it.s}${lb}</div>
     </div>`;
   }).join('') || `<div class="muted" style="font-size:12px">Ничего не найдено</div>`;
   host.querySelectorAll('[data-give]').forEach(t => t.onclick = () => {
     const it = G.items.get(t.dataset.give);
-    const w = it.c === 'knife' || it.c === 'gloves' ? 'FN' : 'FT';
-    addItem(it.id, w, false, null);
-    saveGame(); updateNavBadges();
+    if (!it) return;
+    const wearEl = document.querySelector('#adm-give-wear');
+    const stEl = document.querySelector('#adm-give-st');
+    const patEl = document.querySelector('#adm-give-pat');
+    const fltEl = document.querySelector('#adm-give-flt');
+    const w = wearEl ? wearEl.value : 'FT';
+    const st = !!(stEl && stEl.checked);
+    const patRaw = patEl ? patEl.value : '';
+    const fltRaw = fltEl ? fltEl.value : '';
+    const pat = patRaw !== '' && isFinite(Number(patRaw)) ? clamp(Math.round(Number(patRaw)), 0, 999) : null;
+    const flt = fltRaw !== '' && isFinite(Number(fltRaw)) ? clamp(Number(fltRaw), 0, 1) : null;
+    const gp = window.GamePatterns;
+    const phase = gp ? gp.rollPhase(it) : null;
+    const k = addItem(it.id, w, st, phase, pat, flt);
+    const pk = parseKey(k);
+    const pStr = patText(it, w, pk.flt, pk.pat, pk.phase);
+    saveGame(); updateNavBadges(); updateHeaderStats();
     Audio2.click();
-    toast('Предмет выдан', `${it.w} | ${it.s} (${w})`, 'gold');
+    toast('Предмет выдан', `${it.w} | ${it.s} (${w}${st ? ' ST' : ''})${pStr ? ' · ' + pStr : ''}`, 'gold');
   });
 }
 
@@ -6597,6 +7379,7 @@ function renderAdminStickerList(q) {
     toast('Наклейка выдана', s.n, 'gold');
   });
 }
+
 
 /* =========================================================
    ЕЖЕДНЕВНЫЙ КЕЙС ЗА ВХОД
@@ -6682,8 +7465,14 @@ function checkDailyCase() {
 /* =========================================================
    ОБЩИЕ ОБРАБОТЧИКИ
    ========================================================= */
-function bindCommon(root) {  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
-  root.querySelectorAll('[data-item]').forEach(c => c.onclick = () => showItem(c.dataset.item, 'FT', true));
+function bindCommon(root) {
+  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  root.querySelectorAll('[data-item]').forEach(c => c.onclick = () => {
+    const d = c.dataset;
+    showItem(d.item, d.w || 'FT', true, d.st === '1', d.ph || null,
+      d.pat != null && d.pat !== '' ? +d.pat : null,
+      d.flt != null && d.flt !== '' ? +d.flt : null);
+  });
 }
 
 function openOverlay(id) {
@@ -6713,6 +7502,7 @@ const PAGE_RENDERERS = {
   tasks: renderTasks,
   battlepass: renderBattlepass,
   tops: renderTops,
+  rating: renderRating,
   ach: renderAch,
   medals: renderMedals,
   profile: renderProfilePage,
@@ -6725,7 +7515,7 @@ window.GamePages = {
   renderCapsules, renderAgents, renderMusic, renderMisc,
   renderInventory, renderUpgrade, renderContracts, renderWheel, renderTasks,
   renderBattlepass,
-  renderTops, renderAch, renderMedals, renderProfilePage,
+  renderTops, renderRating, renderAch, renderMedals, renderProfilePage,
   renderSettings, renderAdmin,
   showItem, showCaseContents, openCaseFlow, openOverlay, closeOverlay,
   renderProfile, updateHeaderStats, updateNavBadges, bindCommon,

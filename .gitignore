@@ -14,6 +14,10 @@ node_modules/
 # готовые архивы релиза — они публикуются как GitHub Release
 /build/release/
 
+# сайт для GitHub Pages: play/ собирается из www скриптом build/build_site.js
+/site/play/
+/site/favicon.ico
+
 # кэш и мусор
 .DS_Store
 Thumbs.db

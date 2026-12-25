@@ -66,19 +66,28 @@
     min: $('#tb-min'), max: $('#tb-max'), close: $('#tb-close'), full: $('#tb-full'),
   };
   const host = window.chrome && window.chrome.webview;
+  /* в обычном браузере (сайт / GitHub Pages) оконных кнопок нет — помечаем body */
+  if (!host) document.body.classList.add('is-browser');
   // C# ждёт строку — отправляем строку, а не объект
   const post = (msg) => { try { host && host.postMessage(String(msg)); } catch (e) {} };
+  const toggleFull = () => {
+    if (host) { post('fullscreen'); return; }
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+    } catch (e) {}
+  };
   if (tb.min) tb.min.onclick = () => post('minimize');
   if (tb.max) tb.max.onclick = () => post('maximize');
   if (tb.close) tb.close.onclick = () => post('close');
-  if (tb.full) tb.full.onclick = () => post('fullscreen');
+  if (tb.full) tb.full.onclick = toggleFull;
   // двойной клик по titlebar
   const drag = $('.tb-drag');
-  if (drag) drag.ondblclick = () => post('maximize');
+  if (drag) drag.ondblclick = () => { if (host) post('maximize'); };
 
   // F11 — полный экран (клавиши обрабатываем только в JS, без дубля из C#)
   document.addEventListener('keydown', e => {
-    if (e.key === 'F11') { e.preventDefault(); post('fullscreen'); }
+    if (e.key === 'F11') { e.preventDefault(); toggleFull(); }
   });
 
   // состояние от C#
@@ -183,6 +192,16 @@
 
   // проверка достижений при старте (тихо, без тостов)
   if (window.GameAch) window.GameAch.sync(true);
+
+  // ----- онлайн-рейтинг (Nostr) -----
+  // при старте публикуем снапшот (с троттлингом) и обновляем его раз в минуту
+  if (window.GameOnline && window.GameOnline.hasNostr()) {
+    setTimeout(() => { try { window.GameOnline.schedulePublish(false); } catch (e) {} }, 3500);
+    setInterval(() => {
+      if (document.hidden) return;
+      try { window.GameOnline.publishSnapshot(false); } catch (e) {}
+    }, 60000);
+  }
 
   // приветствие
   setTimeout(() => {

@@ -21,7 +21,7 @@
 <div class="titlebar">
   <div class="tb-left">
     <div class="tb-logo">CS<span>2</span> CASE TYCOON</div>
-    <div class="tb-badge" id="tb-version">v3.5</div>
+    <div class="tb-badge" id="tb-version">v3.7</div>
   </div>
   <div class="tb-drag"></div>
   <div class="tb-right">
@@ -116,6 +116,7 @@
           <div class="nav-item" data-p="ach"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 16.8 6.2 19.9l1.1-6.5L2.6 8.8l6.5-.9z"/></svg><span>Достижения</span><b class="nav-badge accent" id="nav-ach">0</b></div>
           <div class="nav-item" data-p="medals"><svg viewBox="0 0 24 24"><path d="M12 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M7.5 13.2L5 22l7-3 7 3-2.5-8.8A8 8 0 0 1 12 15a8 8 0 0 1-4.5-1.8z"/></svg><span>Медали</span></div>
           <div class="nav-item" data-p="tops"><svg viewBox="0 0 24 24"><path d="M4 20h4V9H4v11zm6 0h4V4h-4v16zm6 0h4v-7h-4v7z"/></svg><span>Топы</span></div>
+          <div class="nav-item" data-p="rating"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 16.8 6.2 19.9l1.1-6.5L2.6 8.8l6.5-.9z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8M12 17v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Рейтинг</span></div>
           <div class="nav-item" data-p="profile"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg><span>Профиль</span></div>
         </div>
       </div>
@@ -165,6 +166,7 @@
       <section class="page" id="p-tasks"></section>
       <section class="page" id="p-battlepass"></section>
       <section class="page" id="p-tops"></section>
+      <section class="page" id="p-rating"></section>
       <section class="page" id="p-ach"></section>
       <section class="page" id="p-medals"></section>
       <section class="page" id="p-profile"></section>
@@ -280,12 +282,15 @@
 </div>
 
 <script src="js/icons.js"></script>
+<script src="js/patterns.js"></script>
 <script src="js/core.js"></script>
 <script src="js/names.js"></script>
 <script src="js/market.js"></script>
 <script src="js/medals_data.js"></script>
 <script src="js/walls_data.js"></script>
 <script src="js/ach.js"></script>
+<script src="js/vendor/nostr-tools.js"></script>
+<script src="js/online.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/main.js"></script>
 </body>

@@ -1,15 +1,18 @@
-/* Проверка релизной сборки: данные, музыка, порядок скриптов, отсутствие внешних ссылок */
+/* Проверка релизной сборки: данные, музыка, порядок скриптов, отсутствие внешних ссылок,
+   версия v3.7, новые модули (паттерны, рейтинг Nostr), сайт для GitHub Pages */
 const fs = require('fs');
 const path = require('path');
 
-const REL = path.join(__dirname, '..', 'CS2 Case Tycoon');
+const ROOT = path.join(__dirname, '..');
+const REL = path.join(ROOT, 'CS2 Case Tycoon');
 const WWW = path.join(REL, 'www');
+const VERSION = 'v3.7';
 
 let ok = true;
 
 // 1. данные совпадают с исходными
-for (const f of fs.readdirSync(path.join(__dirname, '..', 'www', 'data'))) {
-  const a = fs.readFileSync(path.join(__dirname, '..', 'www', 'data', f));
+for (const f of fs.readdirSync(path.join(ROOT, 'www', 'data'))) {
+  const a = fs.readFileSync(path.join(ROOT, 'www', 'data', f));
   const b = fs.readFileSync(path.join(WWW, 'data', f));
   if (!a.equals(b)) { console.log('DIFF', f); ok = false; }
 }
@@ -19,19 +22,34 @@ console.log('данные идентичны:', ok);
 const mp3 = fs.readdirSync(path.join(WWW, 'assets', 'sounds', 'music')).filter(f => /\.mp3$/i.test(f));
 console.log('mp3-треков:', mp3.length);
 
-// 3. скрипты
+// 3. скрипты и порядок подключения
 const html = fs.readFileSync(path.join(WWW, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
 console.log('скрипты:', scripts.join(' > '));
-for (const need of ['js/core.js', 'js/medals_data.js', 'js/walls_data.js', 'js/ach.js', 'js/pages.js', 'js/main.js']) {
+for (const need of ['js/icons.js', 'js/patterns.js', 'js/core.js', 'js/medals_data.js', 'js/walls_data.js',
+  'js/ach.js', 'js/vendor/nostr-tools.js', 'js/online.js', 'js/pages.js', 'js/main.js']) {
   if (!scripts.includes(need)) { console.log('НЕТ СКРИПТА:', need); ok = false; }
 }
-if (scripts.indexOf('js/medals_data.js') > scripts.indexOf('js/ach.js')
-  || scripts.indexOf('js/walls_data.js') > scripts.indexOf('js/ach.js')) {
-  console.log('ПОРЯДОК СКРИПТОВ: данные медалей/фонов должны идти ДО ach.js'); ok = false;
-}
+const before = (a, b, msg) => {
+  const ia = scripts.indexOf(a), ib = scripts.indexOf(b);
+  if (ia < 0 || ib < 0 || ia > ib) { console.log('ПОРЯДОК СКРИПТОВ: ' + msg); ok = false; }
+};
+before('js/patterns.js', 'js/core.js', 'patterns.js должен идти ДО core.js');
+before('js/core.js', 'js/market.js', 'core.js должен идти ДО market.js');
+before('js/medals_data.js', 'js/ach.js', 'medals_data.js должен идти ДО ach.js');
+before('js/walls_data.js', 'js/ach.js', 'walls_data.js должен идти ДО ach.js');
+before('js/vendor/nostr-tools.js', 'js/online.js', 'nostr-tools.js должен идти ДО online.js');
+before('js/online.js', 'js/pages.js', 'online.js должен идти ДО pages.js');
 
-// 4. внешние ресурсы
+// 4. версия
+const verBlock = (html.match(/id="tb-version"[^>]*>([^<]*)</) || [])[1] || '';
+console.log('версия в шапке:', verBlock);
+if (!verBlock.includes(VERSION)) { console.log('ВЕРСИЯ: ожидается', VERSION); ok = false; }
+const pagesSrc = fs.readFileSync(path.join(WWW, 'js', 'pages.js'), 'utf8');
+if (!pagesSrc.includes('Сборка 3.7')) { console.log('ВЕРСИЯ: в pages.js нет «Сборка 3.7»'); ok = false; }
+if (!pagesSrc.includes('CS2-XXXX-XXXX')) { console.log('ID игрока: в pages.js нет формата CS2-XXXX-XXXX'); ok = false; }
+
+// 5. внешние ресурсы (vendor-бандл nostr-tools содержит URL внутри кода — пропускаем)
 let ext = [];
 for (const dir of ['', 'css', 'js']) {
   const p = path.join(WWW, dir);
@@ -43,14 +61,38 @@ for (const dir of ['', 'css', 'js']) {
   }
 }
 console.log('внешние ссылки:', ext.length ? ext : 'нет');
+if (ext.length) { console.log('ВНЕШНИЕ ССЫЛКИ В ИГРЕ (офлайн-версия):', ext.length); ok = false; }
 
-// 5. наличие ключевых файлов
-for (const f of ['CS2 Case Tycoon.exe', 'www/index.html', 'www/js/ach.js', 'www/js/main.js',
-  'www/js/medals_data.js', 'www/js/walls_data.js', 'www/data/medals.json', 'www/data/walls.json', 'icon.ico', 'ЧИТАЙ_МЕНЯ.txt']) {
-  if (!fs.existsSync(path.join(REL, f))) { console.log('НЕТ ФАЙЛА:', f); ok = false; }
+// 5b. бандл nostr-tools на месте и содержит SimplePool
+const vendor = path.join(WWW, 'js', 'vendor', 'nostr-tools.js');
+if (!fs.existsSync(vendor)) { console.log('НЕТ ФАЙЛА: js/vendor/nostr-tools.js'); ok = false; }
+else {
+  const vs = fs.readFileSync(vendor, 'utf8');
+  if (!/SimplePool/.test(vs) || !/NostrTools/.test(vs)) { console.log('VENDOR: в бандле нет NostrTools/SimplePool'); ok = false; }
+  console.log('nostr-tools.js:', (fs.statSync(vendor).size / 1024).toFixed(1), 'КБ');
+}
+for (const f of ['js/patterns.js', 'js/online.js']) {
+  const s = fs.readFileSync(path.join(WWW, f), 'utf8');
+  if (/https?:\/\//.test(s)) { console.log('ВНЕШНИЙ URL В', f); ok = false; }
+}
+const onlineSrc = fs.readFileSync(path.join(WWW, 'js', 'online.js'), 'utf8');
+if (!/wss:\/\/nos\.lol/.test(onlineSrc) || !/cs2tycoon-lb-v1/.test(onlineSrc) || !/30078/.test(onlineSrc)) {
+  console.log('ONLINE: не найдены релеи/тег d/kind 30078'); ok = false;
 }
 
-// 6. ассеты медалей и фонов
+// 6. наличие ключевых файлов
+for (const f of ['CS2 Case Tycoon.exe', 'www/index.html', 'www/js/ach.js', 'www/js/main.js',
+  'www/js/patterns.js', 'www/js/online.js', 'www/js/vendor/nostr-tools.js',
+  'www/js/medals_data.js', 'www/js/walls_data.js', 'www/data/medals.json', 'www/data/walls.json',
+  'icon.ico', 'ЧИТАЙ_МЕНЯ.txt']) {
+  if (!fs.existsSync(path.join(REL, f))) { console.log('НЕТ ФАЙЛА:', f); ok = false; }
+}
+const readmeTxt = fs.existsSync(path.join(REL, 'ЧИТАЙ_МЕНЯ.txt')) ? fs.readFileSync(path.join(REL, 'ЧИТАЙ_МЕНЯ.txt'), 'utf8') : '';
+for (const needle of ['ПАТТЕРНЫ', 'CS2-XXXX-XXXX', 'CS2T-2026', 'РЕЙТИНГ', 'v3.7']) {
+  if (!readmeTxt.includes(needle)) { console.log('ЧИТАЙ_МЕНЯ.txt: нет упоминания', needle); ok = false; }
+}
+
+// 7. ассеты медалей и фонов
 const medalDir = path.join(WWW, 'assets', 'img', 'medals');
 const wallDir = path.join(WWW, 'assets', 'img', 'walls');
 const medalN = fs.existsSync(medalDir) ? fs.readdirSync(medalDir).filter(f => /\.webp$/i.test(f)).length : 0;
@@ -62,7 +104,7 @@ const wallsJson = JSON.parse(fs.readFileSync(path.join(WWW, 'data', 'walls.json'
 if (medalsJson.length !== medalN) { console.log('МЕДАЛИ: json', medalsJson.length, '≠ файлов', medalN); ok = false; }
 if (wallsJson.length !== wallN) { console.log('ФОНЫ: json', wallsJson.length, '≠ файлов', wallN); ok = false; }
 
-// 7. звания и ключи
+// 8. звания и ключи
 const rankDir = path.join(WWW, 'assets', 'img', 'ranks');
 const rankN = fs.existsSync(rankDir) ? fs.readdirSync(rankDir).filter(f => /\.png$/i.test(f)).length : 0;
 console.log('иконок званий:', rankN);
@@ -81,4 +123,34 @@ for (const c of withKey) {
   const p = path.join(WWW, 'assets', 'img', c.keyImg);
   if (!fs.existsSync(p)) { console.log('НЕТ КАРТИНКИ КЛЮЧА:', c.nru, c.keyImg); ok = false; }
 }
+
+// 9. сайт для GitHub Pages (site/index.html, site/style.css; site/play — после build/build_site.js)
+const SITE = path.join(ROOT, 'site');
+if (!fs.existsSync(path.join(SITE, 'index.html')) || !fs.existsSync(path.join(SITE, 'style.css'))) {
+  console.log('САЙТ: нет site/index.html или site/style.css'); ok = false;
+} else {
+  const siteHtml = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  if (!siteHtml.includes(VERSION)) { console.log('САЙТ: нет версии', VERSION); ok = false; }
+  if (!siteHtml.includes('play/')) { console.log('САЙТ: нет ссылки на play/'); ok = false; }
+  const playIndex = path.join(SITE, 'play', 'index.html');
+  if (fs.existsSync(playIndex)) {
+    const a = fs.readFileSync(path.join(ROOT, 'www', 'index.html'));
+    const b = fs.readFileSync(playIndex);
+    if (!a.equals(b)) { console.log('САЙТ: site/play/index.html не совпадает с www/index.html — пересобери build_site.js'); ok = false; }
+    console.log('site/play собран: да');
+  } else {
+    console.log('site/play не собран (запусти node build/build_site.js)');
+  }
+  // ссылки сайта на ассеты play/ должны существовать после сборки
+  if (fs.existsSync(playIndex)) {
+    const refs = [...siteHtml.matchAll(/(?:src|href)="(play\/[^"]+)"/g)].map(m => m[1]).filter(u => !u.endsWith('/'));
+    for (const r of refs) {
+      const p = path.join(SITE, r.split('/').map(decodeURIComponent).join(path.sep));
+      if (!fs.existsSync(p)) { console.log('САЙТ: нет файла', r); ok = false; }
+    }
+    console.log('ссылок сайта на play/-ассеты проверено:', refs.length);
+  }
+}
+
 console.log('всё на месте:', ok);
+process.exit(ok ? 0 : 1);

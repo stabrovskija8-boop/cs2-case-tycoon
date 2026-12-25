@@ -14,7 +14,7 @@ const out = walls.map((w, i) => {
     id: 'w-' + base,
     name: w.name || base,
     price: prices[i] !== undefined ? prices[i] : 20000000,
-    img: '/assets/img/walls/' + w.file,
+    img: 'assets/img/walls/' + w.file,
   };
 });
 

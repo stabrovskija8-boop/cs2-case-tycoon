@@ -5,7 +5,7 @@ const zlib = require('zlib');
 
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'CS2 Case Tycoon');
-const OUT = path.join(__dirname, 'release', 'CS2-Case-Tycoon-v3.5-win64.zip');
+const OUT = path.join(__dirname, 'release', 'CS2-Case-Tycoon-v3.7-win64.zip');
 const BASE = 'CS2 Case Tycoon';
 
 // ---- собираем список файлов ----

@@ -19,19 +19,24 @@ function pricePressure(id) {
   return clamp(1 + m.pressure, 0.55, 2.4);
 }
 
-/* цена предмета конкретного износа с учётом StatTrak и фазы */
-function priceOf(it, wear, st, phase) {
+/* цена предмета конкретного износа с учётом StatTrak, фазы, шаблона и float */
+function priceOf(it, wear, st, phase, pat, flt) {
   if (!it) return 0;
   const market = G.state.market[it.id];
   const mult = market ? market.mult : 1;
   const we = G.data.wear.find(w => w.code === (wear || 'FT')) || G.data.wear[2];
   let p = it.p * we.mult * mult * pricePressure(it.id);   // it.p = цена FN
   if (st) p *= 1.42;
-  if (phase) p *= phaseMult(phase);
+  if (window.GamePatterns) {
+    p *= window.GamePatterns.mult(it, wear, flt, pat, phase);
+  } else if (phase) {
+    p *= phaseMult(phase);
+  }
   return Math.max(1, Math.round(p));
 }
 
 function phaseMult(phase) {
+  if (window.GamePatterns) return window.GamePatterns.phaseMult(phase);
   const map = {
     'Ruby': 3.2, 'Sapphire': 4.1, 'Black Pearl': 5.2, 'Emerald': 3.6,
     'Doppler Phase 2': 1.25, 'Doppler Phase 4': 1.15,
@@ -76,9 +81,9 @@ function ensureMarket() {
 
 function marketGet(id) { return ensureMarketEntry(id); }
 
-function marketPrice(id, wear, st, phase) {
+function marketPrice(id, wear, st, phase, pat, flt) {
   const it = G.items.get(id);
-  return priceOf(it, wear, st, phase);
+  return priceOf(it, wear, st, phase, pat, flt);
 }
 
 function marketTrend(id) {
@@ -90,12 +95,12 @@ function marketTrend(id) {
   return ((b - a) / a) * 100;
 }
 
-function marketBuyPrice(id, wear, st, phase) {
-  return Math.round(priceOf(G.items.get(id), wear, st, phase) * (1 + MARKET.FEE_BUY));
+function marketBuyPrice(id, wear, st, phase, pat, flt) {
+  return Math.round(priceOf(G.items.get(id), wear, st, phase, pat, flt) * (1 + MARKET.FEE_BUY));
 }
 
-function marketSellPrice(id, wear, st, phase) {
-  return Math.round(priceOf(G.items.get(id), wear, st, phase) * (1 - MARKET.FEE_SELL));
+function marketSellPrice(id, wear, st, phase, pat, flt) {
+  return Math.round(priceOf(G.items.get(id), wear, st, phase, pat, flt) * (1 - MARKET.FEE_SELL));
 }
 
 /* =========================================================
@@ -116,10 +121,10 @@ function myOrders() {
 }
 
 /* цена «как сейчас» для этого варианта */
-function orderRef(kind, id, wear, st, phase) {
+function orderRef(kind, id, wear, st, phase, pat, flt) {
   return kind === 'sell'
-    ? marketSellPrice(id, wear, st, phase)
-    : marketBuyPrice(id, wear, st, phase);
+    ? marketSellPrice(id, wear, st, phase, pat, flt)
+    : marketBuyPrice(id, wear, st, phase, pat, flt);
 }
 
 /* шанс исполнения за один тик рынка (8 секунд) */
@@ -147,22 +152,23 @@ function waitText(sec) {
 }
 
 /* выставить лот: цена не выше рынка — продажа сразу */
-function placeSell(id, wear, st, phase, count, price) {
+function placeSell(id, wear, st, phase, count, price, pat, flt) {
   const it = G.items.get(id);
   if (!it) return false;
-  const k = invKey(id, wear, st, phase);
+  const k = invKey(id, wear, st, phase, pat, flt);
   const have = G.state.inv[k] || 0;
   count = Math.min(count || 1, have);
   if (count <= 0) { toast('Нет предметов', 'Этого варианта нет в инвентаре', 'bad'); return false; }
 
-  const ref = marketSellPrice(id, wear, st, phase);
+  const ref = marketSellPrice(id, wear, st, phase, pat, flt);
   const p = Math.max(1, Math.round(price || ref));
-  if (p <= ref) return doSell(id, wear, st, phase, count, p);
+  if (p <= ref) return doSell(id, wear, st, phase, count, p, pat, flt);
 
   removeItem(k, count);
   myOrders().push({
     oid: newOrderId(), kind: 'sell', id, wear: wear || null,
-    st: !!st, phase: phase || null, price: p, count, at: Date.now(),
+    st: !!st, phase: phase || null, pat: pat != null ? pat : null, flt: flt != null ? flt : null,
+    price: p, count, at: Date.now(),
   });
   saveGame();
   toast('Лот выставлен', `${it.w}${it.s ? ' | ' + it.s : ''} · ${count} шт. по ${fmtMoney(p)}`, 'gold');
@@ -196,7 +202,7 @@ function cancelOrder(oid) {
   const o = list[i];
   const it = G.items.get(o.id);
   if (o.kind === 'sell') {
-    for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase);
+    for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt);
   } else {
     setMoney(G.state.money + o.price * o.count);   // возврат замороженных денег
   }
@@ -217,7 +223,7 @@ function processOrders() {
     const it = G.items.get(o.id);
     if (!it) { list.splice(i, 1); continue; }
 
-    const ref = orderRef(o.kind, o.id, o.wear, o.st, o.phase);
+    const ref = orderRef(o.kind, o.id, o.wear, o.st, o.phase, o.pat, o.flt);
     if (Math.random() > fillChance(o.kind, o.price, ref)) continue;
 
     const m = marketGet(o.id);
@@ -230,7 +236,7 @@ function processOrders() {
       incTask('sell', 1);
       toast('Лот продан', `${it.w}${it.s ? ' | ' + it.s : ''} · +${fmtMoney(o.price)}`, 'good');
     } else {
-      addItem(o.id, o.wear, o.st, o.phase);
+      addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt);
       G.state.stats.bought = (G.state.stats.bought || 0) + 1;
       m.pressure = clamp((m.pressure || 0) + MARKET.IMPACT * 1.9, -0.45, 1.4);
       m.mult = clamp(m.mult * 1.0022, 0.6, 2.2);
@@ -263,6 +269,7 @@ function doBuy(id, wear, st, phase, count = 1) {
   }
   if (G.state.money < total) { toast('Недостаточно средств', `Нужно ${fmtMoney(total)}`, 'bad'); return false; }
   spendMoney(total);
+  /* каждая купленная копия получает свой шаблон и float */
   for (let i = 0; i < count; i++) addItem(id, wear, st, phase);
 
   // покупка поднимает цену тем сильнее, чем больше куплено
@@ -280,16 +287,16 @@ function doBuy(id, wear, st, phase, count = 1) {
   return true;
 }
 
-function doSell(id, wear, st, phase, count = 1, price = 0) {
+function doSell(id, wear, st, phase, count = 1, price = 0, pat, flt) {
   const it = G.items.get(id);
   if (!it) return false;
-  const k = invKey(id, wear, st, phase);
+  const k = invKey(id, wear, st, phase, pat, flt);
   const have = G.state.inv[k] || 0;
   count = Math.min(count, have);
   if (count <= 0) { toast('Нет предметов', '', 'bad'); return false; }
 
   // цена: по умолчанию рыночная (минус комиссия), иначе — своя, но не выше рынка
-  const ref = Math.round(priceOf(it, wear, st, phase) * (1 - MARKET.FEE_SELL));
+  const ref = Math.round(priceOf(it, wear, st, phase, pat, flt) * (1 - MARKET.FEE_SELL));
   const at = price > 0 ? Math.min(Math.round(price), ref) : ref;
 
   // продажа давит цену вниз: каждая следующая копия дешевле
@@ -336,25 +343,55 @@ function marketTick() {
   }
 }
 
+/* ---------- шансы кейса ----------
+   admin.chances — веса редкостей в процентах (100 = гарантированный дроп).
+   Веса нормализуются по пулу кейса; если пул пуст — берутся базовые веса Valve. */
+function caseWeights(c) {
+  const pool = c.pool || [];
+  const ad = (G.state && G.state.admin) || {};
+  const ch = ad.chances || {};
+  const v2 = ad.chancesV === 2;
+  let weights = pool.map(p => {
+    const b = ch[p.r];
+    if (b == null) return v2 ? p.w * 100 : p.w;
+    const n = Math.max(0, Number(b) || 0);
+    return v2 ? n : p.w * n;
+  });
+  let total = weights.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) {
+    weights = pool.map(p => p.w);
+    total = weights.reduce((a, b) => a + b, 0) || 1;
+  }
+  return { weights, total };
+}
+
+function caseOdds(caseId) {
+  const c = G.cases.get(caseId);
+  if (!c) return [];
+  const { weights, total } = caseWeights(c);
+  return c.pool.map((p, i) => ({
+    r: p.r, base: p.w, weight: weights[i] !== undefined ? weights[i] : 0,
+    pct: (weights[i] !== undefined ? weights[i] : 0) / total * 100,
+  }));
+}
+
 /* случайный дроп из кейса */
 function rollCase(caseId) {
   const c = G.cases.get(caseId);
   if (!c) return null;
   const pool = c.pool;
-
-  // админ может подкрутить веса редкостей
-  const boost = (G.state.admin && G.state.admin.chances) || {};
-  const weights = pool.map(p => {
-    const b = boost[p.r];
-    return b == null ? p.w : p.w * b;
-  });
-  const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+  const { weights, total: totalW } = caseWeights(c);
 
   // админский «удачный» шанс: с вероятностью luck% берём самый редкий пул
   const luck = G.state.admin && G.state.admin.luck != null ? G.state.admin.luck : 0;
   if (luck > 0 && Math.random() * 100 < luck) {
-    const rarest = pool.reduce((best, p, i) => (weights[i] / totalW < weights[best] / totalW ? i : best), 0);
-    return { id: pick(pool[rarest].items), rarity: pool[rarest].r };
+    let best = -1;
+    for (let i = 0; i < pool.length; i++) {
+      if (!(weights[i] > 0)) continue;
+      if (best < 0 || weights[i] / totalW < weights[best] / totalW) best = i;
+    }
+    if (best < 0) best = pool.length - 1;
+    return { id: pick(pool[best].items), rarity: pool[best].r };
   }
 
   let r = Math.random() * totalW;
@@ -389,25 +426,27 @@ function wearFromFloat(f) {
 }
 
 function rollPhase(it) {
+  if (window.GamePatterns) return window.GamePatterns.rollPhase(it);
   if (!it.phases || !it.phases.length) return null;
   return pick(it.phases);
 }
 
-/* полный ролл дропа */
+/* полный ролл дропа: износ, float, шаблон, фаза Doppler, StatTrak */
 function makeDrop(caseId) {
   const rolled = rollCase(caseId);
   if (!rolled) return null;
   const it = G.items.get(rolled.id);
   const w = rollWearFor(it);
   const st = !!it.st && Math.random() < 0.1;
-  const phase = it.phases && it.phases.length && Math.random() < 0.5 ? rollPhase(it) : null;
-  return { it, wear: w.wear, float: w.float, st, phase, rarity: rolled.rarity };
+  const pat = window.GamePatterns ? window.GamePatterns.rollTemplate() : null;
+  const phase = rollPhase(it);
+  return { it, wear: w.wear, float: w.float, st, phase, pat, rarity: rolled.rarity };
 }
 
 window.GameMarket = {
   priceOf, marketGet, marketPrice, marketTrend, marketBuyPrice, marketSellPrice,
   doBuy, doSell, marketTick, rollCase, makeDrop, rollWearFor, wearFromFloat, phaseMult,
-  pricePressure, MARKET,
+  pricePressure, MARKET, caseOdds, caseWeights,
   placeSell, placeBuy, cancelOrder, processOrders, myOrders,
   fillChance, waitSeconds, waitText, orderRef,
 };

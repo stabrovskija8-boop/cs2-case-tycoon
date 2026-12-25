@@ -151,7 +151,12 @@ const ACH_DEFS = [
      'ach'      — за достижения (рисуются CSS-иконкой, без картинки);
      'buy'      — покупаются за деньги.
    У каждой CS2-медали есть metric (что качать) и target (сколько). */
+/* пути к картинкам — относительные (assets/...), чтобы игра работала и из /play/ на сайте */
+const fixAssetUrl = u => (typeof u === 'string' && u.charAt(0) === '/') ? u.slice(1) : u;
 const MEDAL_DATA = window.MEDAL_DATA || { service: [], ops: [], pickem: [], veteran: [] };
+for (const k of ['service', 'ops', 'pickem', 'veteran']) {
+  if (Array.isArray(MEDAL_DATA[k])) MEDAL_DATA[k].forEach(m => { if (m && m.img) m.img = fixAssetUrl(m.img); });
+}
 
 /* метрики: что именно считается для каждой медали */
 const MEDAL_METRIC = {
@@ -214,7 +219,7 @@ const WALL_FALLBACK = [
   'radial-gradient(120% 100% at 50% 0%,#0f3a44,#08121c 60%,#04080d)',
 ];
 
-const WALL_DATA = window.WALL_DATA || [];
+const WALL_DATA = (window.WALL_DATA || []).map(w => ({ ...w, img: fixAssetUrl(w.img) }));
 const WALL_DEFS = WALL_DATA.length
   ? WALL_DATA.map((w, i) => ({ ...w, css: WALL_FALLBACK[i % WALL_FALLBACK.length] }))
   : [{ id: 'w-default', name: 'Металл', price: 0, img: '', css: WALL_FALLBACK[0] }];

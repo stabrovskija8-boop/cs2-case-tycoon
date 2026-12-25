@@ -216,6 +216,31 @@ async function loadGameData() {
   G.itemCases = inCases;
 }
 
+/* ---------- идентификатор игрока и пароль админки ---------- */
+const DEFAULT_ADMIN_PASS = 'CS2T-2026';
+function genPlayerId() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const part = () => {
+    let s = '';
+    for (let i = 0; i < 4; i++) s += abc[Math.floor(Math.random() * abc.length)];
+    return s;
+  };
+  return `CS2-${part()}-${part()}`;
+}
+/* быстрый детерминированный хэш пароля (cyrb53) */
+function adminHash(pass) {
+  const s = String(pass == null ? '' : pass);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
 /* ---------- игровое состояние ---------- */
 function newState() {
   return {
@@ -223,12 +248,13 @@ function newState() {
     money: 25000,
     xp: 0,
     level: 1,
+    playerId: genPlayerId(),
     createdAt: Date.now(),  // для медалей «за выслугу»
     inv: {},              // key -> count
     stickerInv: {},       // stickerId -> count
     miscInv: {},          // граффити/нашивки/брелоки/значки: id -> count
     applied: {},          // key предмета -> [{ id, x, y, rot }]
-    admin: { chances: {}, freeOpen: false, luck: 0 },
+    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: adminHash(DEFAULT_ADMIN_PASS) },
     floats: {},           // key -> float (для экземпляров, опционально)
     caseStock: {},        // caseId -> count
     keyStock: {},         // caseId -> count
@@ -314,6 +340,22 @@ function mergeSave(s, defaults) {
   out.settings = Object.assign({}, defaults.settings, s.settings || {});
   out.stats = Object.assign({}, defaults.stats, s.stats || {});
   out.admin = Object.assign({}, defaults.admin, s.admin || {});
+  if (!out.playerId || !/^CS2-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(out.playerId)) {
+    out.playerId = (defaults && defaults.playerId) || genPlayerId();
+  }
+  if (!out.admin.passHash) out.admin.passHash = adminHash(DEFAULT_ADMIN_PASS);
+  /* старые шансы были множителями (×1 = честно) — переводим в проценты/веса */
+  if (!s.admin || s.admin.chancesV !== 2) {
+    const oldCh = (s.admin && s.admin.chances) || {};
+    const mig = {};
+    for (const k in oldCh) {
+      const v = Number(oldCh[k]);
+      if (!isFinite(v)) continue;
+      mig[k] = Math.round(v * 100 * 10) / 10;
+    }
+    out.admin.chances = mig;
+    out.admin.chancesV = 2;
+  }
   out.caseStock = s.caseStock || {};
   out.keyStock = s.keyStock || {};
   out.capsuleStock = s.capsuleStock || {};
@@ -407,16 +449,41 @@ function addXP(amount) {
 }
 
 /* ---------- инвентарь ---------- */
-function invKey(id, wear, st, phase) {
-  return [id, wear || '-', st ? '1' : '0', phase || '-'].join(SEP);
+/* ключ: id | износ | ST | фаза | шаблон | float
+   pat/flt добавляются только если они есть — старые ключи из 4 полей продолжают работать */
+function invKey(id, wear, st, phase, pat, flt) {
+  const p = [id, wear || '-', st ? '1' : '0', phase || '-'];
+  if (pat != null || flt != null) {
+    p.push(pat != null ? String(pat) : '-');
+    p.push(flt != null ? String(flt) : '-');
+  }
+  return p.join(SEP);
 }
 function parseKey(k) {
   const p = String(k).split(SEP);
-  return { id: p[0], wear: p[1] === '-' ? null : p[1], st: p[2] === '1', phase: p[3] === '-' ? null : p[3] };
+  const pat = p.length > 4 && p[4] !== '-' && p[4] !== '' ? Number(p[4]) : null;
+  const flt = p.length > 5 && p[5] !== '-' && p[5] !== '' ? Number(p[5]) : null;
+  return {
+    id: p[0],
+    wear: p[1] === '-' ? null : p[1],
+    st: p[2] === '1',
+    phase: p[3] === '-' ? null : p[3],
+    pat: pat != null && isFinite(pat) ? pat : null,
+    flt: flt != null && isFinite(flt) ? flt : null,
+  };
 }
 
-function addItem(id, wear, st, phase) {
-  const k = invKey(id, wear, st, phase);
+/* каждый новый экземпляр получает шаблон 0–999 и float; фаза Doppler роллится сама */
+function addItem(id, wear, st, phase, pat, flt) {
+  const it = G.items.get(id);
+  if (it && window.GamePatterns) {
+    if (pat == null || pat === '' || !isFinite(Number(pat))) pat = GamePatterns.rollTemplate();
+    else pat = Math.round(Number(pat));
+    if (flt == null || flt === '' || !isFinite(Number(flt))) flt = GamePatterns.rollFloat(it, wear);
+    else flt = +Number(flt).toFixed(6);
+    if (phase == null) phase = GamePatterns.rollPhase(it);
+  }
+  const k = invKey(id, wear, st, phase, pat, flt);
   G.state.inv[k] = (G.state.inv[k] || 0) + 1;
   G.state.stats.ownedIds = G.state.stats.ownedIds || {};
   G.state.stats.ownedIds[id] = 1;
@@ -445,7 +512,7 @@ function invEntries() {
 }
 
 function invValue() {
-  return invEntries().reduce((s, e) => s + priceOf(e.it, e.wear, e.st, e.phase) * e.count, 0);
+  return invEntries().reduce((s, e) => s + priceOf(e.it, e.wear, e.st, e.phase, e.pat, e.flt) * e.count, 0);
 }
 
 function invCount() {
@@ -1261,6 +1328,7 @@ async function initCore() {
 
 window.GameCore = {
   G, SEP, $, $$, el, clamp, rand, pick, fmt, fmtMoney, fmtShort,
+  genPlayerId, adminHash, DEFAULT_ADMIN_PASS,
   invKey, parseKey, addItem, removeItem, invEntries, invValue, invCount,
   addSticker, removeSticker, stickerEntries, stickerInvCount, stickerInvValue,
   appliedStickers, appliedValue,

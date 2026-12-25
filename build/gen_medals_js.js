@@ -72,7 +72,7 @@ for (const [en, ru] of OPS) {
   list.forEach(c => {
     const t = coinTier(c.name);
     opDefs.push({
-      id: c.id, img: '/assets/img/' + c.img, name: ru + ' · ' + TIER_RU[t - 1],
+      id: c.id, img: 'assets/img/' + c.img, name: ru + ' · ' + TIER_RU[t - 1],
       short: ru, tier: t, metric: metric.key, metricLabel: metric.label,
       target: Math.max(1, Math.round(3 * TIER_MULT[t - 1])),
       color: ['#c98b5a', '#c5cfdd', '#ffd15c', '#8ce8ff'][t - 1],
@@ -101,7 +101,7 @@ for (const [en, ru] of Object.entries(MAJORS)) {
   const list = pickem.filter(c => new RegExp(en, 'i').test(c.name)).sort((a, b) => coinTier(a.name) - coinTier(b.name));
   list.forEach((c, i) => {
     pickDefs.push({
-      id: c.id, img: '/assets/img/' + c.img, name: ru + ' · ' + TIER_RU[i],
+      id: c.id, img: 'assets/img/' + c.img, name: ru + ' · ' + TIER_RU[i],
       short: ru, tier: i + 1, major: mi,
       metric: 'uniqueSkins', metricLabel: 'уникальных скинов',
       target: Math.round(8 * TIER_MULT[i]),
@@ -120,7 +120,7 @@ const VET = {
   'm-996': { name: 'Знак CS:GO', target: 15, metric: 'achievements', metricLabel: 'достижений', color: '#8ce8ff' },
 };
 const vetDefs = leaf.map(m => ({
-  id: m.id, img: '/assets/img/' + m.img,
+  id: m.id, img: 'assets/img/' + m.img,
   name: (VET[m.id] && VET[m.id].name) || m.name,
   short: (VET[m.id] && VET[m.id].name) || m.name,
   tier: 1,
@@ -132,7 +132,7 @@ const vetDefs = leaf.map(m => ({
 
 /* --- служебные --- */
 const svcDefs = serviceSorted.map(({ m, year, tier, tiers }) => ({
-  id: m.id, img: '/assets/img/' + m.img,
+  id: m.id, img: 'assets/img/' + m.img,
   name: year + ' · ' + tier + ' уровень',
   short: String(year), year, tier,
   metric: 'level', metricLabel: 'уровень',
