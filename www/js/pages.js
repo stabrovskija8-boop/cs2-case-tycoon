@@ -6709,6 +6709,16 @@ function adminHasAccess() {
   return adminIsDev() ? adminUnlocked : !!adminGrant();
 }
 
+/* ввод пароля: русская раскладка переводится в латиницу, регистр не важен,
+   дефис ставится сам после 4 символов (xxxx-xxxx) */
+const ADMIN_LAYOUT_MAP = { 'Й':'Q','Ц':'W','У':'E','К':'R','Е':'T','Н':'Y','Г':'U','Ш':'I','Щ':'O','З':'P','Х':'[','Ъ':']','Ф':'A','Ы':'S','В':'D','А':'F','П':'G','Р':'H','О':'J','Л':'K','Д':'L','Ж':';','Э':"'",'Я':'Z','Ч':'X','С':'C','М':'V','И':'B','Т':'N','Ь':'M','Б':',','Ю':'.' };
+function adminNormPass(raw) {
+  let s = String(raw == null ? '' : raw).toUpperCase();
+  s = s.replace(/[А-ЯЁ]/g, ch => ADMIN_LAYOUT_MAP[ch] || '');
+  s = s.replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  return s.length > 4 ? s.slice(0, 4) + '-' + s.slice(4) : s;
+}
+
 function adminLockHtml() {
   return `<div class="admin-lock">
     <div class="admin-lock-ic">${ISVG('lock')}</div>
@@ -6719,7 +6729,7 @@ function adminLockHtml() {
       <button class="btn primary" id="adm-pass-go">Войти</button>
     </div>
     <div class="admin-lock-err" id="adm-pass-err"></div>
-    <div class="admin-lock-hint">Формат пароля: 4 символа, дефис, 4 символа (A–Z, 0–9). Пароль нигде не показывается.</div>
+    <div class="admin-lock-hint">Формат пароля: 4 символа, дефис, 4 символа (A–Z, 0–9). Пароль нигде не показывается. Раскладка и регистр не важны — можно вводить с русской клавиатурой, дефис поставится сам.</div>
   </div>`;
 }
 
@@ -6728,7 +6738,7 @@ function bindAdminLock() {
     const inp = document.querySelector('#adm-pass');
     const err = document.querySelector('#adm-pass-err');
     if (!inp) return;
-    const val = (inp.value || '').trim().toUpperCase();
+    const val = adminNormPass(inp.value);
     if (adminHash(val) === G.state.admin.passHash) {
       adminUnlocked = true;
       Audio2.chime();
@@ -6744,6 +6754,12 @@ function bindAdminLock() {
   if (go) go.onclick = submit;
   const inp = document.querySelector('#adm-pass');
   if (inp) {
+    inp.oninput = () => {
+      const v = adminNormPass(inp.value);
+      if (inp.value !== v) inp.value = v;
+      const errEl = document.querySelector('#adm-pass-err');
+      if (errEl) errEl.textContent = '';
+    };
     inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
     setTimeout(() => { try { inp.focus(); } catch (e) {} }, 40);
   }
@@ -7701,8 +7717,8 @@ function bindAdmin() {
   // пароль (только версия разработчика)
   const passSave = document.querySelector('#adm-pass-save');
   if (passSave) passSave.onclick = () => {
-    const p1 = (document.querySelector('#adm-pass-new').value || '').trim().toUpperCase();
-    const p2 = (document.querySelector('#adm-pass-new2').value || '').trim().toUpperCase();
+    const p1 = adminNormPass(document.querySelector('#adm-pass-new').value);
+    const p2 = adminNormPass(document.querySelector('#adm-pass-new2').value);
     if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p1)) {
       toast('Неверный формат', 'Нужно xxxx-xxxx: 4 символа, дефис, 4 символа (A–Z, 0–9)', 'bad');
       return;
