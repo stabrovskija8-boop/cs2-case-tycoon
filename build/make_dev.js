@@ -69,6 +69,15 @@ fs.cpSync(REL, DEV, { recursive: true });
 const devFile = path.join(DEV, 'www', 'js', 'devmode.js');
 fs.writeFileSync(devFile, `/* Версия разработчика: ключ подписи администратора.\n   ТОЛЬКО ДЛЯ ЛИЧНОГО ИСПОЛЬЗОВАНИЯ — не выкладывать и не передавать.\n   Этот файл подменяет собой публичную заглушку www/js/devmode.js. */\nwindow.GAME_DEV = { build: 'dev', sk: '${skHex}' };\n`, 'utf8');
 
+/* 4.1. защита от кэша WebView2: у публичной и dev-сборки один origin
+   https://game.local, поэтому devmode.js подключается с отдельным адресом
+   (иначе браузер может отдать закэшированную публичную заглушку GAME_DEV = null). */
+const devIndex = path.join(DEV, 'www', 'index.html');
+let devIndexSrc = fs.readFileSync(devIndex, 'utf8');
+if (!devIndexSrc.includes('js/devmode.js')) fail('в "CS2 Case Tycoon Dev/www/index.html" не найден js/devmode.js');
+devIndexSrc = devIndexSrc.replace(/(<script\s+src=")js\/devmode\.js(")/, '$1js/devmode.js?build=dev$2');
+fs.writeFileSync(devIndex, devIndexSrc, 'utf8');
+
 let files = 0, bytes = 0;
 (function walk(p) {
   for (const e of fs.readdirSync(p, { withFileTypes: true })) {

@@ -10,6 +10,19 @@
 
   const P = window.GamePages;
 
+  // версия разработчика: заметная метка в шапке
+  try {
+    if (window.GameOnline && window.GameOnline.isDevBuild && window.GameOnline.isDevBuild()) {
+      const vb = document.querySelector('#tb-version');
+      if (vb) {
+        vb.textContent = 'v3.7 · DEV';
+        vb.title = 'Версия разработчика (админка по паролю)';
+        vb.style.background = '#3a2a12';
+        vb.style.color = '#ffc247';
+      }
+    }
+  } catch (e) {}
+
   // ночная сова: заходил между 2 и 5 утра
   try {
     const h = new Date().getHours();

@@ -7394,7 +7394,12 @@ function renderAdmin() {
         <div class="admin-quick">
           <button class="btn ghost" id="adm-id-copy">Скопировать ID</button>
         </div>
-        <p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>
+        ${dev ? `<div class="admin-row" style="margin-top:8px">
+          <input class="admin-input" id="adm-id-new" maxlength="6" inputmode="numeric" placeholder="Новый ID — 6 цифр" autocomplete="off" spellcheck="false">
+          <button class="btn primary" id="adm-id-set">Установить ID</button>
+        </div>
+        <p class="muted" style="font-size:11.5px;margin-top:8px">Только версия разработчика: номер можно изменить вручную (например, <b>000001</b>). Прогресс сохранится, рейтинг перепубликуется с новым ID.</p>`
+        : `<p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>`}
       </div>
 
       <!-- ПАРОЛЬ (только версия разработчика) -->
@@ -7667,6 +7672,31 @@ function bindAdmin() {
     toast('Имя изменено', G.state.profile.name, 'good');
   };
   document.querySelector('#adm-id-copy').onclick = () => copyPlayerId();
+  // смена ID — только в версии разработчика (в простой сборке элемента нет)
+  const idSetBtn = document.querySelector('#adm-id-set');
+  if (idSetBtn) idSetBtn.onclick = () => {
+    if (!adminIsDev()) return;
+    const inp = document.querySelector('#adm-id-new');
+    const v = String(inp && inp.value || '').replace(/\D/g, '').slice(0, 6);
+    if (inp) inp.value = v;
+    if (!/^\d{6}$/.test(v)) { toast('Неверный ID', 'Нужен номер из 6 цифр, например 000001', 'bad'); return; }
+    const old = G.state.playerId;
+    if (v === old) { toast('ID не изменился', 'У тебя уже ' + v, 'info'); return; }
+    G.state.playerId = v;
+    saveGame();
+    const O = window.GameOnline;
+    if (O) {
+      try {
+        const c = O.readCache();
+        O.writeCache((c.entries || []).filter(e => e && e.id !== old), c.at || Date.now());
+      } catch (e) {}
+    }
+    Audio2.chime();
+    renderAdmin(); renderProfile(); renderProfilePage(); updateHeaderStats(); updateNavBadges();
+    if (currentPage === 'rating') renderRating();
+    if (O && O.publishSnapshot) { try { O.publishSnapshot(true); } catch (e) {} }
+    toast('ID изменён', old + ' → ' + v, 'gold');
+  };
 
   // пароль (только версия разработчика)
   const passSave = document.querySelector('#adm-pass-save');
