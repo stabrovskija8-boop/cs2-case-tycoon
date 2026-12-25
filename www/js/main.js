@@ -214,7 +214,17 @@
       if (document.hidden) return;
       try { window.GameOnline.publishSnapshot(false); } catch (e) {}
     }, 60000);
+    // команды администратора (деньги, предметы, шансы) — при старте и раз в минуту
+    setTimeout(() => { try { P.syncAdminCommands(true); } catch (e) {} }, 2500);
+    setInterval(() => {
+      if (document.hidden) return;
+      try { P.syncAdminCommands(false); } catch (e) {}
+    }, 60000);
   }
+  // авто-обновление «Топов» и «Рейтинга», пока страница открыта
+  setInterval(() => {
+    try { P.autoRefreshBoards(); } catch (e) {}
+  }, 45000);
 
   // приветствие
   setTimeout(() => {

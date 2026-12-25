@@ -27,6 +27,12 @@ window.GameOnline = (() => {
   const KIND_GRANT = 30079;
   const D_GRANT = 'cs2tycoon-admin-v1:';
   const D_REDEEM = 'cs2tycoon-redeem-v1:';
+  /* команды администратора игроку: деньги, предметы, шансы */
+  const KIND_CMD = 30080;
+  const D_CMD = 'cs2tycoon-cmd-v1:';
+  const K_APPLIED = 'cs2tycoon_applied_cmds';
+  const K_CMDS = 'cs2tycoon_admin_cmds_v1';
+  const CMD_RE = /^[a-z0-9_-]{6,40}$/i;
   const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
   const INV_MAX = 400;
 
@@ -657,6 +663,170 @@ window.GameOnline = (() => {
     return { ok: false, reason: 'used', msg: '' };
   }
 
+  /* ---------- команды администратора игроку (kind 30080) ----------
+     Разработчик подписывает команду своим ключом (ADMIN_PUB): выдать или
+     забрать деньги/предмет, настроить шансы и удачу. Клиент игрока проверяет
+     подпись, применяет команды, адресованные его ID, и запоминает их id,
+     чтобы не применить дважды. */
+  function appliedCmds() {
+    try {
+      const a = JSON.parse(lsGet(K_APPLIED, '[]'));
+      return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+    } catch (e) { return []; }
+  }
+  function markCmdApplied(id) {
+    id = String(id || '');
+    if (!CMD_RE.test(id)) return;
+    const a = appliedCmds();
+    if (a.includes(id)) return;
+    a.push(id);
+    if (a.length > 500) a.splice(0, a.length - 500);
+    lsSet(K_APPLIED, JSON.stringify(a));
+  }
+
+  function parseCmdEvents(events) {
+    const out = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_CMD) continue;
+      if (String(ev.pubkey || '').toLowerCase() !== ADMIN_PUB) continue;
+      if (!verifyEv(ev)) continue;
+      const d = tagD(ev);
+      if (!d.startsWith(D_CMD)) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || data.t !== 'cmd') continue;
+      const id = String(data.id || '');
+      const to = String(data.to || '');
+      const op = String(data.op || '');
+      if (!CMD_RE.test(id) || d !== D_CMD + id) continue;
+      if (!ID_RE.test(to)) continue;
+      if (op !== 'money' && op !== 'item' && op !== 'chances') continue;
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      const prev = out.get(id);
+      if (!prev || at >= prev.at) out.set(id, { id, to, op, at, data, ev });
+    }
+    return out;
+  }
+
+  function readCmdsCache() {
+    try {
+      const c = JSON.parse(lsGet(K_CMDS, 'null'));
+      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && (x.op === 'money' || x.op === 'item' || x.op === 'chances'));
+    } catch (e) {}
+    return [];
+  }
+  function writeCmdsCache(commands) {
+    try {
+      const arr = (commands || []).slice(0, 200).map(c => ({ id: c.id, to: c.to, op: c.op, at: c.at || 0, data: c.data || {} }));
+      lsSet(K_CMDS, JSON.stringify({ at: Date.now(), commands: arr }));
+    } catch (e) {}
+  }
+
+  /* опубликовать команду игроку (только версия разработчика) */
+  async function publishCommand(toId, op, payload) {
+    toId = String(toId == null ? '' : toId).trim();
+    if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
+    if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
+    if (!ID_RE.test(toId)) return { ok: false, error: 'ID игрока — 6 цифр' };
+    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
+    payload = payload || {};
+    const body = { v: 1, t: 'cmd', op };
+    if (op === 'money') {
+      const mode = String(payload.mode || '');
+      let amount = Number(payload.amount);
+      if (mode !== 'add' && mode !== 'set') return { ok: false, error: 'Неверный режим денег' };
+      if (!isFinite(amount) || (mode === 'add' && !amount)) return { ok: false, error: 'Укажи сумму' };
+      amount = Math.round(amount);
+      if (Math.abs(amount) > 1e12) return { ok: false, error: 'Слишком большая сумма' };
+      if (mode === 'set') { amount = Math.abs(amount); }
+      body.mode = mode;
+      body.amount = amount;
+    } else if (op === 'item') {
+      const act = String(payload.act || '');
+      const itemId = String(payload.itemId || '');
+      if (act !== 'give' && act !== 'take') return { ok: false, error: 'Неверное действие с предметом' };
+      if (!/^[a-z0-9_-]{3,40}$/i.test(itemId)) return { ok: false, error: 'Не выбран предмет' };
+      if (!G || !G.items || !G.items.get(itemId)) return { ok: false, error: 'Такого предмета нет в игре' };
+      const qty = Math.max(1, Math.min(999, Math.round(Number(payload.qty) || 1)));
+      const wear = payload.wear ? String(payload.wear).slice(0, 3).toUpperCase() : null;
+      const phase = payload.phase ? String(payload.phase).slice(0, 24) : null;
+      const patN = payload.pat == null || payload.pat === '' ? null : Number(payload.pat);
+      const pat = patN != null && isFinite(patN) ? Math.max(0, Math.min(999, Math.round(patN))) : null;
+      const fltN = payload.flt == null || payload.flt === '' ? null : Number(payload.flt);
+      const flt = fltN != null && isFinite(fltN) ? Math.max(0, Math.min(1, fltN)) : null;
+      body.act = act;
+      body.itemId = itemId;
+      body.qty = qty;
+      body.wear = wear;
+      body.st = !!payload.st;
+      body.phase = phase;
+      body.pat = pat;
+      body.flt = flt;
+    } else if (op === 'chances') {
+      if (payload.reset) {
+        body.reset = true;
+      } else {
+        const ch = {};
+        if (payload.chances && typeof payload.chances === 'object') {
+          for (const k of ['extraordinary', 'covert', 'classified', 'restricted', 'milspec']) {
+            if (payload.chances[k] == null) continue;
+            const v = Number(payload.chances[k]);
+            if (!isFinite(v)) continue;
+            ch[k] = Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
+          }
+        }
+        let luck = null;
+        if (payload.luck != null && isFinite(Number(payload.luck))) luck = Math.max(0, Math.min(100, Math.round(Number(payload.luck))));
+        if (!Object.keys(ch).length && luck == null) return { ok: false, error: 'Нет значений шансов' };
+        if (Object.keys(ch).length) body.chances = ch;
+        if (luck != null) body.luck = luck;
+      }
+    } else {
+      return { ok: false, error: 'Неизвестная команда' };
+    }
+    const sk = devSecret();
+    const now = Date.now();
+    const id = 'c' + now.toString(36) + Math.random().toString(36).slice(2, 8);
+    const content = Object.assign({ v: 1, t: 'cmd', id, to: toId, at: now }, body);
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_CMD,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', D_CMD + id], ['t', 'cs2tycoon-cmd'], ['to', toId]],
+        content: JSON.stringify(content),
+      }, sk);
+    } catch (e) { return { ok: false, error: 'Не удалось подписать: ' + (e && e.message || e) }; }
+    const pub = await publishEvent(ev);
+    if (!pub.ok) return { ok: false, error: 'Не удалось отправить в релеи. Проверь интернет и попробуй ещё раз.' };
+    return { ok: true, id, at: now, relays: pub.count, data: content };
+  }
+
+  /* список всех команд администратора (для панели разработчика) */
+  async function fetchCommands() {
+    const res = await queryEvents([{ kinds: [KIND_CMD], authors: [ADMIN_PUB], limit: 500 }]);
+    if (!res.online) {
+      const c = readCmdsCache();
+      return { online: false, commands: c, error: res.error || 'offline' };
+    }
+    const commands = [...parseCmdEvents(res.events).values()].sort((a, b) => b.at - a.at);
+    writeCmdsCache(commands);
+    return { online: true, commands, error: '' };
+  }
+
+  /* команды, адресованные этому игроку и ещё не применённые */
+  async function fetchMyCommands() {
+    if (!hasNostr()) return [];
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!online) return [];
+    const myId = G.state.playerId;
+    const res = await queryEvents([{ kinds: [KIND_CMD], authors: [ADMIN_PUB], limit: 500 }]);
+    if (!res.online) return [];
+    const done = new Set(appliedCmds());
+    return [...parseCmdEvents(res.events).values()]
+      .filter(c => c.to === myId && !done.has(c.id))
+      .sort((a, b) => a.at - b.at);
+  }
+
   /* ---------- друзья по ID ---------- */
   function friendsList() {
     try {
@@ -682,11 +852,12 @@ window.GameOnline = (() => {
   function lastPublishAt() { return lastPublish; }
 
   return {
-    RELAYS, D_TAG, KIND, KIND_GRANT, ADMIN_PUB, CODE_RE,
+    RELAYS, D_TAG, KIND, KIND_GRANT, KIND_CMD, ADMIN_PUB, CODE_RE,
     hasNostr, getSecret, getPub,
     isDevBuild, devPub, adminPub,
     buildSnapshot, publishSnapshot, schedulePublish, fetchBoard,
     normCode, genCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
+    publishCommand, fetchCommands, fetchMyCommands, appliedCmds, markCmdApplied,
     friendsList, addFriend, removeFriend,
     readCache, writeCache, clearCache, lastPublishAt,
   };

@@ -5044,49 +5044,136 @@ const BP_TIERS = 30;
 const BP_PREMIUM_PRICE = 499000;
 const BP_XP_PER_TIER = 1000;
 
-/* награды: бесплатный трек и премиум-трек */
+/* награды: бесплатный трек и премиум-трек.
+   Почти каждая ячейка — настоящий дроп с картинкой: скины, кейсы, агенты,
+   музыка и наклейки. План строится один раз и детерминированно, поэтому
+   награда за уровень всегда одна и та же. */
+let bpPlanCache = null;
+function bpRewardPlan() {
+  if (bpPlanCache) return bpPlanCache;
+  const plan = [];
+  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0).slice().sort((a, b) => a.p - b.p);
+  const n = list.length;
+  const used = new Set();
+  const skin = (tier, paid) => {
+    if (!n) return { kind: 'money', value: 5000 + tier * 500, label: fmt(5000 + tier * 500) + ' ₽' };
+    const t = (tier - 1) / Math.max(1, BP_TIERS - 1);
+    const q = paid ? 0.52 + t * 0.44 : 0.15 + t * 0.43;
+    let idx = clamp(Math.floor(q * (n - 1)), 0, n - 1);
+    let it = list[idx];
+    for (let k = 0; k < 60 && used.has(it.id); k++) { idx = (idx + 1) % n; it = list[idx]; }
+    used.add(it.id);
+    return { kind: 'skin', item: it.id, wear: 'FT', label: (it.w || it.n) + ' | ' + (it.s || '') };
+  };
+  const cases = (G.caseList || []).slice().sort((a, b) => (a.price || 0) - (b.price || 0));
+  const caseBy = idx => {
+    const c = cases[clamp(idx, 0, Math.max(0, cases.length - 1))];
+    return c ? { kind: 'case', case: c.id, label: c.nru || ('Кейс ' + c.id) } : null;
+  };
+  const agents = (G.agents || []).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const agentBy = f => {
+    const a = agents[clamp(Math.floor(f * Math.max(0, agents.length - 1)), 0, Math.max(0, agents.length - 1))];
+    return a ? { kind: 'agent', agentId: a.id, label: 'Агент · ' + String(a.n || '').split('|')[0].trim() } : null;
+  };
+  const music = (G.music || []).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const musicBy = f => {
+    const m = music[clamp(Math.floor(f * Math.max(0, music.length - 1)), 0, Math.max(0, music.length - 1))];
+    return m ? { kind: 'music', musicId: m.id, label: 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 24) } : null;
+  };
+  const stickers = (G.stickers || []).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const stickerBy = f => {
+    const s = stickers[clamp(Math.floor(f * Math.max(0, stickers.length - 1)), 0, Math.max(0, stickers.length - 1))];
+    return s ? { kind: 'sticker', stickerId: s.id, value: 1, label: 'Наклейка · ' + String(s.n || '').replace(/^Sticker \| /, '').slice(0, 26) } : null;
+  };
+  /* особые награды на «звёздных» уровнях; остальные — скины */
+  const freeSpecial = {
+    5: caseBy(4),     // Фрактура
+    10: caseBy(10),   // Сны и кошмары
+    15: caseBy(14),   // Фальшион
+    20: caseBy(18),   // Спектр 2
+    25: caseBy(21),   // Гамма
+    30: caseBy(33),   // Кейс с перчатками
+  };
+  const goldSpecial = {
+    3: caseBy(1),     // Революция
+    8: caseBy(2),     // Отдача
+    13: caseBy(5),    // Клатч
+    18: caseBy(11),   // Опасная зона
+    23: caseBy(16),   // Тень
+    27: caseBy(29),   // Сломанный клык
+    30: caseBy(cases.length - 1), // Оружейный кейс CS:GO
+  };
+  for (let tier = 1; tier <= BP_TIERS; tier++) {
+    plan.push({
+      free: freeSpecial[tier] || skin(tier, false),
+      premium: goldSpecial[tier] || skin(tier, true),
+    });
+  }
+  bpPlanCache = plan;
+  return plan;
+}
 function bpTierRewards(tier, i) {
-  const free =
-    i === 0 ? { kind: 'money', value: 5000, label: '5 000 ₽' } :
-    i === 4 ? { kind: 'case', label: 'Кейс «Фрактура»', case: 'case-fracture' } :
-    i === 9 ? { kind: 'money', value: 25000, label: '25 000 ₽' } :
-    i === 14 ? { kind: 'sticker', label: '3 наклейки', value: 3 } :
-    i === 19 ? { kind: 'money', value: 60000, label: '60 000 ₽' } :
-    i === 24 ? { kind: 'case', label: 'Кейс «Сны и кошмары»', case: 'case-dreams' } :
-    i === 29 ? { kind: 'money', value: 200000, label: '200 000 ₽' } :
-    { kind: 'money', value: 3000 + i * 1500, label: fmt(3000 + i * 1500) + ' ₽' };
-  const premium =
-    i === 2 ? { kind: 'agent', label: 'Агент CS2' } :
-    i === 7 ? { kind: 'music', label: 'Музыкальный набор' } :
-    i === 12 ? { kind: 'case', label: 'Кейс «Революция»', case: 'case-revolution' } :
-    i === 17 ? { kind: 'money', value: 400000, label: '400 000 ₽' } :
-    i === 22 ? { kind: 'case', label: 'Кейс «Перчатки»', case: 'case-glove' } :
-    i === 26 ? { kind: 'money', value: 1500000, label: '1 500 000 ₽' } :
-    i === 29 ? { kind: 'case', label: 'Топ-кейс' } :
-    { kind: 'money', value: 12000 + i * 6000, label: fmt(12000 + i * 6000) + ' ₽' };
-  return { free, premium };
+  const plan = bpRewardPlan();
+  const p = plan[clamp((Number(tier) || 1) - 1, 0, plan.length - 1)];
+  if (p) return p;
+  return {
+    free: { kind: 'money', value: 5000, label: '5 000 ₽' },
+    premium: { kind: 'money', value: 12000, label: '12 000 ₽' },
+  };
 }
 
-/* картинка награды для превью */
+/* картинка награды для превью и ячейки */
 function bpRewardImg(reward, i) {
   if (!reward) return '';
+  if (reward.kind === 'skin') {
+    const it = reward.item && G.items.get(reward.item);
+    return it ? 'assets/img/' + it.img : '';
+  }
   if (reward.kind === 'case') {
     const c = (reward.case && G.cases.get(reward.case)) || G.caseList[G.caseList.length - 1];
     return c ? 'assets/img/' + c.img : '';
   }
   if (reward.kind === 'agent') {
-    const a = G.agents[i % Math.max(1, G.agents.length)];
+    const a = (reward.agentId && G.agentMap.get(reward.agentId)) || G.agents[i % Math.max(1, G.agents.length)];
     return a ? 'assets/img/' + a.img : '';
   }
   if (reward.kind === 'music') {
-    const m = G.music[(i * 7) % Math.max(1, G.music.length)];
+    const m = (reward.musicId && G.musicMap.get(reward.musicId)) || G.music[(i * 7) % Math.max(1, G.music.length)];
     return m ? 'assets/img/' + m.img : '';
   }
   if (reward.kind === 'sticker') {
-    const st = G.stickers[(i * 3) % Math.max(1, G.stickers.length)];
+    const st = (reward.stickerId && G.stickerMap.get(reward.stickerId)) || G.stickers[(i * 3) % Math.max(1, G.stickers.length)];
     return st ? 'assets/img/' + st.img : '';
   }
   return '';
+}
+function bpRewardColor(reward) {
+  if (!reward) return '#8fa2c0';
+  if (reward.kind === 'skin') {
+    const it = reward.item && G.items.get(reward.item);
+    if (it) return rarityOf(it.r).color;
+  }
+  if (reward.kind === 'case') return '#ffb020';
+  if (reward.kind === 'agent') return '#7c9cff';
+  if (reward.kind === 'music') return '#c084fc';
+  if (reward.kind === 'sticker') return '#4ade80';
+  return '#8fa2c0';
+}
+function bpRewardShort(reward) {
+  if (!reward) return '';
+  if (reward.kind === 'skin') {
+    const it = reward.item && G.items.get(reward.item);
+    return it ? (it.s || it.w || 'Скин') : 'Скин';
+  }
+  if (reward.kind === 'case') {
+    const c = reward.case && G.cases.get(reward.case);
+    return c ? String(c.nru || 'Кейс').replace(/^Кейс\s*/i, '') : 'Кейс';
+  }
+  if (reward.kind === 'agent') return 'Агент';
+  if (reward.kind === 'music') return 'Музыка';
+  if (reward.kind === 'sticker') return 'Наклейка';
+  if (reward.kind === 'money') return fmtShort(reward.value || 0) + ' ₽';
+  return reward.label || '';
 }
 
 /* сколько уровней пасса открыто: уровень игрока + бонус за задания и достижения */
@@ -5117,8 +5204,14 @@ function bpClaimable() {
 }
 
 function bpGive(reward) {
+  if (!reward) return;
   const s = G.state;
   if (reward.kind === 'money') { addMoney(reward.value || 0); return; }
+  if (reward.kind === 'skin') {
+    const it = reward.item && G.items.get(reward.item);
+    if (it) addItem(it.id, reward.wear || 'FT', false, null, null, null);
+    return;
+  }
   if (reward.kind === 'case') {
     const c = reward.case && G.cases.get(reward.case);
     const pickCase = c || G.caseList[G.caseList.length - 1];
@@ -5127,6 +5220,10 @@ function bpGive(reward) {
     return;
   }
   if (reward.kind === 'sticker') {
+    if (reward.stickerId && G.stickerMap && G.stickerMap.get(reward.stickerId)) {
+      addSticker(reward.stickerId, Math.max(1, reward.value || 1));
+      return;
+    }
     const pool = G.stickers.slice(0, 400);
     for (let k = 0; k < (reward.value || 1); k++) {
       const st = pool[(Math.random() * pool.length) | 0];
@@ -5135,12 +5232,12 @@ function bpGive(reward) {
     return;
   }
   if (reward.kind === 'agent') {
-    const a = G.agents[(Math.random() * G.agents.length) | 0];
+    const a = (reward.agentId && G.agentMap && G.agentMap.get(reward.agentId)) || G.agents[(Math.random() * G.agents.length) | 0];
     if (a) s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1;
     return;
   }
   if (reward.kind === 'music') {
-    const m = G.music[(Math.random() * G.music.length) | 0];
+    const m = (reward.musicId && G.musicMap && G.musicMap.get(reward.musicId)) || G.music[(Math.random() * G.music.length) | 0];
     if (m) s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1;
   }
 }
@@ -5155,23 +5252,27 @@ function bpTierCell(n, p, prem) {
   const claimedF = !!G.state.bp.claimed['f' + n];
   const claimedP = !!G.state.bp.claimed['p' + n];
   const cur = n === p.tier;
+  const milestone = n % 5 === 0;
 
   const cell = (r, paid) => {
     const claimed = paid ? claimedP : claimedF;
     const can = paid ? (prem && unlocked && !claimed) : (unlocked && !claimed);
     const img = bpRewardImg(r, i);
     const locked = paid && !prem;
+    const rc = bpRewardColor(r);
+    const short = bpRewardShort(r);
     return `<button class="bp-cell ${paid ? 'gold' : 'free'} ${unlocked ? '' : 'locked'} ${claimed ? 'taken' : ''} ${can ? 'can' : ''} ${bpUI.sel === i ? 'sel' : ''}"
-        data-bptier="${n}" ${unlocked ? '' : 'disabled'} title="${r.label}">
-      ${img ? `<img src="${img}" alt="" decoding="async">` : `<span class="bp-coin">₽</span>`}
+        data-bptier="${n}" ${unlocked ? '' : 'disabled'} title="${adminEsc(r.label)}" style="--rc:${rc}">
+      <span class="bp-cell-art">${img ? `<img src="${img}" alt="" decoding="async" loading="lazy">` : `<span class="bp-coin">₽</span>`}</span>
+      <span class="bp-cell-cap">${adminEsc(short)}</span>
       ${claimed ? `<i class="bp-cell-ok">${ISVG('check')}</i>` : ''}
       ${locked && !claimed ? `<i class="bp-cell-lock">${ISVG('lock')}</i>` : ''}
       ${can ? '<i class="bp-cell-glow"></i>' : ''}
     </button>`;
   };
 
-  return `<div class="bp-col ${unlocked ? 'on' : ''} ${cur ? 'cur' : ''}">
-    <div class="bp-col-n">${unlocked ? n : ISVG('lock')}</div>
+  return `<div class="bp-col ${unlocked ? 'on' : ''} ${cur ? 'cur' : ''} ${milestone ? 'milestone' : ''}">
+    <div class="bp-col-n">${unlocked ? `<span>${n}</span>` : ISVG('lock')}</div>
     ${cell(premium, true)}
     ${cell(free, false)}
   </div>`;
@@ -5227,17 +5328,18 @@ function renderBattlepass() {
   const selClaimedP = !!s.bp.claimed['p' + selN];
   const selImg = bpRewardImg(sel.free, selN - 1);
   const selImgGold = bpRewardImg(sel.premium, selN - 1);
+  const ringPct = clamp((p.tier - 1 + p.into) / BP_TIERS * 100, 0, 100);
 
   box.innerHTML = `
     <div class="bp-h">
       <div class="bp-h-head">
         <div class="bp-tabs">
-          <button class="bp-tab ${bpUI.tab === 'reward' ? 'on' : ''}" data-bptab="reward">НАГРАДА</button>
+          <button class="bp-tab ${bpUI.tab === 'reward' ? 'on' : ''}" data-bptab="reward">НАГРАДЫ</button>
           <button class="bp-tab ${bpUI.tab === 'tasks' ? 'on' : ''}" data-bptab="tasks">ЗАДАНИЯ</button>
         </div>
         <div class="bp-season">
-          <div class="bp-season-t">DIA DE MUERTOS</div>
-          <div class="bp-season-s">Сезон 1 · Батл-пасс</div>
+          <span class="bp-season-k">СЕЗОН 1 · БАТЛ-ПАСС</span>
+          <b class="bp-season-t">DIA DE MUERTOS</b>
         </div>
         <div class="bp-head-r">
           <div class="pill">Доступно: <b>${claimable}</b></div>
@@ -5248,36 +5350,38 @@ function renderBattlepass() {
       ${bpUI.tab === 'tasks' ? bpTasksHtml() : `
       <div class="bp-h-top">
         <div class="bp-h-prog">
-          <div class="bp-lvl">
-            <svg viewBox="0 0 24 24"><path d="M12 2l8 4.5v9L12 22 4 15.5v-9z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7l4 2.2v4.4L12 16l-4-2.4V9.2z" opacity=".55"/></svg>
-            <b>${p.tier}</b>
+          <div class="bp-prog-main-row">
+            <div class="bp-lvl-ring" style="--p:${ringPct.toFixed(1)}">
+              <div class="bp-lvl-in"><b>${p.tier}</b><span>УР.</span></div>
+            </div>
+            <div class="bp-prog-main">
+              <div class="bp-xp-line">Уровень сезона <b>${p.tier}</b> / ${BP_TIERS}<span>${p.left} ур. до конца</span></div>
+              <div class="bp-bar"><i style="width:${p.pct}%"></i></div>
+              <div class="bp-xp-sub"><b>${fmt(p.xpInTier)}</b> / ${fmt(BP_XP_PER_TIER)} BP · ${p.tasksDone} заданий · ${p.ach} достижений</div>
+            </div>
           </div>
-          <div class="bp-prog-main">
-            <div class="bp-xp-line"><b>${fmt(p.xpInTier)}</b> | ${fmt(BP_XP_PER_TIER)} BP</div>
-            <div class="bp-bar"><i style="width:${p.pct}%"></i></div>
-            <div class="bp-xp-sub">до конца сезона ${p.left} ур. · ${p.tasksDone} заданий · ${p.ach} достижений</div>
+          <div class="bp-prog-foot">
+            <div class="bp-prog-note">${prem ? 'Gold Pass активен — открыты обе дорожки наград' : 'Gold Pass открывает вторую дорожку и премиальные дропы'}</div>
+            <button class="bp-gold-btn ${prem ? 'on' : ''}" id="bp-prem" ${prem ? 'disabled' : ''}>
+              ${prem ? 'GOLD PASS АКТИВЕН' : `ПОЛУЧИТЬ GOLD PASS · ${fmtMoney(BP_PREMIUM_PRICE)}`}
+            </button>
           </div>
-          <button class="bp-gold-btn ${prem ? 'on' : ''}" id="bp-prem" ${prem ? 'disabled' : ''}>
-            ${prem ? 'GOLD PASS АКТИВЕН' : `ПОЛУЧИТЬ GOLD PASS · ${fmtMoney(BP_PREMIUM_PRICE)}`}
-          </button>
         </div>
 
         <div class="bp-h-detail">
           <div class="bp-detail-head">
             <div>
-              <div class="bp-detail-t">Уровень ${selN}</div>
-              <div class="bp-detail-s">${selUnlocked ? 'Открыт' : 'Закрыт'} · ${selN === p.tier ? 'текущий' : ''}</div>
+              <div class="bp-detail-kicker">${selN === p.tier ? 'ТЕКУЩИЙ УРОВЕНЬ' : 'УРОВЕНЬ'} ${selN}</div>
+              <div class="bp-detail-t">${selUnlocked ? 'Награды открыты' : 'Уровень закрыт'}</div>
+              <div class="bp-detail-s">${selUnlocked ? 'Забери дроп в одну награду или всё сразу' : 'Откроется на ' + selN + '-м уровне сезона'}</div>
             </div>
-            <div class="bp-detail-ic">
-              ${selImg
-                ? `<img src="${selImg}" alt="" decoding="async">`
-                : `<span>₽</span>`}
-            </div>
+            <div class="bp-detail-badge ${selUnlocked ? 'on' : ''}">${selUnlocked ? ISVG('check') : ISVG('lock')}</div>
           </div>
           <div class="bp-detail-rows">
             <div class="bp-drow gold">
               <span class="bp-drow-tag">GOLD</span>
-              <span class="bp-drow-t">${sel.premium.label}</span>
+              <span class="bp-drow-img">${selImgGold ? `<img src="${selImgGold}" alt="" decoding="async">` : '<i>₽</i>'}</span>
+              <span class="bp-drow-t">${adminEsc(sel.premium.label)}</span>
               ${selClaimedP ? `<b class="bp-ok">${ISVG('check')}</b>`
                 : (prem && selUnlocked)
                   ? `<button class="bp-take" data-bp="p${selN}">Забрать</button>`
@@ -5285,29 +5389,34 @@ function renderBattlepass() {
             </div>
             <div class="bp-drow free">
               <span class="bp-drow-tag">FREE</span>
-              <span class="bp-drow-t">${sel.free.label}</span>
+              <span class="bp-drow-img">${selImg ? `<img src="${selImg}" alt="" decoding="async">` : '<i>₽</i>'}</span>
+              <span class="bp-drow-t">${adminEsc(sel.free.label)}</span>
               ${selClaimedF ? `<b class="bp-ok">${ISVG('check')}</b>`
                 : selUnlocked
                   ? `<button class="bp-take" data-bp="f${selN}">Забрать</button>`
                   : '<b class="bp-lock">закрыт</b>'}
             </div>
           </div>
-          ${selImgGold ? `<div class="bp-detail-extra"><span>Gold-награда:</span><img src="${selImgGold}" alt="" decoding="async"></div>` : ''}
-          <div class="bp-detail-note">Открой уровень, чтобы забрать награду. Gold Pass открывает вторую дорожку.</div>
+          <div class="bp-detail-note">Награды падают сразу в инвентарь. На ленте звёздочкой отмечены особые уровни с кейсами, агентами, музыкой и наклейками.</div>
         </div>
       </div>
 
       <div class="bp-h-pass">
         <div class="bp-h-labels">
-          <div class="bp-h-label-spacer"></div>
-          <div class="bp-h-label gold"><span>GOLD<br>PASS</span></div>
-          <div class="bp-h-label free"><span>FREE<br>PASS</span></div>
+          <div class="bp-h-label-spacer"><span>УР.</span></div>
+          <div class="bp-h-label gold"><span>GOLD PASS</span></div>
+          <div class="bp-h-label free"><span>FREE PASS</span></div>
         </div>
         <div class="bp-h-scroll" id="bp-scroll">
           <div class="bp-h-cols">
             ${Array.from({ length: BP_TIERS }, (_, i) => bpTierCell(i + 1, p, prem)).join('')}
           </div>
         </div>
+      </div>
+      <div class="bp-h-legend">
+        <span><i class="bp-dot gold"></i>Gold Pass — премиум-дорожка</span>
+        <span><i class="bp-dot free"></i>Free Pass — бесплатно</span>
+        <span class="bp-legend-r">Клик по ячейке — посмотреть награду · повторный клик по выбранной — забрать</span>
       </div>`}
     </div>
   `;
@@ -5414,7 +5523,10 @@ function renderBattlepass() {
 /* =========================================================
    ТОПЫ ИГРОКОВ
    ========================================================= */
-const topsUI = { tab: 'opened' };
+const topsUI = {
+  tab: 'opened', entries: [], loaded: false, busy: false, online: false,
+  at: 0, source: '', error: '', req: 0, lastTry: 0,
+};
 
 /* боты-соперники: детерминированные, чтобы таблица не «прыгала» при каждом заходе */
 const TOP_BOTS = [
@@ -5433,20 +5545,115 @@ const TOP_BOTS = [
 ];
 
 function topRows(kind) {
-  const st = G.state;
-  const bd = st.stats.bestDrop;
-  const bestIt = bd ? G.items.get(bd.id) : null;
-  const me = {
-    n: 'Ты', av: 'Я', me: true,
-    opened: st.stats.opened,
-    money: st.stats.earned,
-    best: bestIt ? (bestIt.w + (bestIt.s ? ' | ' + bestIt.s : '')) : '—',
-    lvl: st.level,
-  };
-  const all = TOP_BOTS.concat([me]);
   const key = kind === 'money' ? 'money' : kind === 'level' ? 'lvl' : 'opened';
-  all.sort((a, b) => (b[key] || 0) - (a[key] || 0));
-  return all;
+  const O = window.GameOnline;
+  const friends = O && O.friendsList ? O.friendsList() : [];
+  const friendSet = new Set(friends);
+  const myId = G.state.playerId;
+  const st = G.state;
+
+  /* реальные игроки из общего рейтинга (Nostr) */
+  const real = [];
+  (topsUI.entries || []).forEach(e => {
+    if (!e || !e.id) return;
+    const nm = String(e.name || 'Игрок');
+    real.push({
+      id: String(e.id), real: true, bot: false,
+      n: nm, av: nm.slice(0, 1).toUpperCase() || 'И',
+      me: e.id === myId, friend: friendSet.has(e.id) && e.id !== myId,
+      opened: Math.max(0, Number(e.opened) || 0),
+      money: Math.max(0, Number(e.wealth) || 0),
+      lvl: Math.max(1, Number(e.level) || 1),
+      best: e.bestDrop || '—', at: Number(e.at) || 0,
+    });
+  });
+
+  /* свой результат всегда в таблице, даже если снапшот ещё не загрузился */
+  if (!real.some(r => r.me)) {
+    const snap = ratingMySnap();
+    const bd = st.stats.bestDrop;
+    const bestIt = bd ? G.items.get(bd.id) : null;
+    const nm = (st.profile && st.profile.name) || 'Игрок';
+    real.push({
+      id: myId, real: true, bot: false, n: nm, av: 'Я',
+      me: true, friend: false,
+      opened: snap ? snap.opened : (st.stats.opened || 0),
+      money: snap ? snap.wealth : (st.stats.earned || 0),
+      lvl: snap ? snap.level : (st.level || 1),
+      best: bestIt ? (bestIt.w + (bestIt.s ? ' | ' + bestIt.s : '')) : '—', at: Date.now(),
+    });
+  }
+
+  real.sort((a, b) => (b[key] || 0) - (a[key] || 0) || (b.at || 0) - (a.at || 0));
+  const myRank = real.findIndex(r => r.me) + 1;
+  const realN = real.length;
+
+  /* боты только для заполнения, когда реальных игроков мало; они всегда ниже */
+  const MIN_ROWS = 10;
+  let bots = [];
+  if (real.length < MIN_ROWS) {
+    const need = MIN_ROWS - real.length;
+    const used = new Set(real.map(r => r.n));
+    bots = TOP_BOTS.filter(b => !used.has(b.n)).slice(0, need).map(b => ({
+      id: '', real: false, bot: true, me: false, friend: false, at: 0,
+      n: b.n, av: b.av, opened: b.opened, money: b.money, lvl: b.lvl, best: b.best,
+    }));
+    bots.sort((a, b) => (b[key] || 0) - (a[key] || 0));
+  }
+  return { real, bots, rows: real.concat(bots), myRank, realN };
+}
+
+/* обновить данные «Топов» и «Рейтинга» из общего результата fetchBoard */
+function applyBoardResult(res) {
+  const entries = (res && res.entries) || [];
+  const at = (res && res.at) || 0;
+  const online = !!(res && res.online);
+  const source = (res && res.source) || '';
+  const err = (res && res.error) || '';
+  topsUI.entries = entries;
+  topsUI.at = at;
+  topsUI.online = online;
+  topsUI.source = source;
+  topsUI.error = online ? '' : err;
+  topsUI.loaded = true;
+  ratingUI.entries = entries;
+  ratingUI.at = at;
+  ratingUI.online = online;
+  ratingUI.source = source;
+  ratingUI.error = online ? '' : (err === 'timeout' ? 'релеи не ответили' : '');
+  ratingUI.loaded = true;
+}
+
+async function loadTopsOnline(force) {
+  const O = window.GameOnline;
+  if (!O || !O.fetchBoard) return;
+  const now = Date.now();
+  if (topsUI.busy) return;
+  if (!force && now - topsUI.lastTry < 12000) return;
+  topsUI.busy = true;
+  topsUI.lastTry = now;
+  topsUI.req++;
+  const req = topsUI.req;
+  if (currentPage === 'tops') renderTops();
+  let res;
+  try { res = await O.fetchBoard({ force: true }); }
+  catch (e) { res = { entries: topsUI.entries || [], at: topsUI.at || 0, online: false, source: 'cache', error: String((e && e.message) || e || '') }; }
+  if (req !== topsUI.req) { topsUI.busy = false; return; }
+  applyBoardResult(res);
+  topsUI.busy = false;
+  if (currentPage === 'tops') renderTops();
+  else if (currentPage === 'rating' && !ratingUI.busy) renderRating();
+}
+
+/* авто-обновление таблиц, пока открыта страница «Топы» или «Рейтинг» */
+function autoRefreshBoards() {
+  if (document.hidden) return;
+  const now = Date.now();
+  if (currentPage === 'tops') {
+    if (!topsUI.busy && (!topsUI.loaded || now - (topsUI.at || 0) > 45000)) loadTopsOnline(false);
+  } else if (currentPage === 'rating') {
+    if (!ratingUI.busy && (!ratingUI.loaded || now - (ratingUI.at || 0) > 45000)) refreshRating(false);
+  }
 }
 
 /* =========================================================
@@ -5639,12 +5846,8 @@ async function refreshRating(publishFirst) {
     if (publishFirst) { try { await O.publishSnapshot(true); } catch (e) {} }
     const res = await O.fetchBoard({ force: true });
     if (req !== ratingUI.req) return;
-    ratingUI.entries = res.entries || [];
-    ratingUI.at = res.at || 0;
-    ratingUI.online = !!res.online;
-    ratingUI.source = res.source || '';
-    ratingUI.error = res.online ? '' : (res.error === 'timeout' ? 'релеи не ответили' : '');
-    ratingUI.loaded = true;
+    applyBoardResult(res);
+    topsUI.lastTry = Date.now();
   } catch (e) {
     if (req !== ratingUI.req) return;
     ratingUI.loaded = true;
@@ -5657,17 +5860,31 @@ async function refreshRating(publishFirst) {
 
 function renderTops() {
   const box = document.querySelector('#p-tops');
+  if (!box) return;
+  const O = window.GameOnline;
   const kind = topsUI.tab;
-  const rows = topRows(kind);
-  const myRank = rows.findIndex(r => r.me) + 1;
+  const { real, bots, rows, myRank, realN } = topRows(kind);
   const myOpened = G.state.stats.opened;
+
+  if (O && !topsUI.loaded && !topsUI.busy) {
+    setTimeout(() => loadTopsOnline(false), 30);
+  }
 
   const tabs = [
     ['opened', 'По кейсам', 'открыто'],
-    ['money', 'По заработку', 'заработано'],
+    ['money', 'По богатству', 'богатство'],
     ['level', 'По уровню', 'уровень'],
   ];
   const unitOf = k => k === 'money' ? (v => fmtMoney(v)) : k === 'level' ? (v => String(v)) : (v => fmt(v) + ' шт');
+  const valOf = r => kind === 'money' ? r.money : kind === 'level' ? r.lvl : r.opened;
+
+  const statusText = topsUI.busy
+    ? 'Обновляем таблицу с релеев…'
+    : topsUI.online
+      ? `Онлайн · обновлено ${ratingTime(topsUI.at)}`
+      : topsUI.loaded
+        ? `${topsUI.source === 'cache' ? 'Офлайн-кэш' : 'Офлайн'} · обновлено ${ratingTime(topsUI.at)}${topsUI.error && topsUI.error !== 'timeout' ? ' · ' + escRating(topsUI.error) : ''}`
+        : 'Загружаем игроков…';
 
   box.innerHTML = `
     <div class="tops-hero">
@@ -5675,13 +5892,21 @@ function renderTops() {
         <div class="tops-av">Я</div>
         <div>
           <div class="tops-me-name">Твоя позиция</div>
-          <div class="tops-me-sub">${myRank} ${plural(myRank, 'место', 'места', 'мест')} из ${rows.length} · открыто ${fmt(myOpened)}</div>
+          <div class="tops-me-sub">${myRank ? '#' + myRank : '—'} ${plural(myRank || 0, 'место', 'места', 'мест')} среди ${realN} ${plural(realN, 'игрока', 'игроков', 'игроков')} · открыто ${fmt(myOpened)}</div>
         </div>
       </div>
       <div class="tops-hero-stats">
         <div class="tops-cell"><span>Открыто кейсов</span><b>${fmt(myOpened)}</b></div>
-        <div class="tops-cell"><span>Заработано</span><b class="gold">${fmtMoney(G.state.stats.earned)}</b></div>
+        <div class="tops-cell"><span>Богатство</span><b class="gold">${fmtMoney(real.find(r => r.me) ? real.find(r => r.me).money : G.state.stats.earned)}</b></div>
         <div class="tops-cell"><span>Уровень</span><b>${G.state.level}</b></div>
+      </div>
+    </div>
+
+    <div class="tops-bar">
+      <div class="rating-status ${topsUI.online ? 'on' : (topsUI.busy ? 'wait' : 'off')}"><i></i><span>${statusText}</span></div>
+      <div class="rating-actions">
+        <button class="btn ghost small" id="tops-publish" ${topsUI.busy ? 'disabled' : ''}>Опубликовать себя</button>
+        <button class="btn primary small" id="tops-refresh" ${topsUI.busy ? 'disabled' : ''}>${topsUI.busy ? 'Обновляем…' : 'Обновить'}</button>
       </div>
     </div>
 
@@ -5693,29 +5918,51 @@ function renderTops() {
       <div class="tops-row head">
         <div class="tr-rank">#</div>
         <div class="tr-player">Игрок</div>
-        <div class="tr-val">${kind === 'money' ? 'Заработано' : kind === 'level' ? 'Уровень' : 'Кейсов'}</div>
+        <div class="tr-val">${kind === 'money' ? 'Богатство' : kind === 'level' ? 'Уровень' : 'Кейсов'}</div>
         <div class="tr-best">Лучший дроп</div>
       </div>
+      ${!topsUI.loaded && topsUI.busy ? `<div class="rating-loading"><div class="rating-spin"></div><span>Запрашиваем игроков у релеев Nostr…</span></div>` : ''}
       ${rows.map((r, i) => {
-        const val = kind === 'money' ? r.money : kind === 'level' ? r.lvl : r.opened;
+        const val = valOf(r);
         const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
-        return `<div class="tops-row ${r.me ? 'me' : ''} ${medal}">
+        const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', r.bot ? 'bot' : '', medal].filter(Boolean).join(' ');
+        const sub = r.bot ? `бот · ур. ${r.lvl}` : `${r.id ? 'ID ' + escRating(r.id) + ' · ' : ''}ур. ${r.lvl}${r.at ? ' · ' + ratingTime(r.at) : ''}`;
+        return `<div class="tops-row ${cls}">
           <div class="tr-rank">${i + 1}</div>
           <div class="tr-player">
-            <div class="tr-av" style="--a:${avatarHue(r.n)}">${r.av}</div>
-            <div class="tr-nm">${r.n}${r.me ? ' <span class="me-tag">это ты</span>' : ''}</div>
-            <div class="tr-lvl">ур. ${r.lvl}</div>
+            <div class="tr-av" style="--a:${avatarHue(r.n)}">${escRating(r.av || 'И')}</div>
+            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.bot ? ' <span class="tr-bot-tag">бот</span>' : ''}</div>
+            <div class="tr-lvl">${sub}</div>
           </div>
           <div class="tr-val">${unitOf(kind)(val)}</div>
-          <div class="tr-best">${r.best}</div>
+          <div class="tr-best">${escRating(r.best || '—')}</div>
         </div>`;
       }).join('')}
+    </div>
+
+    <div class="tops-note">
+      ${realN <= 1
+        ? `<b>В таблице пока только ты.</b> Пусть друг откроет «Рейтинг» (или «Топы») — его результат подписывается и уходит в релеи Nostr, после этого он появится здесь. Боты ниже — только для заполнения.`
+        : `<b>Реальных игроков: ${realN}.</b> Это результаты из общего рейтинга Nostr (обновляются автоматически). Боты добавляются только для заполнения и всегда стоят ниже реальных игроков.`}
     </div>
   `;
 
   box.querySelectorAll('#tops-tabs button').forEach(b => b.onclick = () => {
     topsUI.tab = b.dataset.tt; renderTops();
   });
+  const btnR = box.querySelector('#tops-refresh');
+  if (btnR) btnR.onclick = () => loadTopsOnline(true);
+  const btnP = box.querySelector('#tops-publish');
+  if (btnP) btnP.onclick = async () => {
+    if (topsUI.busy || !O) return;
+    topsUI.busy = true; renderTops();
+    try {
+      await O.publishSnapshot(true);
+      toast('Результат опубликован', 'Обновляю таблицу…', 'good');
+    } catch (e) { toast('Не удалось опубликовать', 'Проверь интернет', 'bad'); }
+    topsUI.busy = false;
+    await loadTopsOnline(true);
+  };
 }
 
 function avatarHue(name) {
@@ -6898,6 +7145,8 @@ const devUI = {
   grants: null, redeems: [], grantsOnline: false, grantsAt: 0, grantsBusy: false,
   players: [], playersLoaded: false, playersOnline: false, playersBusy: false, playersAt: 0,
   openInv: '', invLimit: 60,
+  openCtl: '', givePick: {}, cmdBusy: {},
+  cmds: null, cmdsOnline: false, cmdsAt: 0, cmdsBusy: false,
 };
 
 function devFmtTime(ts) {
@@ -6905,6 +7154,233 @@ function devFmtTime(ts) {
   if (!ts || !isFinite(d.getTime())) return '—';
   const p = n => String(n).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* ---------- команды администратора игрокам (деньги, предметы, шансы) ----------
+   Команда подписывается ключом разработчика и публикуется в релеи Nostr
+   (kind 30080). Клиент игрока проверяет подпись и применяет команды,
+   адресованные его ID. Для себя команда применяется сразу. */
+function applyAdminCommand(cmd) {
+  if (!cmd || !cmd.data) return { skip: true };
+  const d = cmd.data;
+  if (String(d.to || '') !== G.state.playerId) return { skip: true };
+  const op = String(d.op || cmd.op || '');
+  const s = G.state;
+  if (op === 'money') {
+    const amount = Math.round(Number(d.amount) || 0);
+    if (d.mode === 'set') {
+      const v = Math.max(0, amount);
+      setMoney(v);
+      return { ok: true, msg: 'Баланс установлен: ' + fmtMoney(v) };
+    }
+    if (!amount) return { skip: true };
+    if (amount > 0) {
+      addMoney(amount);
+      return { ok: true, msg: 'Начислено ' + fmtMoney(amount) };
+    }
+    setMoney(Math.max(0, s.money + amount));
+    return { ok: true, msg: 'Списано ' + fmtMoney(Math.abs(amount)) };
+  }
+  if (op === 'item') {
+    const act = String(d.act || '');
+    const it = G.items.get(String(d.itemId || ''));
+    if (!it) return { skip: true };
+    if (act === 'give') {
+      const qty = Math.max(1, Math.min(99, Math.round(Number(d.qty) || 1)));
+      for (let i = 0; i < qty; i++) {
+        addItem(it.id, d.wear || 'FT', !!d.st, d.phase || null,
+          d.pat == null ? null : Number(d.pat), d.flt == null ? null : Number(d.flt));
+      }
+      return { ok: true, msg: 'Выдан предмет: ' + it.w + ' | ' + it.s + (qty > 1 ? ' ×' + qty : '') };
+    }
+    if (act === 'take') {
+      const qty = Math.max(1, Math.min(999, Math.round(Number(d.qty) || 1)));
+      const wear = d.wear || null, st = !!d.st, phase = d.phase || null;
+      const pat = d.pat == null ? null : Number(d.pat);
+      const flt = d.flt == null ? null : Number(d.flt);
+      let left = qty, removed = 0;
+      try {
+        const k0 = invKey(it.id, wear, st, phase, pat, flt);
+        if (s.inv[k0] > 0) {
+          const take = Math.min(left, s.inv[k0]);
+          if (removeItem(k0, take)) { left -= take; removed += take; }
+        }
+      } catch (e) {}
+      if (left > 0) {
+        for (const k of Object.keys(s.inv)) {
+          if (left <= 0) break;
+          if (!(s.inv[k] > 0)) continue;
+          let p; try { p = parseKey(k); } catch (e) { continue; }
+          if (p.id !== it.id) continue;
+          if (wear && p.wear !== wear) continue;
+          if (p.st !== st) continue;
+          if (phase && p.phase !== phase) continue;
+          if (pat != null && p.pat !== pat) continue;
+          if (flt != null && (p.flt == null || Math.abs(p.flt - flt) > 1e-6)) continue;
+          const take = Math.min(left, s.inv[k]);
+          if (removeItem(k, take)) { left -= take; removed += take; }
+        }
+      }
+      if (!removed) return { skip: true };
+      return { ok: true, msg: 'Забран предмет: ' + it.w + ' | ' + it.s + ' ×' + removed };
+    }
+    return { skip: true };
+  }
+  if (op === 'chances') {
+    const ad = s.admin || (s.admin = {});
+    if (d.reset) {
+      ad.chances = {}; ad.chancesV = 2; ad.luck = 0;
+      return { ok: true, msg: 'Шансы сброшены к базовым (Valve)' };
+    }
+    if (d.chances && typeof d.chances === 'object') {
+      const ch = {};
+      ADMIN_RARITIES.forEach(([r]) => {
+        if (d.chances[r] == null) return;
+        const v = Number(d.chances[r]);
+        if (isFinite(v)) ch[r] = clamp(Math.round(v * 10) / 10, 0, 100);
+      });
+      if (Object.keys(ch).length) { ad.chances = ch; ad.chancesV = 2; }
+    }
+    if (d.luck != null && isFinite(Number(d.luck))) ad.luck = clamp(Math.round(Number(d.luck)), 0, 100);
+    return { ok: true, msg: 'Шансы обновлены · удача ' + (ad.luck || 0) + '%' };
+  }
+  return { skip: true };
+}
+
+let adminCmdBusy = false, adminCmdLastTry = 0;
+async function syncAdminCommands(force) {
+  const O = window.GameOnline;
+  if (!O || !O.fetchMyCommands) return 0;
+  if (adminCmdBusy) return 0;
+  if (!force && Date.now() - adminCmdLastTry < 20000) return 0;
+  adminCmdBusy = true; adminCmdLastTry = Date.now();
+  let list = [];
+  try { list = await O.fetchMyCommands(); } catch (e) { list = []; }
+  adminCmdBusy = false;
+  if (!Array.isArray(list) || !list.length) return 0;
+  let applied = 0, lastMsg = '';
+  for (const cmd of list) {
+    let res = null;
+    try { res = applyAdminCommand(cmd); } catch (e) { res = null; }
+    if (res && (res.ok || res.skip)) { try { O.markCmdApplied(cmd.id); } catch (e) {} }
+    if (res && res.ok) { applied++; if (res.msg) lastMsg = res.msg; }
+  }
+  if (!applied) return 0;
+  saveGame();
+  try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+  try { updateHeaderStats(); updateNavBadges(); renderProfile(); } catch (e) {}
+  try {
+    if (currentPage === 'admin') renderAdmin();
+    else if ((currentPage === 'home' || currentPage === 'inventory' || currentPage === 'profile' ||
+      currentPage === 'rating' || currentPage === 'tops') && PAGE_RENDERERS[currentPage]) {
+      PAGE_RENDERERS[currentPage]();
+    }
+  } catch (e) {}
+  try { if (O.publishSnapshot) O.publishSnapshot(true); } catch (e) {}
+  try { toast('Сообщение от администратора', lastMsg || 'Изменения применены', 'gold'); Audio2.chime(); } catch (e) {}
+  return applied;
+}
+
+function devCmdText(c) {
+  if (!c) return '';
+  const d = c.data || {};
+  const op = c.op || d.op;
+  if (op === 'money') {
+    const amount = Math.abs(Math.round(Number(d.amount) || 0));
+    if (d.mode === 'set') return 'Установить баланс ' + fmtMoney(amount);
+    return (Number(d.amount) < 0 ? 'Забрать ' : 'Выдать ') + fmtMoney(amount);
+  }
+  if (op === 'item') {
+    const it = d.itemId && G.items.get(d.itemId);
+    const nm = it ? (it.w + ' | ' + it.s) : String(d.itemId || 'предмет');
+    const qty = Math.max(1, Math.round(Number(d.qty) || 1));
+    return (d.act === 'take' ? 'Забрать: ' : 'Выдать: ') + nm + (qty > 1 ? ' ×' + qty : '');
+  }
+  if (op === 'chances') {
+    if (d.reset) return 'Сбросить шансы к базовым';
+    const parts = [];
+    if (d.chances) ADMIN_RARITIES.forEach(([r, name]) => { if (d.chances[r] != null) parts.push(name + ' ' + d.chances[r]); });
+    if (d.luck != null) parts.push('удача ' + d.luck + '%');
+    return 'Шансы: ' + (parts.join(' · ') || '—');
+  }
+  return String(op || 'Команда');
+}
+
+function renderDevCmdLog() {
+  const list = document.querySelector('#dev-cmds-list');
+  if (!list) return;
+  const cmds = (devUI.cmds || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+  if (!cmds.length) {
+    list.innerHTML = `<div class="muted dev-empty">Команд пока нет. Открой «Управление» у игрока — можно выдать или забрать деньги и предметы, настроить шансы и удачу.</div>`;
+    return;
+  }
+  list.innerHTML = `<div class="dev-codes-meta">${devUI.cmdsOnline ? 'Данные из сети' : 'Локальный список'} · последних: <b>${cmds.length}</b></div>` +
+    cmds.map(c => `<div class="dev-cmd-item">
+      <b class="dev-cmd-id">ID ${adminEsc(c.to)}</b>
+      <span class="dev-cmd-txt">${adminEsc(devCmdText(c))}</span>
+      <span class="dev-cmd-time">${devFmtTime(c.at)}</span>
+    </div>`).join('');
+}
+
+async function loadDevCommands() {
+  const O = window.GameOnline;
+  if (!O || !O.fetchCommands) return;
+  if (devUI.cmdsBusy) return;
+  devUI.cmdsBusy = true;
+  let res;
+  try { res = await O.fetchCommands(); } catch (e) { res = { online: false, commands: devUI.cmds || [] }; }
+  devUI.cmdsBusy = false;
+  if (!document.querySelector('#dev-cmds-list')) return;
+  if (res.online) {
+    const map = new Map();
+    (res.commands || []).forEach(c => { if (c && c.id) map.set(c.id, c); });
+    (devUI.cmds || []).forEach(c => { if (c && c.id && !map.has(c.id)) map.set(c.id, c); });
+    devUI.cmds = [...map.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+    devUI.cmdsOnline = true;
+  } else {
+    if (!devUI.cmds || !devUI.cmds.length) devUI.cmds = res.commands || [];
+    devUI.cmdsOnline = false;
+  }
+  devUI.cmdsAt = Date.now();
+  renderDevCmdLog();
+}
+
+async function devSendCommand(toId, op, payload, label) {
+  const O = window.GameOnline;
+  const id = String(toId || '').trim();
+  if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр', 'bad'); return false; }
+  if (!adminIsDev()) { toast('Только для версии разработчика', '', 'bad'); return false; }
+  if (!O || !O.publishCommand) { toast('Команды недоступны', 'Нет модуля Nostr', 'bad'); return false; }
+  let res;
+  try { res = await O.publishCommand(id, op, payload); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  if (!res || !res.ok) { toast('Не удалось отправить', (res && res.error) || 'Проверь интернет', 'bad'); return false; }
+  if (id === G.state.playerId) {
+    try {
+      const cmd = { id: res.id, to: id, op, at: res.at, data: res.data || Object.assign({ v: 1, t: 'cmd', id: res.id, to: id, at: res.at, op }, payload) };
+      const ap = applyAdminCommand(cmd);
+      if (ap && (ap.ok || ap.skip)) O.markCmdApplied(res.id);
+      if (ap && ap.ok) {
+        saveGame();
+        try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+        try {
+          const snap = O.buildSnapshot();
+          const idx = (devUI.players || []).findIndex(p => p.id === snap.id);
+          if (idx >= 0) devUI.players[idx] = snap; else devUI.players.unshift(snap);
+        } catch (e) {}
+        updateHeaderStats(); updateNavBadges(); renderProfile();
+      }
+    } catch (e) {}
+  }
+  const entry = { id: res.id, to: id, op, at: res.at || Date.now(), data: res.data || Object.assign({ op }, payload) };
+  devUI.cmds = [entry].concat((devUI.cmds || []).filter(c => c && c.id !== res.id));
+  renderDevCmdLog();
+  try { Audio2.chime(); toast('Команда отправлена', (label || 'Команда') + ' · ID ' + id, 'gold'); } catch (e) {}
+  if (id === G.state.playerId && currentPage === 'admin') {
+    try { renderAdmin(); } catch (e) {}
+  } else {
+    setTimeout(() => { if (currentPage === 'admin' && document.querySelector('#dev-players-list')) loadDevPlayers(true); }, 2500);
+  }
+  return true;
 }
 
 function adminDevCardsHtml() {
@@ -6932,13 +7408,18 @@ function adminDevCardsHtml() {
 
       <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
       <div class="set-card admin-wide dev-card" id="dev-players-card">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки и инвентари <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). Нажми «Инвентарь» — откроется последняя опубликованная коллекция игрока. Кнопка «Выдать доступ» создаёт персональный одноразовый код для его ID.</p>
+        <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки, деньги, предметы и шансы <span class="dev-tag">DEV</span></h3>
+        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» создаёт персональный одноразовый код для его ID.</p>
         <div class="admin-row" style="margin-bottom:8px">
           <button class="btn ghost" id="dev-pl-refresh">Обновить список</button>
           <span class="muted adm-mini" id="dev-pl-status"></span>
         </div>
         <div class="dev-players" id="dev-players-list"><div class="muted dev-empty">Загружаю игроков из релеев…</div></div>
+        <div class="dev-sub">
+          <span>Команды игрокам</span>
+          <button class="btn ghost small" id="dev-cmds-refresh">Обновить</button>
+        </div>
+        <div class="dev-cmds" id="dev-cmds-list"><div class="muted dev-empty">Загружаю команды…</div></div>
       </div>`;
 }
 
@@ -6996,7 +7477,7 @@ function devInvHtml(p) {
   const totalN = Math.max(rows.length, Math.round(Number(p.invN) || rows.length));
   const limit = Math.max(20, devUI.invLimit || 60);
   const shown = rows.slice(0, limit);
-  const parts = shown.map(row => {
+  const parts = shown.map((row, idx) => {
     const id = String(row[0] || '');
     const it = G.items.get(id);
     if (!it) return '';
@@ -7018,13 +7499,103 @@ function devInvHtml(p) {
         ${badge ? `<span class="pat-line">${badge}</span>` : ''}
       </span>
       <span class="dev-inv-price">${fmtMoney(price)}</span>
+      <span class="dev-inv-act">
+        <button class="dev-take-btn" data-take-idx="${idx}" title="Забрать 1 шт. у игрока">−1</button>
+        <button class="dev-take-btn" data-take-all="${idx}" title="Забрать все ${n} шт.">−всё</button>
+      </span>
     </div>`;
   }).join('');
   const more = rows.length > shown.length
     ? `<button class="btn ghost small dev-inv-more" id="dev-inv-more">Показать ещё (${Math.min(rows.length, shown.length + 60)} из ${rows.length})</button>`
     : '';
-  return `<div class="dev-inv-head">Инвентарь · ${fmt(totalN)} предм. · ${fmtMoney(p.invV || 0)}${totalN > rows.length ? ` · в снапшоте ${rows.length}` : ''}</div>
+  return `<div class="dev-inv-head">Инвентарь · ${fmt(totalN)} предм. · ${fmtMoney(p.invV || 0)}${totalN > rows.length ? ` · в снапшоте ${rows.length}` : ''} <span class="dev-inv-hint">«−1» / «−всё» — забрать предмет командой</span></div>
     <div class="dev-inv-list">${parts || '<div class="muted dev-empty">Не удалось распознать предметы.</div>'}</div>${more}`;
+}
+
+/* ---------- панель управления игроком (только dev) ---------- */
+function devCtlHtml(p) {
+  const id = adminEsc(p.id);
+  const st = devUI.givePick[p.id] || (devUI.givePick[p.id] = { itemId: '', q: '', wear: '', st: false, qty: 1 });
+  const ch = ADMIN_RARITIES.map(([r, name]) => {
+    const rr = rarityOf(r);
+    const base = adminFmtW(adminChanceVal(r));
+    return `<label class="dev-ch" style="--c:${rr.color}"><span><i style="background:${rr.color}"></i>${adminEsc(name)}</span>
+      <input class="admin-input" type="number" min="0" max="100" step="0.1" placeholder="${base}" data-ctl-ch="${r}"></label>`;
+  }).join('');
+  const picked = st.itemId && G.items.get(st.itemId);
+  return `<div class="dev-ctl" id="dev-ctl-${id}">
+    <div class="dev-ctl-grid">
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Деньги <span>сейчас ${fmtMoney(p.wealth || 0)}</span></div>
+        <div class="admin-row">
+          <input class="admin-input" type="number" min="0" step="1" placeholder="Сумма, ₽" data-ctl-money>
+        </div>
+        <div class="dev-ctl-btns">
+          <button class="btn green small" data-cmd-money="add">Выдать</button>
+          <button class="btn red small" data-cmd-money="take">Забрать</button>
+          <button class="btn ghost small" data-cmd-money="set">Установить</button>
+        </div>
+        <div class="dev-ctl-note">«Забрать» списывает сумму (не больше баланса), «Установить» ставит точный баланс.</div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Шансы и удача <span>вес 0–100, пусто = не менять</span></div>
+        <div class="dev-ch-grid">${ch}
+          <label class="dev-ch luck"><span><i style="background:#4ade80"></i>Удача, %</span>
+            <input class="admin-input" type="number" min="0" max="100" step="1" placeholder="0" data-ctl-luck></label>
+        </div>
+        <div class="dev-ctl-btns">
+          <button class="btn primary small" data-cmd-chances="send">Отправить шансы</button>
+          <button class="btn ghost small" data-ctl-fill="mine">Как у меня</button>
+          <button class="btn ghost small" data-ctl-fill="even">Поровну</button>
+          <button class="btn ghost small" data-ctl-fill="rare">100% редкий</button>
+          <button class="btn ghost small" data-cmd-chances="reset">Сброс</button>
+        </div>
+        <div class="dev-ctl-note">«Как у меня» подставляет твои текущие шансы и удачу; «100% редкий» — вес особо редкого 100, остальные 0.</div>
+      </div>
+      <div class="dev-ctl-box dev-ctl-wide">
+        <div class="dev-ctl-t">Предмет <span>клик по предмету — выбрать; для «Забрать» «Любой износ» = без фильтра</span></div>
+        <div class="admin-row">
+          <input class="admin-input" type="text" placeholder="Поиск: AK-47, Karambit, Printstream…" value="${adminEsc(st.q || '')}" data-ctl-item-q>
+        </div>
+        <div class="dev-give-list" id="dev-give-list-${id}"></div>
+        <div class="dev-give-foot">
+          <select class="select" data-ctl-wear>
+            <option value="" ${st.wear ? '' : 'selected'}>Любой износ (для изъятия)</option>
+            ${G.data.wear.map(w => `<option value="${w.code}" ${st.wear === w.code ? 'selected' : ''}>${w.short} · ${w.ru}</option>`).join('')}
+          </select>
+          <label class="adm-chk"><input type="checkbox" data-ctl-st ${st.st ? 'checked' : ''}> StatTrak™</label>
+          <input class="admin-input dev-ctl-qty" type="number" min="1" max="99" step="1" value="${Math.max(1, Math.min(99, Number(st.qty) || 1))}" data-ctl-qty title="Количество">
+          <button class="btn green small" data-cmd-item="give">Выдать</button>
+          <button class="btn red small" data-cmd-item="take">Забрать</button>
+        </div>
+        <div class="dev-ctl-note dev-give-sel">${picked ? `Выбрано: <b>${adminEsc(picked.w)} | ${adminEsc(picked.s)}</b>` : 'Предмет не выбран'}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderDevGiveList(pid, q) {
+  const host = document.querySelector(`#dev-give-list-${pid}`);
+  if (!host) return;
+  const st = devUI.givePick[pid] || (devUI.givePick[pid] = { itemId: '', q: '', wear: '', st: false, qty: 1 });
+  const ql = String(q == null ? st.q : q).toLowerCase().trim();
+  let list = G.itemList.filter(it => !ql || nameHay(it).includes(ql));
+  list = list.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, 16);
+  host.innerHTML = list.map(it => {
+    const rr = rarityOf(it.r);
+    const on = st.itemId === it.id;
+    return `<button class="dev-give-item${on ? ' on' : ''}" style="--c:${rr.color}" data-give-id="${adminEsc(it.id)}" title="${adminEsc(it.w + ' | ' + it.s + ' · ' + fmtMoney(it.p))}">
+      <img src="${itemImg(it)}" alt="" loading="lazy" decoding="async">
+      <span>${adminEsc(it.w)}<em>${adminEsc(it.s)}</em></span>
+    </button>`;
+  }).join('') || `<div class="muted dev-empty">Ничего не найдено</div>`;
+  host.querySelectorAll('[data-give-id]').forEach(b => b.onclick = () => {
+    st.itemId = b.dataset.giveId;
+    const it = G.items.get(st.itemId);
+    const sel = host.parentElement && host.parentElement.querySelector('.dev-give-sel');
+    if (sel) sel.innerHTML = it ? `Выбрано: <b>${adminEsc(it.w)} | ${adminEsc(it.s)}</b>` : 'Предмет не выбран';
+    host.querySelectorAll('[data-give-id]').forEach(x => x.classList.toggle('on', x.dataset.giveId === st.itemId));
+  });
 }
 
 function renderDevPlayersList() {
@@ -7035,10 +7606,12 @@ function renderDevPlayersList() {
   list.innerHTML = players.map((p, i) => {
     const inv = Array.isArray(p.inv) ? p.inv : [];
     const open = devUI.openInv === p.id;
+    const ctl = devUI.openCtl === p.id;
+    const canCmd = /^\d{6}$/.test(String(p.id || ''));
     const invN = Math.max(0, Math.round(Number(p.invN) || inv.reduce((a, r) => a + (Number(r[6]) || 0), 0)));
     const invV = Math.max(0, Math.round(Number(p.invV) || 0));
     const mine = p.id === G.state.playerId;
-    return `<div class="dev-player${open ? ' open' : ''}" data-pl-id="${adminEsc(p.id)}">
+    return `<div class="dev-player${open || ctl ? ' open' : ''}" data-pl-id="${adminEsc(p.id)}">
       <div class="dev-player-head">
         <div class="dev-player-rank">${i + 1}</div>
         <div class="dev-player-main">
@@ -7047,13 +7620,18 @@ function renderDevPlayersList() {
           <span class="dev-player-money">${fmtMoney(p.wealth || 0)} <em>· ${fmt(invN)} предм. · ${fmtMoney(invV)}</em></span>
         </div>
         <div class="dev-player-act">
+          ${canCmd ? `<button class="btn ${ctl ? 'on' : 'primary'} small" data-dev-ctl="${adminEsc(p.id)}">${ctl ? 'Скрыть управление' : 'Управление'}</button>` : ''}
           <button class="btn ghost small" data-dev-inv="${adminEsc(p.id)}">${open ? 'Скрыть инвентарь' : 'Инвентарь'}</button>
-          <button class="btn primary small" data-dev-grant="${adminEsc(p.id)}">Выдать доступ</button>
+          <button class="btn ghost small" data-dev-grant="${adminEsc(p.id)}">Выдать доступ</button>
         </div>
       </div>
+      ${ctl ? devCtlHtml(p) : ''}
       ${open ? `<div class="dev-inv">${devInvHtml(p)}</div>` : ''}
     </div>`;
   }).join('');
+
+  const plById = id => (devUI.players || []).find(x => x.id === id);
+
   list.querySelectorAll('[data-dev-inv]').forEach(b => b.onclick = () => {
     const id = b.dataset.devInv;
     devUI.openInv = devUI.openInv === id ? '' : id;
@@ -7064,9 +7642,152 @@ function renderDevPlayersList() {
       if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
     }
   });
+  list.querySelectorAll('[data-dev-ctl]').forEach(b => b.onclick = () => {
+    const id = b.dataset.devCtl;
+    devUI.openCtl = devUI.openCtl === id ? '' : id;
+    if (!devUI.givePick[id]) devUI.givePick[id] = { itemId: '', q: '', wear: '', st: false, qty: 1 };
+    renderDevPlayersList();
+    if (devUI.openCtl) {
+      const el = list.querySelector(`.dev-player[data-pl-id="${devUI.openCtl}"]`);
+      if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+    }
+  });
   list.querySelectorAll('[data-dev-grant]').forEach(b => b.onclick = () => devGrantToPlayer(b.dataset.devGrant));
   const moreBtn = list.querySelector('#dev-inv-more');
   if (moreBtn) moreBtn.onclick = () => { devUI.invLimit = (devUI.invLimit || 60) + 60; renderDevPlayersList(); };
+
+  /* забрать предмет прямо из строки инвентаря */
+  const takeFromRow = async (pid, idx, all) => {
+    const p = plById(pid);
+    const rows = p && Array.isArray(p.inv) ? p.inv : [];
+    const row = rows[idx];
+    if (!row) return;
+    const it = G.items.get(String(row[0] || ''));
+    if (!it) { toast('Предмет не распознан', '', 'bad'); return; }
+    const n = Math.max(1, Math.round(Number(row[6]) || 1));
+    const payload = {
+      act: 'take', itemId: it.id, qty: all ? Math.min(999, n) : 1,
+      wear: String(row[1] || '').toUpperCase() || null, st: !!row[2],
+      phase: row[3] == null ? null : (String(row[3]) || null),
+      pat: row[4] == null ? null : Number(row[4]),
+      flt: row[5] == null ? null : Number(row[5]),
+    };
+    await devSendCommand(pid, 'item', payload, (all ? 'Забрать всё: ' : 'Забрать: ') + it.w + ' | ' + it.s);
+  };
+  list.querySelectorAll('[data-take-idx]').forEach(b => b.onclick = async () => {
+    const wrap = b.closest('.dev-player');
+    if (!wrap || b.disabled) return;
+    b.disabled = true;
+    try { await takeFromRow(wrap.dataset.plId, +b.dataset.takeIdx, false); } catch (e) {} finally { b.disabled = false; }
+  });
+  list.querySelectorAll('[data-take-all]').forEach(b => b.onclick = async () => {
+    const wrap = b.closest('.dev-player');
+    if (!wrap || b.disabled) return;
+    b.disabled = true;
+    try { await takeFromRow(wrap.dataset.plId, +b.dataset.takeAll, true); } catch (e) {} finally { b.disabled = false; }
+  });
+
+  /* панель управления: деньги, шансы, предметы */
+  list.querySelectorAll('.dev-ctl').forEach(panel => {
+    const wrap = panel.closest('.dev-player');
+    const pid = wrap ? wrap.dataset.plId : '';
+    const p = plById(pid);
+    if (!p) return;
+    const gs = devUI.givePick[pid] || (devUI.givePick[pid] = { itemId: '', q: '', wear: '', st: false, qty: 1 });
+    const moneyIn = panel.querySelector('[data-ctl-money]');
+    const qIn = panel.querySelector('[data-ctl-item-q]');
+    const wearSel = panel.querySelector('[data-ctl-wear]');
+    const stChk = panel.querySelector('[data-ctl-st]');
+    const qtyIn = panel.querySelector('[data-ctl-qty]');
+    const luckIn = panel.querySelector('[data-ctl-luck]');
+    const chInputs = [...panel.querySelectorAll('[data-ctl-ch]')];
+    const run = async (btn, op, payload, label) => {
+      if (btn && btn.disabled) return;
+      if (btn) btn.disabled = true;
+      try { await devSendCommand(pid, op, payload, label); } finally { if (btn) btn.disabled = false; }
+    };
+    const readNum = el => {
+      const raw = String(el && el.value != null ? el.value : '').trim().replace(',', '.');
+      if (raw === '') return null;
+      const v = Number(raw);
+      return isFinite(v) ? v : NaN;
+    };
+
+    panel.querySelectorAll('[data-cmd-money]').forEach(b => b.onclick = () => {
+      const mode = b.dataset.cmdMoney;
+      const v = readNum(moneyIn);
+      if (v == null) { toast('Укажи сумму', 'Сколько денег выдать или забрать?', 'bad'); if (moneyIn) moneyIn.focus(); return; }
+      if (!isFinite(v) || v < 0) { toast('Неверная сумма', '', 'bad'); return; }
+      const amount = Math.round(v);
+      if (mode === 'add') {
+        if (!amount) { toast('Укажи сумму', '', 'bad'); return; }
+        run(b, 'money', { mode: 'add', amount }, 'Выдать ' + fmtMoney(amount));
+      } else if (mode === 'take') {
+        if (!amount) { toast('Укажи сумму', '', 'bad'); return; }
+        run(b, 'money', { mode: 'add', amount: -amount }, 'Забрать ' + fmtMoney(amount));
+      } else {
+        run(b, 'money', { mode: 'set', amount }, 'Установить баланс ' + fmtMoney(amount));
+      }
+    });
+
+    const readChances = () => {
+      const chances = {};
+      chInputs.forEach(inp => {
+        const v = readNum(inp);
+        if (v == null || !isFinite(v)) return;
+        chances[inp.dataset.ctlCh] = Math.max(0, Math.min(100, Math.round(v * 10) / 10));
+      });
+      const payload = {};
+      if (Object.keys(chances).length) payload.chances = chances;
+      const lv = readNum(luckIn);
+      if (lv != null && isFinite(lv)) payload.luck = Math.max(0, Math.min(100, Math.round(lv)));
+      return payload;
+    };
+    panel.querySelectorAll('[data-ctl-fill]').forEach(b => b.onclick = () => {
+      const kind = b.dataset.ctlFill;
+      if (kind === 'mine') {
+        const ad = G.state.admin || {};
+        const base = adminBasePct();
+        chInputs.forEach(inp => {
+          const r = inp.dataset.ctlCh;
+          const v = ad.chances && ad.chances[r] != null && isFinite(Number(ad.chances[r])) ? Number(ad.chances[r]) : (base[r] != null ? base[r] : 0);
+          inp.value = adminFmtW(v);
+        });
+        if (luckIn) luckIn.value = String(ad.luck != null ? ad.luck : 0);
+        toast('Подставлены твои шансы', 'Нажми «Отправить шансы», чтобы применить их к игроку', 'gold');
+      } else if (kind === 'even') {
+        chInputs.forEach(inp => { inp.value = '20'; });
+        if (luckIn) luckIn.value = '0';
+      } else if (kind === 'rare') {
+        chInputs.forEach(inp => { inp.value = inp.dataset.ctlCh === 'extraordinary' ? '100' : '0'; });
+        if (luckIn) luckIn.value = '0';
+      }
+    });
+    const chSend = panel.querySelector('[data-cmd-chances="send"]');
+    if (chSend) chSend.onclick = () => {
+      const payload = readChances();
+      if (!payload.chances && payload.luck == null) { toast('Укажи шансы', 'Заполни хотя бы одно поле', 'bad'); return; }
+      run(chSend, 'chances', payload, 'Шансы и удача игрока');
+    };
+    const chReset = panel.querySelector('[data-cmd-chances="reset"]');
+    if (chReset) chReset.onclick = () => run(chReset, 'chances', { reset: true }, 'Сброс шансов к базовым');
+
+    if (qIn) qIn.oninput = () => { gs.q = qIn.value; renderDevGiveList(pid, qIn.value); };
+    if (wearSel) wearSel.onchange = () => { gs.wear = wearSel.value; };
+    if (stChk) stChk.onchange = () => { gs.st = !!stChk.checked; };
+    if (qtyIn) qtyIn.oninput = () => { gs.qty = Math.max(1, Math.min(99, Math.round(Number(qtyIn.value) || 1))); };
+    panel.querySelectorAll('[data-cmd-item]').forEach(b => b.onclick = () => {
+      const act = b.dataset.cmdItem;
+      const it = gs.itemId && G.items.get(gs.itemId);
+      if (!it) { toast('Выбери предмет', 'Нажми на предмет в списке выше', 'bad'); return; }
+      const qty = Math.max(1, Math.min(99, Math.round(Number(qtyIn && qtyIn.value) || 1)));
+      gs.qty = qty;
+      const wear = wearSel ? wearSel.value : '';
+      const payload = { act, itemId: it.id, qty, wear: wear || null, st: !!(stChk && stChk.checked) };
+      run(b, 'item', payload, (act === 'give' ? 'Выдать: ' : 'Забрать: ') + it.w + ' | ' + it.s);
+    });
+    renderDevGiveList(pid, gs.q || '');
+  });
 }
 
 async function loadDevPlayers(force) {
@@ -7185,11 +7906,15 @@ function bindDevCards() {
   if (gRef) gRef.onclick = () => loadDevGrants(true);
   const pRef = document.querySelector('#dev-pl-refresh');
   if (pRef) pRef.onclick = () => loadDevPlayers(true);
+  const cRef = document.querySelector('#dev-cmds-refresh');
+  if (cRef) cRef.onclick = () => loadDevCommands();
 
   if (devUI.grants) renderDevGrantsList(); else loadDevGrants();
   if (devUI.playersLoaded) renderDevPlayersList(); else loadDevPlayers();
+  if (devUI.cmds) renderDevCmdLog(); else if (!devUI.cmdsBusy) loadDevCommands();
   if (devUI.grants && !devUI.grantsBusy && Date.now() - devUI.grantsAt > 30000) loadDevGrants(true);
   if (devUI.playersLoaded && !devUI.playersBusy && Date.now() - devUI.playersAt > 45000) loadDevPlayers(true);
+  if (devUI.cmds && !devUI.cmdsBusy && Date.now() - devUI.cmdsAt > 30000) loadDevCommands();
 }
 
 function renderAdmin() {
@@ -8027,4 +8752,5 @@ window.GamePages = {
   buyKeysFlow, confirmHardReset,
   claimDailyCase, checkDailyCase, showDailyCase, openFavPicker, openBgPicker,
   closeOpenScreen,
+  syncAdminCommands, autoRefreshBoards, refreshRating, loadTopsOnline,
 };
