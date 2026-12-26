@@ -348,10 +348,19 @@ function mergeSave(s, defaults) {
     out.playerId = genPlayerId();
   }
   if (!out.admin.passHash) out.admin.passHash = DEFAULT_ADMIN_HASH;
-  /* доступ к админке по одноразовому коду (простая сборка): код и время активации.
-     Новый формат xxxx-xxxx, старые 12-символьные коды тоже читаем. */
-  if (out.admin.granted && (typeof out.admin.granted !== 'object' || !/^(?:[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{12})$/.test(String(out.admin.granted.code || '')))) {
-    out.admin.granted = null;
+  /* доступ к админке: код (простая сборка) или доступ по ID с типом
+     admin | admin_dev | dev_once | dev_only. Старые гранты без mode = admin. */
+  if (out.admin.granted) {
+    const g = out.admin.granted;
+    const gCode = (g && typeof g === 'object') ? String(g.code || '') : '';
+    const gMode = (g && typeof g === 'object') ? String(g.mode || '') : '';
+    const codeOk = /^(?:[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{12})$/.test(gCode);
+    const modeOk = ['admin', 'admin_dev', 'dev_once', 'dev_only'].includes(gMode);
+    if (!codeOk && !modeOk) out.admin.granted = null;
+    else {
+      if (!modeOk) g.mode = 'admin';
+      if (g.once == null) g.once = g.mode === 'dev_once';
+    }
   }
   if (!out.admin.granted) out.admin.granted = null;
   if (!out.admin.blocked || typeof out.admin.blocked !== 'object' || !out.admin.blocked.on) out.admin.blocked = null;

@@ -27,6 +27,17 @@ window.GameOnline = (() => {
   const KIND_GRANT = 30079;
   const D_GRANT = 'cs2tycoon-admin-v1:';
   const D_REDEEM = 'cs2tycoon-redeem-v1:';
+  /* делегирование Dev-функций: администратор подписывает делегацию на ключ
+     игрока (kind 30079), игрок — запрос на делегацию и отметку использования
+     одноразового Dev-доступа. События с тегом cs2tycoon-deleg. */
+  const D_DELEG = 'cs2tycoon-deleg-v1:';
+  const D_DELEG_REQ = 'cs2tycoon-deleg-req-v1:';
+  const D_DELEG_USED = 'cs2tycoon-deleg-used-v1:';
+  const T_DELEG = 'cs2tycoon-deleg';
+  /* типы доступа: admin — простая админка; admin_dev — админка + Dev;
+     dev_once — полный доступ (админка + Dev) на один раз;
+     dev_only — только Dev-функции, без простой админки */
+  const ACCESS_MODES = ['admin', 'admin_dev', 'dev_once', 'dev_only'];
   /* команды администратора игроку: деньги, предметы, шансы */
   const KIND_CMD = 30080;
   const D_CMD = 'cs2tycoon-cmd-v1:';
@@ -171,6 +182,72 @@ window.GameOnline = (() => {
     return { arr, total, val: Math.max(0, Math.round(val || 0)) };
   }
 
+  /* оформление профиля для общего рейтинга: аватар (в т.ч. своя картинка),
+     рамка, обои, звание, медали и пара достижений. Своя картинка ужимается
+     до 96px, чтобы событие оставалось компактным для релеев. */
+  const avSmallCache = { src: '', out: '' };
+  function smallAvatar(src) {
+    if (!src) return '';
+    if (avSmallCache.src === src) return avSmallCache.out;
+    let out = src;
+    try {
+      const img = new Image();
+      img.src = src;
+      if (img.complete && img.naturalWidth) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 96;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, 96, 96);
+        const u = c.toDataURL('image/webp', 0.8);
+        if (/^data:image\/(png|jpeg|webp);base64,/.test(u)) out = u;
+      }
+    } catch (e) {}
+    avSmallCache.src = src;
+    avSmallCache.out = out;
+    return out;
+  }
+  function buildProfileSnap() {
+    const s = G.state;
+    const p = (s && s.profile) || {};
+    let ach = 0;
+    try { ach = window.GameAch && window.GameAch.doneCount ? window.GameAch.doneCount() : 0; } catch (e) {}
+    const out = {
+      av: String(p.av || '').slice(0, 60),
+      frame: String(p.frame || '').slice(0, 30),
+      wall: String(p.wall || '').slice(0, 40),
+      title: String(p.title || '').slice(0, 30),
+      medals: Array.isArray(p.medals) ? p.medals.slice(0, 5).map(x => String(x || '').slice(0, 40)) : [],
+      ach: Math.max(0, Math.round(Number(ach) || 0)),
+      wins: Math.max(0, Math.round(Number(s.stats && s.stats.upWins) || 0)),
+      contracts: Math.max(0, Math.round(Number(s.stats && s.stats.contracts) || 0)),
+    };
+    if (out.av === 'a-custom' && typeof p.avImg === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(p.avImg)) {
+      const img = smallAvatar(p.avImg);
+      if (img) out.avImg = img;
+    }
+    return out;
+  }
+  function normProfile(raw) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const clean = (v, n) => String(v == null ? '' : v).replace(/[<>&"']/g, '').slice(0, n);
+    const out = {
+      av: clean(p.av, 60),
+      frame: clean(p.frame, 30),
+      wall: clean(p.wall, 40),
+      title: clean(p.title, 30),
+      medals: Array.isArray(p.medals) ? p.medals.slice(0, 5).map(x => clean(x, 40)).filter(Boolean) : [],
+      ach: Math.max(0, Math.min(9999, Math.round(Number(p.ach) || 0))),
+      wins: Math.max(0, Math.min(1e9, Math.round(Number(p.wins) || 0))),
+      contracts: Math.max(0, Math.min(1e9, Math.round(Number(p.contracts) || 0))),
+    };
+    const img = String(p.avImg || '');
+    if (out.av === 'a-custom' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(img) && img.length <= 180000) out.avImg = img;
+    return out;
+  }
+
   function buildSnapshot() {
     const s = G.state;
     let inv = 0, stk = 0, misc = 0;
@@ -196,6 +273,8 @@ window.GameOnline = (() => {
       inv: ic.arr,
       invN: ic.total,
       invV: ic.val,
+      pub: getPub(),
+      pf: buildProfileSnap(),
       at: Date.now(),
     };
   }
@@ -239,6 +318,8 @@ window.GameOnline = (() => {
       inv: normInv(x.inv),
       invN: Math.max(0, Math.round(Number(x.invN) || 0)),
       invV: Math.max(0, Math.round(Number(x.invV) || 0)),
+      pub: /^[0-9a-f]{64}$/.test(String(x.pub || '').toLowerCase()) ? String(x.pub).toLowerCase() : '',
+      pf: normProfile(x.pf),
       at: Number(x.at) || 0,
     };
   }
@@ -436,12 +517,14 @@ window.GameOnline = (() => {
     const d = (ev.tags || []).find(t => t && t[0] === 'd');
     return d && typeof d[1] === 'string' ? d[1] : '';
   }
-  /* только валидные grant-события, подписанные ключом администратора */
-  function parseGrantEvents(events) {
+  /* только валидные grant-события: подписаны ключом администратора
+     (или ключом, которому администратор делегировал Dev-функции) */
+  function parseGrantEvents(events, allowedPubs) {
     const out = new Map();
     for (const ev of events || []) {
       if (!ev || ev.kind !== KIND_GRANT) continue;
-      if (String(ev.pubkey || '').toLowerCase() !== ADMIN_PUB) continue;
+      const pk = String(ev.pubkey || '').toLowerCase();
+      if (pk !== ADMIN_PUB && !(allowedPubs && allowedPubs.has(pk))) continue;
       if (!verifyEv(ev)) continue;
       const d = tagD(ev);
       if (!d.startsWith(D_GRANT)) continue;
@@ -451,11 +534,96 @@ window.GameOnline = (() => {
       if (!data || data.t !== 'grant' || data.code !== code) continue;
       const to = String(data.to || '');
       if (to && !ID_RE.test(to)) continue;
+      const mode = ACCESS_MODES.includes(String(data.mode || '')) ? String(data.mode) : 'admin';
+      const once = mode === 'dev_once' || !!data.once;
       const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
       const prev = out.get(code);
-      if (!prev || at >= prev.at) out.set(code, { code, to, at, ev });
+      if (!prev || at >= prev.at) out.set(code, { code, to, at, mode, once, ev });
     }
     return out;
+  }
+  /* делегации Dev-функций: выдаёт только администратор (ADMIN_PUB).
+     Запросы делегации и отметки использования подписывает сам игрок. */
+  function parseDelegPack(events) {
+    const delegs = new Map(), reqs = new Map(), used = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_GRANT) continue;
+      if (!verifyEv(ev)) continue;
+      const pk = String(ev.pubkey || '').toLowerCase();
+      const d = tagD(ev);
+      const isDeleg = d.startsWith(D_DELEG);
+      const isReq = d.startsWith(D_DELEG_REQ);
+      const isUsed = d.startsWith(D_DELEG_USED);
+      if (!isDeleg && !isReq && !isUsed) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data) continue;
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      if (isDeleg) {
+        if (pk !== ADMIN_PUB) continue;
+        if (data.t !== 'deleg') continue;
+        const to = String(data.to || '');
+        const pub = String(data.pub || '').toLowerCase();
+        if (!ID_RE.test(to) || !/^[0-9a-f]{64}$/.test(pub)) continue;
+        if (d !== D_DELEG + to) continue;
+        const mode = ACCESS_MODES.includes(String(data.mode || '')) ? String(data.mode) : 'admin_dev';
+        const prev = delegs.get(to);
+        if (!prev || at >= prev.at) delegs.set(to, { to, pub, mode, active: !!data.active, at, ev });
+      } else if (isReq) {
+        if (data.t !== 'deleg-req') continue;
+        const to = String(data.to || '');
+        const pub = String(data.pub || '').toLowerCase();
+        if (to !== d.slice(D_DELEG_REQ.length) || !ID_RE.test(to) || !/^[0-9a-f]{64}$/.test(pub)) continue;
+        if (pk !== pub) continue;
+        const prev = reqs.get(to);
+        if (!prev || at >= prev.at) reqs.set(to, { to, pub, at, ev });
+      } else if (isUsed) {
+        if (data.t !== 'deleg-used') continue;
+        const to = String(data.to || '');
+        const pub = String(data.pub || '').toLowerCase();
+        if (to !== d.slice(D_DELEG_USED.length) || !ID_RE.test(to) || !/^[0-9a-f]{64}$/.test(pub)) continue;
+        if (pk !== pub) continue;
+        const prev = used.get(to);
+        if (!prev || at >= prev.at) used.set(to, { to, pub, at, ev });
+      }
+    }
+    return { delegs, reqs, used };
+  }
+  /* публичные ключи, которым сейчас разрешены админ-операции */
+  function activeDelegPubs(pack) {
+    const set = new Set([ADMIN_PUB]);
+    if (!pack || !pack.delegs) return set;
+    for (const d of pack.delegs.values()) {
+      if (!d.active || !d.pub) continue;
+      if (d.mode === 'dev_once' || d.mode === 'dev_only' || d.mode === 'admin_dev') {
+        if (d.mode === 'dev_once' && pack.used) {
+          const u = pack.used.get(d.to);
+          if (u && u.pub === d.pub && u.at >= d.at) continue;
+        }
+        set.add(d.pub);
+      }
+    }
+    return set;
+  }
+  /* локальный Dev-доступ (для публичной сборки с выданным доступом) */
+  function localDevAccess() {
+    try {
+      const g = G && G.state && G.state.admin && G.state.admin.granted;
+      if (!g || typeof g !== 'object') return '';
+      const m = String(g.mode || '');
+      return (m === 'admin_dev' || m === 'dev_once' || m === 'dev_only') ? m : '';
+    } catch (e) { return ''; }
+  }
+  /* кто подписывает админ-события: в dev-сборке — ключ администратора,
+     в публичной с выданным Dev-доступом — ключ игрока (по делегации) */
+  function adminSigner() {
+    if (isDevBuild()) {
+      if (devPub() !== ADMIN_PUB) return { error: 'Ключ разработчика не совпадает с ключом доступа' };
+      return { sk: devSecret(), pub: ADMIN_PUB, delegated: false };
+    }
+    if (!localDevAccess()) return { error: 'Это не версия разработчика' };
+    const sk = getSecret();
+    if (!sk) return { error: 'Нет ключа игрока' };
+    return { sk, pub: getPub(), delegated: true };
   }
   /* валидные redeem-события (подписаны ключом любого игрока) */
   function parseRedeems(events) {
@@ -559,17 +727,20 @@ window.GameOnline = (() => {
     } catch (e) {}
   }
 
-  /* создать и опубликовать разрешение (только версия разработчика).
-     to — ID игрока (пусто — код может активировать любой игрок). */
-  async function publishGrant(code, to) {
+  /* создать и опубликовать разрешение (только версия разработчика
+     или публичная сборка с выданным Dev-доступом).
+     to — ID игрока (пусто — код может активировать любой игрок).
+     opts.mode — тип доступа: admin | admin_dev | dev_once | dev_only. */
+  async function publishGrant(code, to, opts) {
     code = normGrantCode(code);
     to = String(to == null ? '' : to).trim();
-    if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
     if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
     if (!GRANT_CODE_RE.test(code)) return { ok: false, error: 'Код доступа должен быть в формате xxxx-xxxx (A–Z, 0–9)' };
     if (to && !ID_RE.test(to)) return { ok: false, error: 'ID игрока — 6 цифр' };
-    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
-    const sk = devSecret();
+    const signer = adminSigner();
+    if (signer.error) return { ok: false, error: signer.error };
+    const sk = signer.sk;
+    const mode = ACCESS_MODES.includes(String(opts && opts.mode || '')) ? String(opts.mode) : 'admin';
     const now = Date.now();
     let ev;
     try {
@@ -579,12 +750,12 @@ window.GameOnline = (() => {
         kind: KIND_GRANT,
         created_at: Math.floor(now / 1000),
         tags,
-        content: JSON.stringify({ v: 1, t: 'grant', code, to, at: now }),
+        content: JSON.stringify({ v: 1, t: 'grant', code, to, at: now, mode, once: mode === 'dev_once' }),
       }, sk);
     } catch (e) { return { ok: false, error: 'Не удалось подписать: ' + (e && e.message || e) }; }
     const pub = await publishEvent(ev);
     if (!pub.ok) return { ok: false, error: 'Не удалось отправить в релеи. Проверь интернет и попробуй ещё раз.' };
-    return { ok: true, code, to, at: now, relays: pub.count };
+    return { ok: true, code, to, mode, at: now, relays: pub.count };
   }
 
   /* список всех выданных кодов и их активаций (для панели разработчика) */
@@ -592,12 +763,15 @@ window.GameOnline = (() => {
     const res = await queryEvents([
       { kinds: [KIND_GRANT], authors: [ADMIN_PUB], limit: 500 },
       { kinds: [KIND_GRANT], '#t': ['cs2tycoon-admin'], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
     ]);
     if (!res.online) {
       const c = readGrantsCache();
       return { online: false, grants: c.grants, redeems: c.redeems, error: res.error || 'offline' };
     }
-    const grants = [...parseGrantEvents(res.events).values()].sort((a, b) => b.at - a.at);
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
+    const grants = [...parseGrantEvents(res.events, allowed).values()].sort((a, b) => b.at - a.at);
     const redeems = [...parseRedeems(res.events).values()];
     writeGrantsCache(grants, redeems);
     return { online: true, grants, redeems, error: '' };
@@ -608,10 +782,13 @@ window.GameOnline = (() => {
     code = normGrantCode(code);
     if (!GRANT_ANY_RE.test(code)) return { online: true, grant: null, redeem: null, error: 'format' };
     const res = await queryEvents([
-      { kinds: [KIND_GRANT], authors: [ADMIN_PUB], '#d': [D_GRANT + code] },
+      { kinds: [KIND_GRANT], '#d': [D_GRANT + code] },
       { kinds: [KIND_GRANT], '#d': [D_REDEEM + code] },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
     ]);
     if (!res.online) return { online: false, grant: null, redeem: null, error: res.error || 'offline' };
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
     const gEv = [], rEv = [];
     for (const ev of res.events) {
       const d = tagD(ev);
@@ -620,7 +797,7 @@ window.GameOnline = (() => {
     }
     return {
       online: true,
-      grant: parseGrantEvents(gEv).get(code) || null,
+      grant: parseGrantEvents(gEv, allowed).get(code) || null,
       redeem: parseRedeems(rEv).get(code) || null,
       error: '',
     };
@@ -661,7 +838,7 @@ window.GameOnline = (() => {
     if (r.grant.to && r.grant.to !== G.state.playerId) return { ok: false, msg: 'Код выдан другому игроку' };
     const act = await activateGrant(code, r.grant);
     if (!act.ok) return act;
-    return { ok: true, code, at: act.at, to: r.grant.to || '' };
+    return { ok: true, code, at: act.at, to: r.grant.to || '', mode: r.grant.mode || 'admin', once: !!r.grant.once };
   }
 
   /* авто-активация: ищем неиспользованный код, выданный лично этому ID */
@@ -672,9 +849,15 @@ window.GameOnline = (() => {
     const myId = G.state.playerId;
     /* Релеи не индексируют тег p со значением из 6 цифр, поэтому берём все
        разрешения администратора и отбираем адресованные этому ID на клиенте. */
-    const res = await queryEvents([{ kinds: [KIND_GRANT], authors: [ADMIN_PUB], limit: 500 }]);
+    const res = await queryEvents([
+      { kinds: [KIND_GRANT], authors: [ADMIN_PUB], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': ['cs2tycoon-admin'], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
+    ]);
     if (!res.online) return { ok: false, reason: 'offline', msg: '' };
-    const grants = [...parseGrantEvents(res.events).values()]
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
+    const grants = [...parseGrantEvents(res.events, allowed).values()]
       .filter(g => g.to === myId)
       .sort((a, b) => b.at - a.at);
     if (!grants.length) return { ok: false, reason: 'none', msg: '' };
@@ -684,9 +867,116 @@ window.GameOnline = (() => {
     for (const g of grants) {
       if (redeems.has(g.code)) continue;
       const act = await activateGrant(g.code, g);
-      if (act.ok) return { ok: true, code: g.code, at: act.at };
+      if (act.ok) return { ok: true, code: g.code, at: act.at, mode: g.mode || 'admin', once: !!g.once };
     }
     return { ok: false, reason: 'used', msg: '' };
+  }
+
+  /* ---------- делегирование Dev-функций и доступ по ID ---------- */
+  async function publishDelegation(toId, pub, active, mode) {
+    toId = String(toId == null ? '' : toId).trim();
+    pub = String(pub == null ? '' : pub).trim().toLowerCase();
+    if (!ID_RE.test(toId)) return { ok: false, error: 'ID игрока — 6 цифр' };
+    if (!/^[0-9a-f]{64}$/.test(pub)) return { ok: false, error: 'Нет ключа игрока для делегации' };
+    if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
+    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
+    const sk = devSecret();
+    const m = ACCESS_MODES.includes(String(mode || '')) ? String(mode) : 'admin_dev';
+    const now = Date.now();
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_GRANT,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', D_DELEG + toId], ['t', T_DELEG], ['p', toId]],
+        content: JSON.stringify({ v: 1, t: 'deleg', to: toId, pub, active: !!active, mode: m, at: now }),
+      }, sk);
+    } catch (e) { return { ok: false, error: 'Не удалось подписать делегацию: ' + (e && e.message || e) }; }
+    const p = await publishEvent(ev);
+    if (!p.ok) return { ok: false, error: 'Не удалось отправить делегацию в релеи' };
+    return { ok: true, to: toId, pub, active: !!active, mode: m, at: now, relays: p.count };
+  }
+
+  const K_DELEG_REQ = 'cs2tycoon_deleg_req_v1';
+  async function publishDelegRequest(force) {
+    if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
+    const sk = getSecret();
+    if (!sk) return { ok: false, error: 'Нет ключа игрока' };
+    const myId = G.state.playerId;
+    const pub = getPub();
+    if (!/^[0-9a-f]{64}$/.test(pub)) return { ok: false, error: 'Нет ключа игрока' };
+    const key = myId + ':' + pub;
+    let prev = null;
+    try { prev = JSON.parse(lsGet(K_DELEG_REQ, 'null')); } catch (e) {}
+    if (!force && prev && prev.key === key && Date.now() - (prev.at || 0) < 8 * 60 * 1000) return { ok: true, skipped: true };
+    const now = Date.now();
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_GRANT,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', D_DELEG_REQ + myId], ['t', T_DELEG]],
+        content: JSON.stringify({ v: 1, t: 'deleg-req', to: myId, pub, at: now }),
+      }, sk);
+    } catch (e) { return { ok: false, error: 'Не удалось подписать запрос' }; }
+    const p = await publishEvent(ev);
+    if (!p.ok) return { ok: false, error: 'Не удалось отправить запрос делегации' };
+    lsSet(K_DELEG_REQ, JSON.stringify({ key, at: now }));
+    return { ok: true, at: now };
+  }
+
+  async function publishDelegUsed() {
+    if (!hasNostr()) return { ok: false };
+    const sk = getSecret();
+    if (!sk) return { ok: false };
+    const myId = G.state.playerId;
+    const pub = getPub();
+    if (!/^[0-9a-f]{64}$/.test(pub)) return { ok: false };
+    const now = Date.now();
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_GRANT,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', D_DELEG_USED + myId], ['t', T_DELEG]],
+        content: JSON.stringify({ v: 1, t: 'deleg-used', to: myId, pub, at: now }),
+      }, sk);
+    } catch (e) { return { ok: false }; }
+    const p = await publishEvent(ev);
+    return { ok: !!p.ok, at: now };
+  }
+
+  /* проверить, активна ли моя делегация Dev-функций */
+  async function findMyDelegation() {
+    if (!hasNostr()) return { online: false, active: false, mode: '', at: 0 };
+    const myId = G.state.playerId;
+    const pub = getPub();
+    if (!/^[0-9a-f]{64}$/.test(pub)) return { online: false, active: false, mode: '', at: 0 };
+    const res = await queryEvents([{ kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 }]);
+    if (!res.online) return { online: false, active: false, mode: '', at: 0 };
+    const pack = parseDelegPack(res.events);
+    const d = pack.delegs.get(myId);
+    if (!d || d.pub !== pub) return { online: true, active: false, mode: '', at: 0 };
+    let active = !!d.active && (d.mode === 'admin_dev' || d.mode === 'dev_once' || d.mode === 'dev_only');
+    if (active && d.mode === 'dev_once') {
+      const u = pack.used.get(myId);
+      if (u && u.pub === pub && u.at >= d.at) active = false;
+    }
+    return { online: true, active, mode: active ? d.mode : '', at: d.at || 0 };
+  }
+
+  /* список делегаций, запросов и отметок использования (для панели разработчика) */
+  async function fetchDelegations() {
+    const res = await queryEvents([{ kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 }]);
+    if (!res.online) return { online: false, delegs: [], reqs: [], used: [], error: res.error || 'offline' };
+    const pack = parseDelegPack(res.events);
+    return {
+      online: true,
+      delegs: [...pack.delegs.values()],
+      reqs: [...pack.reqs.values()],
+      used: [...pack.used.values()],
+      error: '',
+    };
   }
 
   /* ---------- команды администратора игроку (kind 30080) ----------
@@ -710,11 +1000,12 @@ window.GameOnline = (() => {
     lsSet(K_APPLIED, JSON.stringify(a));
   }
 
-  function parseCmdEvents(events) {
+  function parseCmdEvents(events, allowedPubs) {
     const out = new Map();
     for (const ev of events || []) {
       if (!ev || ev.kind !== KIND_CMD) continue;
-      if (String(ev.pubkey || '').toLowerCase() !== ADMIN_PUB) continue;
+      const pk = String(ev.pubkey || '').toLowerCase();
+      if (pk !== ADMIN_PUB && !(allowedPubs && allowedPubs.has(pk))) continue;
       if (!verifyEv(ev)) continue;
       const d = tagD(ev);
       if (!d.startsWith(D_CMD)) continue;
@@ -725,7 +1016,7 @@ window.GameOnline = (() => {
       const op = String(data.op || '');
       if (!CMD_RE.test(id) || d !== D_CMD + id) continue;
       if (!ID_RE.test(to)) continue;
-      if (op !== 'money' && op !== 'item' && op !== 'chances' && op !== 'block') continue;
+      if (op !== 'money' && op !== 'item' && op !== 'chances' && op !== 'block' && op !== 'access') continue;
       const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
       const prev = out.get(id);
       if (!prev || at >= prev.at) out.set(id, { id, to, op, at, data, ev });
@@ -736,7 +1027,7 @@ window.GameOnline = (() => {
   function readCmdsCache() {
     try {
       const c = JSON.parse(lsGet(K_CMDS, 'null'));
-      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && (x.op === 'money' || x.op === 'item' || x.op === 'chances' || x.op === 'block'));
+      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && (x.op === 'money' || x.op === 'item' || x.op === 'chances' || x.op === 'block' || x.op === 'access'));
     } catch (e) {}
     return [];
   }
@@ -747,13 +1038,13 @@ window.GameOnline = (() => {
     } catch (e) {}
   }
 
-  /* опубликовать команду игроку (только версия разработчика) */
+  /* опубликовать команду игроку (версия разработчика или выданный Dev-доступ) */
   async function publishCommand(toId, op, payload) {
     toId = String(toId == null ? '' : toId).trim();
-    if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
     if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
     if (!ID_RE.test(toId)) return { ok: false, error: 'ID игрока — 6 цифр' };
-    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
+    const signer = adminSigner();
+    if (signer.error) return { ok: false, error: signer.error };
     payload = payload || {};
     const body = { v: 1, t: 'cmd', op };
     if (op === 'money') {
@@ -809,10 +1100,20 @@ window.GameOnline = (() => {
     } else if (op === 'block') {
       if (typeof payload.blocked !== 'boolean') return { ok: false, error: 'Неверное состояние блокировки' };
       body.blocked = payload.blocked;
+    } else if (op === 'access') {
+      if (payload.revoke) {
+        body.revoke = true;
+      } else {
+        const mode = String(payload.mode || 'admin');
+        if (!ACCESS_MODES.includes(mode)) return { ok: false, error: 'Неверный тип доступа' };
+        body.mode = mode;
+        body.once = mode === 'dev_once';
+        if (payload.pub && /^[0-9a-f]{64}$/.test(String(payload.pub))) body.pub = String(payload.pub);
+      }
     } else {
       return { ok: false, error: 'Неизвестная команда' };
     }
-    const sk = devSecret();
+    const sk = signer.sk;
     const now = Date.now();
     const id = 'c' + now.toString(36) + Math.random().toString(36).slice(2, 8);
     const content = Object.assign({ v: 1, t: 'cmd', id, to: toId, at: now }, body);
@@ -832,12 +1133,17 @@ window.GameOnline = (() => {
 
   /* список всех команд администратора (для панели разработчика) */
   async function fetchCommands() {
-    const res = await queryEvents([{ kinds: [KIND_CMD], authors: [ADMIN_PUB], limit: 500 }]);
+    const res = await queryEvents([
+      { kinds: [KIND_CMD], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
+    ]);
     if (!res.online) {
       const c = readCmdsCache();
       return { online: false, commands: c, error: res.error || 'offline' };
     }
-    const commands = [...parseCmdEvents(res.events).values()].sort((a, b) => b.at - a.at);
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
+    const commands = [...parseCmdEvents(res.events, allowed).values()].sort((a, b) => b.at - a.at);
     writeCmdsCache(commands);
     return { online: true, commands, error: '' };
   }
@@ -848,10 +1154,15 @@ window.GameOnline = (() => {
     const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
     if (!online) return [];
     const myId = G.state.playerId;
-    const res = await queryEvents([{ kinds: [KIND_CMD], authors: [ADMIN_PUB], limit: 500 }]);
+    const res = await queryEvents([
+      { kinds: [KIND_CMD], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
+    ]);
     if (!res.online) return [];
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
     const done = new Set(appliedCmds());
-    return [...parseCmdEvents(res.events).values()]
+    return [...parseCmdEvents(res.events, allowed).values()]
       .filter(c => c.to === myId && !done.has(c.id))
       .sort((a, b) => a.at - b.at);
   }
@@ -928,11 +1239,12 @@ window.GameOnline = (() => {
     return { v: 1, t: 'promo', code, to, toList, maxUses, expiresAt, notify, note, reward, revoked, at };
   }
 
-  function parsePromoEvents(events) {
+  function parsePromoEvents(events, allowedPubs) {
     const out = new Map();
     for (const ev of events || []) {
       if (!ev || ev.kind !== KIND_PROMO) continue;
-      if (String(ev.pubkey || '').toLowerCase() !== ADMIN_PUB) continue;
+      const pk = String(ev.pubkey || '').toLowerCase();
+      if (pk !== ADMIN_PUB && !(allowedPubs && allowedPubs.has(pk))) continue;
       if (!verifyEv(ev)) continue;
       const d = tagD(ev);
       if (!d.startsWith(D_PROMO)) continue;
@@ -996,16 +1308,16 @@ window.GameOnline = (() => {
     } catch (e) {}
   }
 
-  /* опубликовать промокод (только версия разработчика) */
+  /* опубликовать промокод (версия разработчика или выданный Dev-доступ) */
   async function publishPromo(input) {
-    if (!isDevBuild()) return { ok: false, error: 'Это не версия разработчика' };
     if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
-    if (devPub() !== ADMIN_PUB) return { ok: false, error: 'Ключ разработчика не совпадает с ключом доступа' };
+    const signer = adminSigner();
+    if (signer.error) return { ok: false, error: signer.error };
     const now = Date.now();
     const p = sanitizePromo(Object.assign({}, input || {}, { at: now, revoked: !!(input && input.revoked) }));
     if (!p) return { ok: false, error: 'Проверь код и состав промокода' };
     if (!p.revoked && p.expiresAt && p.expiresAt <= now) return { ok: false, error: 'Срок действия уже истёк' };
-    const sk = devSecret();
+    const sk = signer.sk;
     const tags = [['d', D_PROMO + p.code], ['t', 'cs2tycoon-promo']];
     if (p.to) tags.push(['p', p.to]);
     (p.toList || []).forEach(id => { if (id && id !== p.to) tags.push(['p', id]); });
@@ -1028,15 +1340,18 @@ window.GameOnline = (() => {
   /* все промокоды и их активации (для панели разработчика) */
   async function fetchPromos() {
     const res = await queryEvents([
-      { kinds: [KIND_PROMO], authors: [ADMIN_PUB], limit: 500 },
+      { kinds: [KIND_PROMO], limit: 500 },
       { kinds: [KIND_PROMO_REDEEM], '#t': ['cs2tycoon-promo-redeem'], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
     ]);
     const c = readPromoCache();
     if (!res.online) {
       return { online: false, promos: c.promos, redeems: c.redeems, error: res.error || 'offline' };
     }
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
     const pmap = new Map(c.promos.map(p => [p.code, p]));
-    for (const p of parsePromoEvents(res.events).values()) {
+    for (const p of parsePromoEvents(res.events, allowed).values()) {
       const old = pmap.get(p.code);
       if (!old || p.at >= old.at) pmap.set(p.code, p);
     }
@@ -1055,10 +1370,15 @@ window.GameOnline = (() => {
     const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
     if (!online) return { ok: false, online: false, promos: [] };
     const myId = G.state.playerId;
-    const res = await queryEvents([{ kinds: [KIND_PROMO], authors: [ADMIN_PUB], limit: 500 }]);
+    const res = await queryEvents([
+      { kinds: [KIND_PROMO], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
+    ]);
     if (!res.online) return { ok: false, online: false, promos: [] };
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
     const now = Date.now();
-    const promos = [...parsePromoEvents(res.events).values()].filter(p => {
+    const promos = [...parsePromoEvents(res.events, allowed).values()].filter(p => {
       if (p.revoked || (p.expiresAt && p.expiresAt <= now)) return false;
       const list = p.toList && p.toList.length ? p.toList : (p.to ? [p.to] : []);
       if (list.length) return list.includes(myId);
@@ -1071,11 +1391,14 @@ window.GameOnline = (() => {
     code = normCode(code);
     if (!CODE_RE.test(code)) return { online: true, promo: null, redeems: [], error: 'format' };
     const res = await queryEvents([
-      { kinds: [KIND_PROMO], authors: [ADMIN_PUB], '#d': [D_PROMO + code] },
+      { kinds: [KIND_PROMO], '#d': [D_PROMO + code] },
       { kinds: [KIND_PROMO_REDEEM], '#t': ['cs2tycoon-promo-redeem'], limit: 500 },
+      { kinds: [KIND_GRANT], '#t': [T_DELEG], limit: 500 },
     ]);
     if (!res.online) return { online: false, promo: null, redeems: [], error: res.error || 'offline' };
-    const promo = parsePromoEvents(res.events).get(code) || null;
+    const pack = parseDelegPack(res.events);
+    const allowed = activeDelegPubs(pack);
+    const promo = parsePromoEvents(res.events, allowed).get(code) || null;
     const redeems = [...parsePromoRedeems(res.events).values()].filter(r => r.code === code);
     return { online: true, promo, redeems, error: '' };
   }
@@ -1140,11 +1463,12 @@ window.GameOnline = (() => {
   function lastPublishAt() { return lastPublish; }
 
   return {
-    RELAYS, D_TAG, KIND, KIND_GRANT, KIND_CMD, ADMIN_PUB, CODE_RE, GRANT_CODE_RE, GRANT_ANY_RE,
+    RELAYS, D_TAG, KIND, KIND_GRANT, KIND_CMD, ADMIN_PUB, CODE_RE, GRANT_CODE_RE, GRANT_ANY_RE, ACCESS_MODES,
     hasNostr, getSecret, getPub,
     isDevBuild, devPub, adminPub,
     buildSnapshot, publishSnapshot, schedulePublish, fetchBoard,
     normCode, normGrantCode, genCode, genGrantCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
+    publishDelegation, publishDelegRequest, publishDelegUsed, findMyDelegation, fetchDelegations,
     publishCommand, fetchCommands, fetchMyCommands, appliedCmds, markCmdApplied,
     KIND_PROMO, KIND_PROMO_REDEEM, sanitizePromoReward, sanitizePromo,
     publishPromo, fetchPromos, fetchMyPromos, findPromo, redeemPromo, readPromoCache, writePromoCache,

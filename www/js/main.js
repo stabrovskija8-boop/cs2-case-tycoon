@@ -191,6 +191,7 @@
   P.updateNavBadges();
   P.go('home');
   try { P.syncBlockScreen(); } catch (e) {}
+  try { P.consumeDevOnce(); } catch (e) {}
 
   // обучение по игре при первом запуске (после стартовых окон)
   setTimeout(() => {

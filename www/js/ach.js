@@ -491,12 +491,14 @@ const Ach = (() => {
     if (!st || !st.open) return false;
     G.state.profile.title = id;
     saveGame();
+    announceProfile();
     return true;
   }
 
   function clearRank() {
     G.state.profile.title = '';
     saveGame();
+    announceProfile();
   }
 
   /* категория → прогресс */
@@ -542,10 +544,19 @@ const Ach = (() => {
       p.medals.push(id);
     }
     saveGame();
+    announceProfile();
     return true;
   }
 
-  function setWall(id) { G.state.profile.wall = id; saveGame(); }  function setFrame(id) { G.state.profile.frame = id; saveGame(); }
+  function announceProfile() {
+    try {
+      const O = window.GameOnline;
+      if (O && O.schedulePublish) O.schedulePublish(true);
+    } catch (e) {}
+  }
+
+  function setWall(id) { G.state.profile.wall = id; saveGame(); announceProfile(); }
+  function setFrame(id) { G.state.profile.frame = id; saveGame(); announceProfile(); }
   function setAva(id) {
     /* аватар-агент можно надеть только если агент есть в коллекции.
        Список аватаров теперь динамический (a-agent-XXX), поэтому
@@ -557,9 +568,10 @@ const Ach = (() => {
     }
     G.state.profile.av = id;
     saveGame();
+    announceProfile();
     return true;
   }
-  function setName(v) { G.state.profile.name = String(v || '').slice(0, 18) || 'Игрок'; saveGame(); }
+  function setName(v) { G.state.profile.name = String(v || '').slice(0, 18) || 'Игрок'; saveGame(); announceProfile(); }
 
   /* ---------- своя аватарка ---------- */
   // храним сжатую картинку прямо в сохранении (dataURL ~10–20 КБ)
@@ -596,6 +608,7 @@ const Ach = (() => {
             p.avImg = url;
             p.av = 'a-custom';
             saveGame();
+            announceProfile();
             resolve(url);
           } catch (e) { reject(e); }
         };
@@ -610,6 +623,7 @@ const Ach = (() => {
     p.avImg = '';
     if (p.av === 'a-custom') p.av = AVA_DEFS[0].id;
     saveGame();
+    announceProfile();
   }
 
   function buyCosmetic(kind, id) {
