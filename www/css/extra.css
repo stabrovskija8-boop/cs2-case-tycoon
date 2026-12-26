@@ -2806,20 +2806,104 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
    ========================================================= */
 .settings-grid{max-width:none;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
 .promo-tab-card{max-width:none}
-.promo-tab-card .notif-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px;align-items:start}
+.promo-tab-card .notif-list{
+  position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));
+  gap:8px;align-content:center;align-items:start;border-radius:12px;
+  background:
+    radial-gradient(circle at 50% 50%,rgba(255,176,32,.07) 0,rgba(255,176,32,.025) 30%,transparent 58%),
+    repeating-linear-gradient(135deg,rgba(255,255,255,.012) 0 2px,transparent 2px 16px);
+}
+.promo-tab-card .notif-list > *{position:relative;z-index:1}
 .promo-tab-card .notif-list > .notif-hint,
 .promo-tab-card .notif-list > .notif-empty{grid-column:1/-1}
+.promo-tab-card .notif-list:has(> .notif-empty){display:flex;align-items:stretch;justify-content:center}
+.promo-tab-card .notif-list > .notif-empty{flex:1 1 auto;min-height:260px;justify-content:center;border:0;background:transparent}
 
 @media (min-width:1300px){
-  #p-battlepass .bp-h{min-height:calc(100vh - 150px);display:flex;flex-direction:column}
+  /* ---- батл-пасс: арт награды растёт внутри ячейки, без пустот ---- */
+  #p-battlepass .bp-h{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
   #p-battlepass .bp-h > .bp-h-pass{flex:1 1 auto;min-height:330px}
   #p-battlepass .bp-h-labels{min-height:0}
+  #p-battlepass .bp-h-label-spacer{flex:0 0 34px;height:34px}
   #p-battlepass .bp-h-labels > .bp-h-label{flex:1 1 auto;height:auto;min-height:120px}
   #p-battlepass .bp-h-scroll{display:flex;flex-direction:column;min-height:0}
   #p-battlepass .bp-h-cols{flex:1 1 auto;align-items:stretch;height:auto}
   #p-battlepass .bp-col{display:flex;flex-direction:column}
-  #p-battlepass .bp-cell{flex:1 1 auto;height:auto;min-height:120px}
+  #p-battlepass .bp-col-n{flex:0 0 34px}
+  #p-battlepass .bp-cell{flex:1 1 auto;height:auto;min-height:140px;justify-content:center;padding:10px 6px 8px}
+  #p-battlepass .bp-cell-art{flex:1 1 auto;height:auto;min-height:0;width:100%;display:grid;place-items:center;overflow:hidden}
+  #p-battlepass .bp-cell-art img{max-height:100%;max-width:100%;height:auto;width:auto}
+  #p-battlepass .bp-coin{font-size:clamp(26px,2.2vw,40px)}
+  #p-battlepass .bp-cell-cap{font-size:9.5px;flex:0 0 auto}
   #p-battlepass .bp-h-legend{margin-top:auto;padding-top:11px}
+  #p-battlepass .bp-tasks{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center}
+
+  /* ---- промокоды: панель на всю высоту ---- */
+  #p-promos .promo-tab-card{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-promos .promo-tab-card > .promo-line,
+  #p-promos .promo-tab-card > .admin-lock-err,
+  #p-promos .promo-tab-card > .promo-log-head{flex:0 0 auto}
+  #p-promos .promo-tab-card .notif-list{flex:1 1 auto}
+
+  /* ---- настройки: карточки на всю высоту, строки распределены ---- */
+  #p-settings .settings-grid{min-height:calc(100vh - 184px);align-items:stretch}
+  #p-settings .set-card{display:flex;flex-direction:column}
+  #p-settings .set-card h3{flex:0 0 auto}
+  #p-settings .set-card .set-row{flex:1 1 auto}
+  #p-settings .set-card > .btn{margin-top:14px}
+
+  /* ---- уведомления ---- */
+  #p-notif.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-notif .notif-grid{flex:0 0 auto}
+  #p-notif .notif-list{flex:1 1 auto;border-radius:12px;background:radial-gradient(60% 70% at 50% 50%,rgba(94,161,255,.045),transparent 72%)}
+  #p-notif .notif-list > .notif-empty{flex:1 1 auto;justify-content:center;min-height:240px;border:0;background:transparent}
+
+  /* ---- рейтинг ---- */
+  #p-rating.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-rating .rating-table{flex:1 1 auto;display:flex;flex-direction:column}
+  #p-rating .rating-loading{flex:1 1 auto}
+  #p-rating .rating-empty{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center}
+  #p-rating .rating-foot{margin-top:auto}
+  #p-rating > .rating-card{flex:1 1 auto;display:flex;align-items:center;justify-content:center}
+
+  /* ---- инвентарь ---- */
+  #p-inventory.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-inventory .inv-grid{flex:1 1 auto}
+  #p-inventory .inv-grid > .empty-state{display:flex;align-items:center;justify-content:center;min-height:100%}
+
+  /* ---- контракты ---- */
+  #p-contracts.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-contracts > .card:last-child{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+  #p-contracts #con-pool{flex:1 1 auto;max-height:none !important}
+  #p-contracts #con-pool > .empty-state{display:flex;align-items:center;justify-content:center}
+
+  /* ---- колесо фортуны: на всю ширину ---- */
+  #p-wheel .wheel-hero{max-width:none}
+  #p-wheel .wheel-layout{max-width:none;grid-template-columns:minmax(0,1.1fr) minmax(380px,.9fr);align-items:stretch}
+  #p-wheel .wheel-main{justify-content:center}
+  #p-wheel .wheel-wrap{max-width:min(640px,calc(100vh - 360px))}
+  #p-wheel .wheel-side .wheel-prizes-card{flex:1 1 auto;display:flex;flex-direction:column}
+  #p-wheel .wheel-prizes{flex:1 1 auto;grid-auto-rows:1fr}
+  #p-wheel .wp-card{height:auto;min-height:58px}
+
+  /* ---- задания ---- */
+  #p-tasks.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-tasks .tasks-grid{flex:1 1 auto;align-items:stretch}
+  #p-tasks .tasks-grid > div:first-child{display:flex;flex-direction:column;min-height:0}
+  #p-tasks .task-list{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-evenly;gap:10px}
+  #p-tasks .daily-card{display:flex;flex-direction:column}
+  #p-tasks .daily-card img{flex:1 1 auto;height:auto;min-height:120px;width:100%;object-fit:contain}
+
+  /* ---- топы ---- */
+  #p-tops.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
+  #p-tops .tops-table{flex:1 1 auto;display:flex;flex-direction:column}
+  #p-tops .tops-row.head{flex:0 0 auto}
+  #p-tops .tops-row:not(.head){flex:1 1 auto;min-height:44px}
+  #p-tops .rating-loading{flex:1 1 auto}
+  #p-tops .tops-note{margin-top:auto}
+
+  /* ---- админка: замок по центру, открытая панель остаётся компактной ---- */
+  #p-admin.on:has(> .admin-lock){min-height:calc(100vh - 184px);display:flex;align-items:center;justify-content:center}
 }
 @media (min-width:1500px){
   .promo-tab-card .notif-list{grid-template-columns:repeat(auto-fill,minmax(480px,1fr))}
