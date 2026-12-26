@@ -2378,6 +2378,9 @@ body.is-browser .tb-logo{font-style:normal}
 }
 .top-notif-badge:empty{display:none}
 .top-quick.top-notif.has-unread{border-color:rgba(255,176,32,.48);color:#fff;background:linear-gradient(180deg,rgba(255,176,32,.12),rgba(255,176,32,.03))}
+.top-quick.top-promo{color:#ffe0a8;border-color:rgba(255,176,32,.34);background:linear-gradient(180deg,rgba(255,176,32,.11),rgba(255,176,32,.025))}
+.top-quick.top-promo:hover{color:#fff;border-color:rgba(255,176,32,.6);background:linear-gradient(180deg,rgba(255,176,32,.2),rgba(255,176,32,.05))}
+.top-quick.top-promo svg{fill:var(--acc);opacity:1}
 
 .notif-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 .notif-code-card{max-width:none}
@@ -2521,24 +2524,32 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .admin-banner b{font-size:12px}
 #p-admin .admin-banner span{font-size:10.5px;line-height:1.35}
 #p-admin .admin-banner > div{min-width:180px}
-#p-admin .admin-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:dense;gap:10px;align-items:stretch}
-#p-admin .admin-grid > .set-card{min-width:0;display:flex;flex-direction:column;margin:0}
-#p-admin #dev-codes-card{grid-column:span 4;order:1}
-#p-admin #dev-promo-card{grid-column:span 8;order:2}
-#p-admin #dev-players-card{grid-column:span 12;order:3}
-#p-admin .adm-c-chances{grid-column:span 6;order:4}
-#p-admin .adm-c-give{grid-column:span 6;order:5}
-#p-admin .adm-c-money{grid-column:span 3;order:6}
-#p-admin .adm-c-level{grid-column:span 3;order:7}
-#p-admin .adm-c-profile{grid-column:span 3;order:8}
-#p-admin .adm-c-import{grid-column:span 3;order:9}
-#p-admin .adm-c-cases{grid-column:span 3;order:10}
-#p-admin .adm-c-cont{grid-column:span 3;order:11}
-#p-admin .adm-c-agents{grid-column:span 3;order:12}
-#p-admin .adm-c-music{grid-column:span 3;order:13}
-#p-admin .adm-c-stk{grid-column:span 6;order:14}
-#p-admin .adm-c-service{grid-column:span 6;order:15}
-#p-admin .set-card{padding:11px 13px;border-radius:11px}
+#p-admin .adm-nav{
+  position:sticky;top:-24px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:6px 8px;margin:0 0 10px;border-radius:10px;border:1px solid var(--line);
+  background:rgba(14,18,26,.95);backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.35);
+}
+#p-admin .adm-nav-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+#p-admin .adm-nav-lbl{font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.6px;color:var(--muted2);margin:0 2px}
+#p-admin .adm-nav-chip{
+  height:24px;padding:0 8px;border-radius:7px;border:1px solid var(--line2);background:#131822;
+  color:#c6d0e0;font-size:10.5px;font-weight:800;cursor:pointer;transition:.14s;white-space:nowrap;
+}
+#p-admin .adm-nav-chip:hover{background:#1b2330;border-color:rgba(94,161,255,.45);color:#fff}
+#p-admin .adm-nav-chip.hot{border-color:rgba(255,176,32,.36);color:#ffe0a8;background:linear-gradient(180deg,rgba(255,176,32,.12),rgba(255,176,32,.03))}
+#p-admin .adm-nav-chip.hot:hover{border-color:rgba(255,176,32,.6);color:#fff}
+#p-admin .adm-nav-tour{
+  display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:8px;flex:0 0 auto;
+  border:1px solid rgba(127,178,255,.42);background:rgba(94,161,255,.13);color:#cfe0ff;
+  font-size:10.5px;font-weight:900;cursor:pointer;transition:.14s;white-space:nowrap;
+}
+#p-admin .adm-nav-tour svg{width:13px;height:13px;fill:currentColor}
+#p-admin .adm-nav-tour:hover{background:rgba(94,161,255,.24);color:#fff;border-color:rgba(127,178,255,.7)}
+
+#p-admin .admin-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+#p-admin .admin-lcol,#p-admin .admin-rcol{display:flex;flex-direction:column;gap:10px;min-width:0}
+#p-admin .admin-mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+#p-admin .admin-cols .set-card{min-width:0;padding:11px 13px;border-radius:11px;scroll-margin-top:54px}
 #p-admin .set-card h3{font-size:12.5px;margin-bottom:9px;gap:7px}
 #p-admin .set-card h3 svg{width:16px;height:16px}
 #p-admin .btn{padding:7px 12px;font-size:11.5px;border-radius:8px}
@@ -2550,12 +2561,12 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .admin-quick{margin-top:7px;gap:5px}
 #p-admin .admin-quick .btn{padding:5px 9px;font-size:10.5px;border-radius:7px}
 #p-admin .admin-luck label{font-size:10.5px}
-#p-admin .admin-chance{padding:5px 0;gap:8px;max-width:none}
-#p-admin .ch-name{flex-basis:118px;font-size:10.5px;gap:6px}
-#p-admin .admin-chance .ch-base{flex-basis:118px}
-#p-admin .admin-range{flex:1 1 220px}
-#p-admin .ch-val{flex-basis:48px;font-size:11px}
-#p-admin .admin-give-list{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:5px;max-height:200px;margin-top:7px}
+#p-admin .admin-chance{padding:5px 0;gap:6px;max-width:none}
+#p-admin .ch-name{flex:0 0 108px;font-size:10.5px;gap:6px}
+#p-admin .admin-chance .ch-base{flex:0 0 108px}
+#p-admin .admin-range{flex:1 1 140px;min-width:84px}
+#p-admin .ch-val{flex:0 0 46px;font-size:11px}
+#p-admin .admin-give-list{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:5px;max-height:188px;margin-top:7px}
 #p-admin .adm-item img{height:38px;flex-basis:38px}
 #p-admin .adm-stk img{height:42px;flex-basis:42px}
 #p-admin .admin-stat-row{margin-top:9px;padding-top:9px;gap:6px}
@@ -2568,7 +2579,7 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .adm-give-opts .select,#p-admin .adm-give-opts .admin-input{height:30px}
 #p-admin .search{height:32px !important;border-radius:8px;padding:0 10px}
 #p-admin .search input{font-size:12px}
-#p-admin .adm-import{height:64px;padding:6px 9px;font-size:10px}
+#p-admin .adm-import{height:58px;padding:6px 9px;font-size:10px}
 #p-admin .admin-lock-err{min-height:14px;margin-top:5px}
 #p-admin .dev-sub{margin:9px 0 5px;padding-top:8px;font-size:9.5px}
 #p-admin .dev-sub .btn{padding:4px 9px;font-size:9.5px;border-radius:7px}
@@ -2581,7 +2592,6 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-ctl-box{padding:8px;gap:6px;border-radius:8px}
 #p-admin .dev-give-list{max-height:170px}
 #p-admin .dev-cmds{max-height:190px}
-#p-admin .dev-promo-grid{gap:7px}
 #p-admin .dev-promo-opts{gap:7px;margin-top:7px}
 #p-admin .dev-promo-preview{margin-top:7px;padding:7px 9px}
 #p-admin .dev-idpick-btn{height:32px;padding:0 8px;font-size:10px;border-radius:7px}
@@ -2591,7 +2601,7 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-code-in{height:32px;padding:0 8px;font-size:12px}
 #p-admin #dev-codes-card .dev-code-in{flex:0 1 200px}
 #p-admin #dev-codes-card .dev-idpick{flex:1 1 190px;max-width:340px}
-#p-admin #dev-codes-card .dev-codes{flex:1;min-height:120px;max-height:300px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin #dev-codes-card .dev-codes{max-height:230px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
 #p-admin #dev-codes-card .dev-code-val{font-size:11.5px;letter-spacing:1.2px}
 #p-admin #dev-codes-card .dev-code-item{gap:6px}
 #p-admin #dev-promo-card .dev-code-in{flex:0 1 230px}
@@ -2601,7 +2611,7 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-promo-opt .select{min-width:0;width:100%}
 #p-admin .dev-promo-chk{padding-bottom:5px}
 #p-admin #dev-promo-uses-wrap{min-width:110px;max-width:150px}
-#p-admin .dev-promo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#p-admin .dev-promo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:7px}
 #p-admin .dev-promo-grid .dev-ctl-box{padding:8px}
 #p-admin .dev-promo-grid .dev-ctl-t{font-size:9.5px}
 #p-admin .dev-promo-grid .dev-promo-field .admin-input,
@@ -2614,7 +2624,7 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-promo-grid .dev-give-foot .select{min-width:120px;flex:1 1 120px;height:29px;padding:5px 7px;font-size:10px}
 #p-admin .dev-promo-grid .dev-ctl-qty{height:29px;padding:5px 6px;font-size:10.5px}
 #p-admin .dev-promo-grid .dev-ctl-note{font-size:9px}
-#p-admin #dev-promos-list{max-height:180px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin #dev-promos-list{max-height:170px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
 #p-admin .dev-promo-item{gap:6px}
 #p-admin .dev-promo-item-main{min-width:160px;gap:5px}
 #p-admin .dev-promo-item-main .dev-code-val{font-size:11.5px;letter-spacing:1.2px}
@@ -2623,27 +2633,73 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-promo-item-act .btn{padding:4px 8px;font-size:9.5px}
 #p-admin .dev-pl-cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
 #p-admin .dev-pl-col{min-width:0;display:flex;flex-direction:column}
-#p-admin #dev-players-list{max-height:340px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin #dev-players-list{max-height:300px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
 #p-admin .dev-pl-cmds .dev-sub{margin:0 0 6px;padding-top:0;border-top:0}
-#p-admin #dev-cmds-list{max-height:340px}
+#p-admin #dev-cmds-list{max-height:300px}
 #p-admin .adm-c-money .admin-row .admin-input,
 #p-admin .adm-c-level .admin-row .admin-input{min-width:60px}
-@media (max-width:1300px){
-  #p-admin .dev-promo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* подсветка перехода и обучающий тур */
+@keyframes adm-flash{
+  0%{box-shadow:0 0 0 2px rgba(94,161,255,.9),0 0 26px rgba(94,161,255,.38)}
+  100%{box-shadow:0 0 0 0 rgba(94,161,255,0),0 0 0 rgba(94,161,255,0)}
 }
-@media (max-width:1150px){
-  #p-admin .admin-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+#p-admin .set-card.adm-flash{animation:adm-flash 1.6s ease}
+body.adm-tour-on .sidebar,body.adm-tour-on .topbar{filter:brightness(.55);transition:filter .2s ease}
+#p-admin .set-card.adm-tour-target,#p-admin .adm-nav.adm-tour-target,#p-admin .admin-mini-grid.adm-tour-target{
+  position:relative;z-index:25;border-radius:12px;outline:2px solid #7fb2ff;outline-offset:2px;
+  box-shadow:0 0 0 9999px rgba(5,8,14,.74),0 0 34px rgba(94,161,255,.42) !important;
+}
+.adm-tour-catch{display:none;position:fixed;inset:0;z-index:45;background:transparent}
+.adm-tour-catch.on{display:block}
+.adm-tour{
+  display:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;
+  width:min(560px,calc(100vw - 28px));padding:13px 15px 12px;border-radius:13px;
+  background:linear-gradient(180deg,#182131,#10151f);border:1px solid #31405a;
+  box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 0 1px rgba(94,161,255,.14);
+}
+.adm-tour.on{display:block;animation:tour-in .22s ease}
+@keyframes tour-in{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+.adm-tour-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.adm-tour-step{font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.7px;color:#8fb6ff}
+.adm-tour-dots{display:flex;align-items:center;gap:4px}
+.adm-tour-dots i{width:6px;height:6px;border-radius:50%;background:#2c374a}
+.adm-tour-dots i.done{background:#4f6c98}
+.adm-tour-dots i.on{width:16px;border-radius:3px;background:var(--acc)}
+.adm-tour-title{display:block;font-size:13.5px;font-weight:900;color:#fff;margin-bottom:4px}
+.adm-tour-text{margin:0 0 11px;font-size:11.5px;line-height:1.5;font-weight:600;color:#b8c3d6}
+.adm-tour-btns{display:flex;align-items:center;gap:6px}
+.adm-tour-sp{flex:1}
+.adm-tour-btns .btn{padding:6px 12px;font-size:11px;border-radius:8px}
+.adm-tour-btns .btn:disabled{opacity:.4;cursor:not-allowed}
+@media (max-width:1300px){
+  #p-admin .admin-cols{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  #p-admin .admin-lcol,#p-admin .admin-rcol,#p-admin .admin-mini-grid{display:contents}
+  #p-admin .admin-cols .set-card{grid-column:span 3}
   #p-admin #dev-codes-card,#p-admin #dev-promo-card,#p-admin #dev-players-card,
   #p-admin .adm-c-chances,#p-admin .adm-c-give,#p-admin .adm-c-stk,#p-admin .adm-c-service{grid-column:span 6}
-  #p-admin .adm-c-money,#p-admin .adm-c-level,#p-admin .adm-c-profile,#p-admin .adm-c-import,
-  #p-admin .adm-c-cases,#p-admin .adm-c-cont,#p-admin .adm-c-agents,#p-admin .adm-c-music{grid-column:span 3}
+  #p-admin #dev-codes-card{order:1}
+  #p-admin #dev-promo-card{order:2}
+  #p-admin #dev-players-card{order:3}
+  #p-admin .adm-c-chances{order:4}
+  #p-admin .adm-c-give{order:5}
+  #p-admin .adm-c-money{order:6}
+  #p-admin .adm-c-level{order:7}
+  #p-admin .adm-c-profile{order:8}
+  #p-admin .adm-c-import{order:9}
+  #p-admin .adm-c-cases{order:10}
+  #p-admin .adm-c-cont{order:11}
+  #p-admin .adm-c-agents{order:12}
+  #p-admin .adm-c-music{order:13}
+  #p-admin .adm-c-stk{order:14}
+  #p-admin .adm-c-service{order:15}
+  #p-admin .dev-pl-cols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+}
+@media (max-width:820px){
+  #p-admin .admin-cols{grid-template-columns:1fr}
+  #p-admin .admin-cols .set-card{grid-column:1/-1 !important}
+  #p-admin .dev-promo-grid{grid-template-columns:1fr}
   #p-admin .dev-pl-cols{grid-template-columns:1fr}
   #p-admin #dev-codes-card .dev-codes{max-height:220px}
-}
-@media (max-width:760px){
-  #p-admin .admin-grid{grid-template-columns:1fr}
-  #p-admin .admin-grid > .set-card{grid-column:1/-1 !important}
-  #p-admin .dev-promo-grid{grid-template-columns:1fr}
   #p-admin .dev-idpick{min-width:0;flex:1 1 100%}
   #p-admin #dev-promo-card .dev-idpick,#p-admin #dev-codes-card .dev-idpick{max-width:none}
   #p-admin #dev-promo-card #dev-promo-note{max-width:none}

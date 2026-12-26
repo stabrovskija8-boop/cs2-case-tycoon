@@ -185,6 +185,7 @@ function go(page) {
   if (!TITLES[page]) page = 'home';
   /* ушёл с админки — панель снова под паролем; авто-проверку кода пройдём заново */
   if (page !== 'admin') {
+    if (adminTour.on) adminTourClose(false);
     adminUnlocked = false;
     adminCodeState.autoKey = '';
     adminCodeState.autoBusy = false;
@@ -8215,7 +8216,7 @@ async function devSendCommand(toId, op, payload, label) {
   return true;
 }
 
-function adminDevCardsHtml() {
+function adminDevCodesCardHtml() {
   return `
       <!-- ДОСТУПЫ И КОДЫ (только версия разработчика) -->
       <div class="set-card dev-card" id="dev-codes-card">
@@ -8240,10 +8241,11 @@ function adminDevCardsHtml() {
           <button class="btn ghost small" id="dev-codes-refresh">Обновить</button>
         </div>
         <div class="dev-codes" id="dev-codes-list"><div class="muted dev-empty">Загружаю список…</div></div>
-      </div>
+      </div>`;
+}
 
-      ${promoCardHtml()}
-
+function adminDevPlayersCardHtml() {
+  return `
       <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
       <div class="set-card dev-card" id="dev-players-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки, деньги, предметы и шансы <span class="dev-tag">DEV</span></h3>
@@ -9434,6 +9436,197 @@ function bindDevCards() {
   if (devUI.promos && !devUI.promosBusy && Date.now() - devUI.promosAt > 30000) loadDevPromos(true);
 }
 
+/* ---------- админка: быстрый переход и обучение ---------- */
+function adminNavHtml(dev) {
+  const chips = [];
+  if (dev) {
+    chips.push(['dev-codes-card', 'Коды']);
+    chips.push(['dev-promo-card', 'Промокоды']);
+    chips.push(['dev-players-card', 'Игроки']);
+  }
+  [
+    ['adm-chances', 'Шансы'], ['adm-give', 'Выдача'], ['adm-money', 'Деньги'], ['adm-level', 'Уровень'],
+    ['adm-cases', 'Кейсы'], ['adm-cont', 'Контейнеры'], ['adm-agents', 'Агенты'], ['adm-music', 'Музыка'],
+    ['adm-stk', 'Стикеры'], ['adm-profile', 'Профиль'], ['adm-import', 'Импорт'], ['adm-service', 'Сервис'],
+  ].forEach(x => chips.push(x));
+  return `<div class="adm-nav" id="adm-nav">
+    <div class="adm-nav-chips">
+      <span class="adm-nav-lbl">Перейти:</span>
+      ${chips.map(([id, label]) => `<button type="button" class="adm-nav-chip${id === 'dev-promo-card' ? ' hot' : ''}" data-adm-jump="${id}">${label}</button>`).join('')}
+    </div>
+    <button type="button" class="adm-nav-tour" id="adm-tour-start" title="Показать обучение по админке ещё раз">
+      <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm1.8-6.2l-.9.9c-.7.7-1.1 1.3-1.1 2.3h-2v-.5c0-1 .4-1.9 1.1-2.6l1.2-1.2c.4-.4.6-.9.6-1.4a2 2 0 0 0-4 0H7a4 4 0 1 1 8 0c0 .9-.4 1.7-.9 2.5z"/></svg>
+      Обучение
+    </button>
+  </div>`;
+}
+
+function bindAdminNav() {
+  const nav = document.querySelector('#p-admin #adm-nav');
+  if (!nav) return;
+  nav.querySelectorAll('[data-adm-jump]').forEach(b => {
+    b.onclick = () => {
+      if (adminTour.on) return;
+      const el = document.getElementById(b.dataset.admJump);
+      if (!el) return;
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+      el.classList.remove('adm-flash');
+      void el.offsetWidth;
+      el.classList.add('adm-flash');
+      clearTimeout(el._admFlashT);
+      el._admFlashT = setTimeout(() => el.classList.remove('adm-flash'), 1700);
+      try { Audio2.click(); } catch (e) {}
+    };
+  });
+  const tourBtn = nav.querySelector('#adm-tour-start');
+  if (tourBtn) tourBtn.onclick = () => startAdminTour();
+}
+
+const ADMIN_TOUR_KEY = 'cs2_adm_tour_v1';
+let adminTour = { on: false, i: 0, steps: [], el: null };
+let adminTourKeyBound = false;
+
+function adminTourSeen() {
+  try { return localStorage.getItem(ADMIN_TOUR_KEY) === '1'; } catch (e) { return true; }
+}
+function adminTourSetSeen() {
+  try { localStorage.setItem(ADMIN_TOUR_KEY, '1'); } catch (e) {}
+}
+
+function adminTourSteps() {
+  const dev = adminIsDev();
+  const steps = [
+    { sel: '.adm-nav', top: true, title: 'Быстрый переход', text: 'Панель сверху всегда под рукой: нажми на чип, чтобы сразу перейти к нужному разделу и подсветить его. Кнопка «Обучение» запускает этот тур заново.' },
+  ];
+  if (dev) steps.push(
+    { sel: '#dev-codes-card', title: 'Доступы и коды', text: 'Одноразовый код из 12 символов открывает игроку простую админ-панель. Укажи ID — код активируется у игрока сам, или оставь поле пустым для любого игрока.' },
+    { sel: '#dev-promo-card', title: 'Промокоды', text: 'Создавай личные и общие промокоды: награды, Gold Pass, срок действия. Для общего кода выбери «одноразовый» или «многоразовый» и число активаций. Внизу — список кодов и кто их активировал.' },
+    { sel: '#dev-players-card', title: 'Игроки и команды', text: 'Все игроки из рейтинга: открой карточку, чтобы посмотреть инвентарь, выдать или забрать деньги и предметы, настроить шансы. Здесь же — журнал команд.' },
+  );
+  steps.push(
+    { sel: '#adm-chances', title: 'Шансы, выдача и наклейки', text: 'Меняй вес редкости и удачу — эффективные проценты пересчитываются сразу. Ниже — выдача любого скина с износом и StatTrak™, ещё ниже — наклейки.' },
+    { sel: (window.matchMedia && window.matchMedia('(max-width:1300px)').matches) ? '#adm-money' : '.admin-mini-grid', title: 'Деньги, предметы и профиль', text: 'Восемь компактных карточек: баланс и уровень, имя и ID, импорт сохранения, выдача кейсов, контейнеров, агентов и музыки. Всё применяется сразу.' },
+    { sel: '#adm-service', title: 'Сервис и разблокировки', text: 'Массовые разблокировки, сброс рынка, экспорт сейва и полный сброс. Обучение можно запустить снова кнопкой «Обучение» вверху.' },
+  );
+  return steps;
+}
+
+function adminTourEnsureDom() {
+  let box = document.querySelector('#adm-tour-box');
+  if (box) return box;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="adm-tour-catch" id="adm-tour-catch"></div>
+    <div class="adm-tour" id="adm-tour-box" role="dialog" aria-modal="true" aria-labelledby="adm-tour-title">
+      <div class="adm-tour-top"><span class="adm-tour-step" id="adm-tour-step"></span><span class="adm-tour-dots" id="adm-tour-dots"></span></div>
+      <b class="adm-tour-title" id="adm-tour-title"></b>
+      <p class="adm-tour-text" id="adm-tour-text"></p>
+      <div class="adm-tour-btns">
+        <button type="button" class="btn ghost small" id="adm-tour-skip">Пропустить</button>
+        <span class="adm-tour-sp"></span>
+        <button type="button" class="btn ghost small" id="adm-tour-prev">Назад</button>
+        <button type="button" class="btn primary small" id="adm-tour-next">Далее</button>
+      </div>
+    </div>`;
+  while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
+  box = document.querySelector('#adm-tour-box');
+  box.querySelector('#adm-tour-skip').onclick = () => adminTourClose(true);
+  box.querySelector('#adm-tour-prev').onclick = () => {
+    if (adminTour.i > 0) { adminTour.i--; renderAdminTourStep(); }
+  };
+  box.querySelector('#adm-tour-next').onclick = () => {
+    if (adminTour.i >= adminTour.steps.length - 1) adminTourClose(true);
+    else { adminTour.i++; renderAdminTourStep(); }
+  };
+  if (!adminTourKeyBound) {
+    adminTourKeyBound = true;
+    document.addEventListener('keydown', e => {
+      if (!adminTour.on) return;
+      if (e.key === 'Escape') { e.preventDefault(); adminTourClose(true); }
+      else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (adminTour.i < adminTour.steps.length - 1) { adminTour.i++; renderAdminTourStep(); }
+        else adminTourClose(true);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (adminTour.i > 0) { adminTour.i--; renderAdminTourStep(); }
+      }
+    });
+  }
+  return box;
+}
+
+function startAdminTour() {
+  if (currentPage !== 'admin' || !adminHasAccess()) return;
+  const steps = adminTourSteps();
+  if (!steps.length) return;
+  adminTour.on = true;
+  adminTour.i = 0;
+  adminTour.steps = steps;
+  adminTour.el = null;
+  adminTourEnsureDom();
+  document.body.classList.add('adm-tour-on');
+  renderAdminTourStep();
+}
+
+function renderAdminTourStep() {
+  if (!adminTour.on) return;
+  const steps = adminTour.steps || [];
+  if (!steps.length) { adminTourClose(true); return; }
+  if (adminTour.i < 0) adminTour.i = 0;
+  if (adminTour.i >= steps.length) { adminTourClose(true); return; }
+  const step = steps[adminTour.i];
+  let el = document.querySelector(step.sel);
+  if (!el) {
+    /* цели нет в этой сборке — переходим к следующему шагу */
+    if (adminTour.i < steps.length - 1) { adminTour.i++; renderAdminTourStep(); }
+    else adminTourClose(true);
+    return;
+  }
+  if (adminTour.el && adminTour.el !== el) adminTour.el.classList.remove('adm-tour-target');
+  adminTour.el = el;
+  el.classList.remove('adm-flash');
+  el.classList.add('adm-tour-target');
+  const content = document.querySelector('#content');
+  if (step.top && content) {
+    try { content.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { content.scrollTop = 0; }
+  } else {
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+  }
+  const box = document.querySelector('#adm-tour-box');
+  if (!box) return;
+  box.classList.add('on');
+  const catchEl = document.querySelector('#adm-tour-catch');
+  if (catchEl) catchEl.classList.add('on');
+  const stepEl = box.querySelector('#adm-tour-step');
+  const dotsEl = box.querySelector('#adm-tour-dots');
+  const titleEl = box.querySelector('#adm-tour-title');
+  const textEl = box.querySelector('#adm-tour-text');
+  const prevBtn = box.querySelector('#adm-tour-prev');
+  const nextBtn = box.querySelector('#adm-tour-next');
+  if (stepEl) stepEl.textContent = `Шаг ${adminTour.i + 1} из ${steps.length}`;
+  if (dotsEl) dotsEl.innerHTML = steps.map((_, k) => `<i class="${k === adminTour.i ? 'on' : (k < adminTour.i ? 'done' : '')}"></i>`).join('');
+  if (titleEl) titleEl.textContent = step.title;
+  if (textEl) textEl.innerHTML = step.text;
+  if (prevBtn) prevBtn.disabled = adminTour.i === 0;
+  if (nextBtn) nextBtn.textContent = adminTour.i === steps.length - 1 ? 'Готово' : 'Далее';
+}
+
+function adminTourClose(save) {
+  if (adminTour.el) {
+    try { adminTour.el.classList.remove('adm-tour-target'); } catch (e) {}
+  }
+  adminTour.el = null;
+  adminTour.on = false;
+  adminTour.i = 0;
+  adminTour.steps = [];
+  document.body.classList.remove('adm-tour-on');
+  const box = document.querySelector('#adm-tour-box');
+  if (box) box.classList.remove('on');
+  const catchEl = document.querySelector('#adm-tour-catch');
+  if (catchEl) catchEl.classList.remove('on');
+  if (save) adminTourSetSeen();
+}
+
 function renderAdmin() {
   const box = document.querySelector('#p-admin');
   if (!box) return;
@@ -9441,6 +9634,7 @@ function renderAdmin() {
   const dev = adminIsDev();
   /* гейт: у разработчика — пароль, у игрока — одноразовый код от разработчика */
   if (!adminHasAccess()) {
+    if (adminTour.on) adminTourClose(false);
     if (dev) {
       box.innerHTML = adminLockHtml();
       bindAdminLock();
@@ -9481,224 +9675,229 @@ function renderAdmin() {
 
   box.innerHTML = `
     ${banner}
+    ${adminNavHtml(dev)}
 
-    <div class="admin-grid">
-      ${dev ? adminDevCardsHtml() : ''}
-      <!-- ДЕНЬГИ -->
-      <div class="set-card adm-c-money">
-        <h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>Деньги</h3>
-        <div class="admin-balance">${fmtMoney(st.money)}</div>
-        <div class="admin-row">
-          <input class="admin-input" id="adm-money-in" type="number" placeholder="Сумма" value="100000">
-          <button class="btn primary" id="adm-money-add">+ Добавить</button>
-        </div>
-        <div class="admin-quick">
-          ${[10000, 100000, 1000000, 10000000].map(v => `<button class="btn ghost" data-money="${v}">+${fmtShort(v)}</button>`).join('')}
-        </div>
-        <div class="admin-row" style="margin-top:8px">
-          <button class="btn ghost full" data-money="set">Установить баланс</button>
-          <button class="btn ghost full" id="adm-money-zero" style="color:var(--red)">Обнулить</button>
-        </div>
+    <div class="admin-cols">
+      <div class="admin-lcol">
+        ${dev ? adminDevCodesCardHtml() : ''}
+        ${dev ? adminDevPlayersCardHtml() : ''}
+        <!-- ШАНСЫ -->
+              <div class="set-card adm-c-chances" id="adm-chances">
+                <h3><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Шансы выпадения</h3>
+                <p class="muted adm-ch-desc">Вес редкости в процентах (0–100). Веса нормализуются по пулу кейса: эффективный шанс = вес / сумма весов. Если у редкости вес <b>100</b> — остальные обнуляются, и она падает гарантированно (100%).</p>
+                ${ADMIN_RARITIES.map(([r, name]) => {
+                  const rr = rarityOf(r);
+                  const val = adminChanceVal(r);
+                  const fill = clamp(val, 0, 100);
+                  return `<div class="admin-chance" style="--c:${rr.color}">
+                    <div class="ch-name"><i style="background:${rr.color}"></i>${name}</div>
+                    <div class="ch-base">вес <input class="admin-input adm-ch-num" type="number" min="0" max="100" step="0.1" value="${adminFmtW(val)}" data-chance="${r}"> %</div>
+                    <input class="admin-range" type="range" min="0" max="100" step="0.1" value="${fill}" data-chance-range="${r}" style="--fill:${fill}%">
+                    <div class="ch-val" id="chv-${r}">${adminFmtPct(eff[r] || 0)}%</div>
+                  </div>`;
+                }).join('')}
+                <div class="adm-ch-sumline">
+                  <span>Сумма весов: <b id="adm-ch-sum">${chSum.toFixed(1)}%</b></span>
+                  <span class="muted" id="adm-ch-note">${Math.abs(chSum - 100) < 0.05 ? 'Сумма 100% — шансы как указаны' : (chSum > 0 ? 'Веса нормализуются: эффективный % = вес / сумма' : 'Все веса 0 — вернутся честные шансы Valve')}</span>
+                </div>
+                <div class="admin-row" style="margin-top:12px">
+                  <div class="admin-luck">
+                    <label>Удача (шанс на самый редкий дроп)</label>
+                    <input class="admin-range" type="range" min="0" max="100" step="1" value="${ad.luck || 0}" id="adm-luck" style="--fill:${ad.luck || 0}%">
+                    <b id="adm-luck-v">${ad.luck || 0}%</b>
+                  </div>
+                </div>
+                <div class="admin-quick" style="margin-top:10px">
+                  <button class="btn ghost" id="adm-chance-reset">Сброс (Valve)</button>
+                  <button class="btn ghost" id="adm-chance-even">Поровну (по 20%)</button>
+                  <button class="btn ghost" id="adm-chance-guarantee">100% особо редкий</button>
+                </div>
+              </div>
+        <!-- ВЫДАЧА СКИНА -->
+              <div class="set-card adm-c-give" id="adm-give">
+                <h3><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Выдать скин</h3>
+                <p class="muted" style="font-size:11.5px;margin-bottom:10px">Любой скин, нож или перчатка — сразу в инвентарь. Можно задать износ, StatTrak™, шаблон и float; пустые поля заполнятся случайно.</p>
+                <div class="adm-give-opts">
+                  <label>Износ
+                    <select class="select" id="adm-give-wear">
+                      ${G.data.wear.map(w => `<option value="${w.code}" ${w.code === 'FT' ? 'selected' : ''}>${w.short} · ${w.ru}</option>`).join('')}
+                    </select>
+                  </label>
+                  <label class="adm-chk"><input type="checkbox" id="adm-give-st"> StatTrak™</label>
+                  <label>Шаблон 0–999
+                    <input class="admin-input" id="adm-give-pat" type="number" min="0" max="999" step="1" placeholder="авто">
+                  </label>
+                  <label>Float 0–1
+                    <input class="admin-input" id="adm-give-flt" type="number" min="0" max="1" step="0.000001" placeholder="авто">
+                  </label>
+                </div>
+                <div class="search" style="height:36px">
+                  <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+                  <input id="adm-give-q" placeholder="AK-47, Karambit, Gloves...">
+                </div>
+                <div class="admin-give-list" id="adm-give-list"></div>
+              </div>
+        <!-- НАКЛЕЙКИ -->
+              <div class="set-card adm-c-stk" id="adm-stk">
+                <h3><svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-3 8.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1 5 0zM6 18l3.5-4.5 2.5 3 1.5-1.8L17 18z"/></svg>Наклейки</h3>
+                <div class="admin-quick">
+                  <button class="btn ghost" data-stk-give="1">5 случайных</button>
+                  <button class="btn ghost" data-stk-give="4">20 случайных</button>
+                  <button class="btn ghost" id="adm-stk-rich">Топ-10 самых дорогих</button>
+                </div>
+                <div class="search" style="height:36px;margin-top:10px">
+                  <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+                  <input id="adm-stk-q" placeholder="Название наклейки">
+                </div>
+                <div class="admin-give-list" id="adm-stk-list"></div>
+              </div>
       </div>
-
-      <!-- УРОВЕНЬ -->
-      <div class="set-card adm-c-level">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>Уровень и опыт</h3>
-        <div class="admin-balance" style="font-size:20px">Уровень ${st.level} <span class="muted" style="font-size:12px">· ${fmt(st.xp)} / ${fmt(xpNeed(st.level))} XP</span></div>
-        <div class="admin-row">
-          <input class="admin-input" id="adm-level-in" type="number" placeholder="Уровень" value="${st.level + 10}">
-          <button class="btn primary" id="adm-level-set">Задать</button>
+      <div class="admin-rcol">
+        ${dev ? promoCardHtml() : ''}
+        <div class="admin-mini-grid">
+          <!-- ДЕНЬГИ -->
+                <div class="set-card adm-c-money" id="adm-money">
+                  <h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>Деньги</h3>
+                  <div class="admin-balance">${fmtMoney(st.money)}</div>
+                  <div class="admin-row">
+                    <input class="admin-input" id="adm-money-in" type="number" placeholder="Сумма" value="100000">
+                    <button class="btn primary" id="adm-money-add">+ Добавить</button>
+                  </div>
+                  <div class="admin-quick">
+                    ${[10000, 100000, 1000000, 10000000].map(v => `<button class="btn ghost" data-money="${v}">+${fmtShort(v)}</button>`).join('')}
+                  </div>
+                  <div class="admin-row" style="margin-top:8px">
+                    <button class="btn ghost full" data-money="set">Установить баланс</button>
+                    <button class="btn ghost full" id="adm-money-zero" style="color:var(--red)">Обнулить</button>
+                  </div>
+                </div>
+          <!-- УРОВЕНЬ -->
+                <div class="set-card adm-c-level" id="adm-level">
+                  <h3><svg viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>Уровень и опыт</h3>
+                  <div class="admin-balance" style="font-size:20px">Уровень ${st.level} <span class="muted" style="font-size:12px">· ${fmt(st.xp)} / ${fmt(xpNeed(st.level))} XP</span></div>
+                  <div class="admin-row">
+                    <input class="admin-input" id="adm-level-in" type="number" placeholder="Уровень" value="${st.level + 10}">
+                    <button class="btn primary" id="adm-level-set">Задать</button>
+                  </div>
+                  <div class="admin-quick">
+                    ${[10, 25, 50, 100].map(l => `<button class="btn ghost" data-levelup="${l}">+${l} ур.</button>`).join('')}
+                  </div>
+                </div>
+          <!-- ПРОФИЛЬ -->
+                <div class="set-card adm-c-profile" id="adm-profile">
+                  <h3><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Профиль и ID</h3>
+                  <div class="admin-row">
+                    <input class="admin-input" id="adm-name-in" maxlength="18" placeholder="Имя" value="${adminEsc(st.profile.name)}">
+                    <button class="btn primary" id="adm-name-set">Имя</button>
+                  </div>
+                  <div class="adm-id-box">
+                    <span class="muted">Номер игрока</span>
+                    <b id="adm-id-val">${st.playerId}</b>
+                  </div>
+                  <div class="admin-quick">
+                    <button class="btn ghost" id="adm-id-copy">Скопировать ID</button>
+                  </div>
+                  ${dev ? `<div class="admin-row" style="margin-top:8px">
+                    <input class="admin-input" id="adm-id-new" maxlength="6" inputmode="numeric" placeholder="Новый ID — 6 цифр" autocomplete="off" spellcheck="false">
+                    <button class="btn primary" id="adm-id-set">Установить ID</button>
+                  </div>
+                  <p class="muted" style="font-size:11.5px;margin-top:8px">Только версия разработчика: номер можно изменить вручную (например, <b>000001</b>). Прогресс сохранится, рейтинг перепубликуется с новым ID.</p>`
+                  : `<p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>`}
+                </div>
+          <!-- ИМПОРТ -->
+                <div class="set-card adm-c-import" id="adm-import">
+                  <h3><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Импорт сохранения</h3>
+                  <p class="muted" style="font-size:11.5px;margin-bottom:10px">Вставь JSON сейва (например, из экспорта) или выбери файл. Текущий прогресс будет заменён.</p>
+                  <textarea class="admin-input adm-import" id="adm-import-text" placeholder='{"version":5, ...}'></textarea>
+                  <div class="admin-row" style="margin-top:10px">
+                    <button class="btn primary" id="adm-import-go">Импортировать</button>
+                    <label class="btn ghost adm-file-btn">Выбрать файл<input type="file" id="adm-import-file" accept=".json,application/json" hidden></label>
+                  </div>
+                </div>
+          <!-- КЕЙСЫ И КЛЮЧИ -->
+                <div class="set-card adm-c-cases" id="adm-cases">
+                  <h3><svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6z"/></svg>Кейсы и ключи</h3>
+                  <div class="admin-col">
+                    <select class="select" id="adm-case-sel">${caseOpts}</select>
+                    <div class="admin-row">
+                      <input class="admin-input" id="adm-case-qty" type="number" min="1" max="999" value="10">
+                      <button class="btn primary" id="adm-case-give">Выдать кейсы</button>
+                      <button class="btn ghost" id="adm-key-give">Выдать ключи</button>
+                    </div>
+                  </div>
+                  <p class="muted adm-mini">Склад кейсов: <b id="adm-case-have">${st.caseStock ? Object.values(st.caseStock).reduce((a, b) => a + b, 0) : 0}</b> шт. · ключей: <b>${st.keyStock ? Object.values(st.keyStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
+                </div>
+          <!-- КОНТЕЙНЕРЫ -->
+                <div class="set-card adm-c-cont" id="adm-cont">
+                  <h3><svg viewBox="0 0 24 24"><path d="M7.5 2A5.5 5.5 0 0 0 2 7.5v9A5.5 5.5 0 0 0 7.5 22h9a5.5 5.5 0 0 0 5.5-5.5v-9A5.5 5.5 0 0 0 16.5 2h-9zm0 2h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z"/></svg>Контейнеры</h3>
+                  <div class="admin-col">
+                    <select class="select" id="adm-cont-sel">${contOpts}</select>
+                    <div class="admin-row">
+                      <input class="admin-input" id="adm-cont-qty" type="number" min="1" max="999" value="5">
+                      <button class="btn primary" id="adm-cont-give">Выдать</button>
+                    </div>
+                  </div>
+                  <p class="muted adm-mini">В запасе: <b>${st.capsuleStock ? Object.values(st.capsuleStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
+                </div>
+          <!-- АГЕНТЫ -->
+                <div class="set-card adm-c-agents" id="adm-agents">
+                  <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z"/></svg>Агенты</h3>
+                  <div class="admin-col">
+                    <select class="select" id="adm-agent-sel">${agentOpts}</select>
+                    <div class="admin-row">
+                      <input class="admin-input" id="adm-agent-qty" type="number" min="1" max="99" value="1">
+                      <button class="btn primary" id="adm-agent-give">Выдать</button>
+                    </div>
+                  </div>
+                </div>
+          <!-- МУЗЫКА -->
+                <div class="set-card adm-c-music" id="adm-music">
+                  <h3><svg viewBox="0 0 24 24"><path d="M12 3v10.6a3.4 3.4 0 1 0 2 3.1V7h5V3h-7z"/></svg>Музыка</h3>
+                  <div class="admin-col">
+                    <select class="select" id="adm-music-sel">${musicOpts}</select>
+                    <div class="admin-row">
+                      <input class="admin-input" id="adm-music-qty" type="number" min="1" max="99" value="1">
+                      <button class="btn primary" id="adm-music-give">Выдать</button>
+                    </div>
+                  </div>
+                </div>
         </div>
-        <div class="admin-quick">
-          ${[10, 25, 50, 100].map(l => `<button class="btn ghost" data-levelup="${l}">+${l} ур.</button>`).join('')}
-        </div>
+        <!-- СЕРВИС -->
+              <div class="set-card adm-c-service" id="adm-service">
+                <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>Сервис и разблокировки</h3>
+                <div class="admin-quick">
+                  <button class="btn ghost" id="adm-cases-all">Все кейсы по 10 шт.</button>
+                  <button class="btn ghost" id="adm-tasks-done">Выполнить все задания</button>
+                  <button class="btn ghost" id="adm-wheel-reset">Сбросить Фортуну</button>
+                  <button class="btn ghost" id="adm-unlock-ach">Все достижения</button>
+                  <button class="btn ghost" id="adm-unlock-medals">Все медали</button>
+                  <button class="btn ghost" id="adm-unlock-cos">Все обои и рамки</button>
+                  <button class="btn ghost" id="adm-market-reset">Сбросить рынок</button>
+                  <button class="btn ghost" id="adm-orders-clear">Отменить заявки</button>
+                  <button class="btn ghost" id="adm-export">Экспорт сейва</button>
+                  <button class="btn ghost" id="adm-reset" style="color:var(--red)">Полный сброс</button>
+                </div>
+                <div class="admin-stat-row">
+                  <div><span>Открыто кейсов</span><b>${fmt(st.stats.opened)}</b></div>
+                  <div><span>Скинов</span><b>${fmt(invCount())}</b></div>
+                  <div><span>Наклеек</span><b>${fmt(stickerInvCount())}</b></div>
+                  <div><span>Стоимость</span><b class="gold">${fmtMoney(invValue() + stickerInvValue())}</b></div>
+                </div>
+              </div>
       </div>
-
-      <!-- ШАНСЫ -->
-      <div class="set-card adm-c-chances">
-        <h3><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Шансы выпадения</h3>
-        <p class="muted adm-ch-desc">Вес редкости в процентах (0–100). Веса нормализуются по пулу кейса: эффективный шанс = вес / сумма весов. Если у редкости вес <b>100</b> — остальные обнуляются, и она падает гарантированно (100%).</p>
-        ${ADMIN_RARITIES.map(([r, name]) => {
-          const rr = rarityOf(r);
-          const val = adminChanceVal(r);
-          const fill = clamp(val, 0, 100);
-          return `<div class="admin-chance" style="--c:${rr.color}">
-            <div class="ch-name"><i style="background:${rr.color}"></i>${name}</div>
-            <div class="ch-base">вес <input class="admin-input adm-ch-num" type="number" min="0" max="100" step="0.1" value="${adminFmtW(val)}" data-chance="${r}"> %</div>
-            <input class="admin-range" type="range" min="0" max="100" step="0.1" value="${fill}" data-chance-range="${r}" style="--fill:${fill}%">
-            <div class="ch-val" id="chv-${r}">${adminFmtPct(eff[r] || 0)}%</div>
-          </div>`;
-        }).join('')}
-        <div class="adm-ch-sumline">
-          <span>Сумма весов: <b id="adm-ch-sum">${chSum.toFixed(1)}%</b></span>
-          <span class="muted" id="adm-ch-note">${Math.abs(chSum - 100) < 0.05 ? 'Сумма 100% — шансы как указаны' : (chSum > 0 ? 'Веса нормализуются: эффективный % = вес / сумма' : 'Все веса 0 — вернутся честные шансы Valve')}</span>
-        </div>
-        <div class="admin-row" style="margin-top:12px">
-          <div class="admin-luck">
-            <label>Удача (шанс на самый редкий дроп)</label>
-            <input class="admin-range" type="range" min="0" max="100" step="1" value="${ad.luck || 0}" id="adm-luck" style="--fill:${ad.luck || 0}%">
-            <b id="adm-luck-v">${ad.luck || 0}%</b>
-          </div>
-        </div>
-        <div class="admin-quick" style="margin-top:10px">
-          <button class="btn ghost" id="adm-chance-reset">Сброс (Valve)</button>
-          <button class="btn ghost" id="adm-chance-even">Поровну (по 20%)</button>
-          <button class="btn ghost" id="adm-chance-guarantee">100% особо редкий</button>
-        </div>
-      </div>
-
-      <!-- ВЫДАЧА СКИНА -->
-      <div class="set-card adm-c-give">
-        <h3><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Выдать скин</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Любой скин, нож или перчатка — сразу в инвентарь. Можно задать износ, StatTrak™, шаблон и float; пустые поля заполнятся случайно.</p>
-        <div class="adm-give-opts">
-          <label>Износ
-            <select class="select" id="adm-give-wear">
-              ${G.data.wear.map(w => `<option value="${w.code}" ${w.code === 'FT' ? 'selected' : ''}>${w.short} · ${w.ru}</option>`).join('')}
-            </select>
-          </label>
-          <label class="adm-chk"><input type="checkbox" id="adm-give-st"> StatTrak™</label>
-          <label>Шаблон 0–999
-            <input class="admin-input" id="adm-give-pat" type="number" min="0" max="999" step="1" placeholder="авто">
-          </label>
-          <label>Float 0–1
-            <input class="admin-input" id="adm-give-flt" type="number" min="0" max="1" step="0.000001" placeholder="авто">
-          </label>
-        </div>
-        <div class="search" style="height:36px">
-          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
-          <input id="adm-give-q" placeholder="AK-47, Karambit, Gloves...">
-        </div>
-        <div class="admin-give-list" id="adm-give-list"></div>
-      </div>
-
-      <!-- КЕЙСЫ И КЛЮЧИ -->
-      <div class="set-card adm-c-cases">
-        <h3><svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6z"/></svg>Кейсы и ключи</h3>
-        <div class="admin-col">
-          <select class="select" id="adm-case-sel">${caseOpts}</select>
-          <div class="admin-row">
-            <input class="admin-input" id="adm-case-qty" type="number" min="1" max="999" value="10">
-            <button class="btn primary" id="adm-case-give">Выдать кейсы</button>
-            <button class="btn ghost" id="adm-key-give">Выдать ключи</button>
-          </div>
-        </div>
-        <p class="muted adm-mini">Склад кейсов: <b id="adm-case-have">${st.caseStock ? Object.values(st.caseStock).reduce((a, b) => a + b, 0) : 0}</b> шт. · ключей: <b>${st.keyStock ? Object.values(st.keyStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
-      </div>
-
-      <!-- КОНТЕЙНЕРЫ -->
-      <div class="set-card adm-c-cont">
-        <h3><svg viewBox="0 0 24 24"><path d="M7.5 2A5.5 5.5 0 0 0 2 7.5v9A5.5 5.5 0 0 0 7.5 22h9a5.5 5.5 0 0 0 5.5-5.5v-9A5.5 5.5 0 0 0 16.5 2h-9zm0 2h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z"/></svg>Контейнеры</h3>
-        <div class="admin-col">
-          <select class="select" id="adm-cont-sel">${contOpts}</select>
-          <div class="admin-row">
-            <input class="admin-input" id="adm-cont-qty" type="number" min="1" max="999" value="5">
-            <button class="btn primary" id="adm-cont-give">Выдать</button>
-          </div>
-        </div>
-        <p class="muted adm-mini">В запасе: <b>${st.capsuleStock ? Object.values(st.capsuleStock).reduce((a, b) => a + b, 0) : 0}</b> шт.</p>
-      </div>
-
-      <!-- АГЕНТЫ -->
-      <div class="set-card adm-c-agents">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z"/></svg>Агенты</h3>
-        <div class="admin-col">
-          <select class="select" id="adm-agent-sel">${agentOpts}</select>
-          <div class="admin-row">
-            <input class="admin-input" id="adm-agent-qty" type="number" min="1" max="99" value="1">
-            <button class="btn primary" id="adm-agent-give">Выдать</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- МУЗЫКА -->
-      <div class="set-card adm-c-music">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 3v10.6a3.4 3.4 0 1 0 2 3.1V7h5V3h-7z"/></svg>Музыка</h3>
-        <div class="admin-col">
-          <select class="select" id="adm-music-sel">${musicOpts}</select>
-          <div class="admin-row">
-            <input class="admin-input" id="adm-music-qty" type="number" min="1" max="99" value="1">
-            <button class="btn primary" id="adm-music-give">Выдать</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- НАКЛЕЙКИ -->
-      <div class="set-card adm-c-stk">
-        <h3><svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-3 8.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1 5 0zM6 18l3.5-4.5 2.5 3 1.5-1.8L17 18z"/></svg>Наклейки</h3>
-        <div class="admin-quick">
-          <button class="btn ghost" data-stk-give="1">5 случайных</button>
-          <button class="btn ghost" data-stk-give="4">20 случайных</button>
-          <button class="btn ghost" id="adm-stk-rich">Топ-10 самых дорогих</button>
-        </div>
-        <div class="search" style="height:36px;margin-top:10px">
-          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
-          <input id="adm-stk-q" placeholder="Название наклейки">
-        </div>
-        <div class="admin-give-list" id="adm-stk-list"></div>
-      </div>
-
-      <!-- ПРОФИЛЬ -->
-      <div class="set-card adm-c-profile">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Профиль и ID</h3>
-        <div class="admin-row">
-          <input class="admin-input" id="adm-name-in" maxlength="18" placeholder="Имя" value="${adminEsc(st.profile.name)}">
-          <button class="btn primary" id="adm-name-set">Имя</button>
-        </div>
-        <div class="adm-id-box">
-          <span class="muted">Номер игрока</span>
-          <b id="adm-id-val">${st.playerId}</b>
-        </div>
-        <div class="admin-quick">
-          <button class="btn ghost" id="adm-id-copy">Скопировать ID</button>
-        </div>
-        ${dev ? `<div class="admin-row" style="margin-top:8px">
-          <input class="admin-input" id="adm-id-new" maxlength="6" inputmode="numeric" placeholder="Новый ID — 6 цифр" autocomplete="off" spellcheck="false">
-          <button class="btn primary" id="adm-id-set">Установить ID</button>
-        </div>
-        <p class="muted" style="font-size:11.5px;margin-top:8px">Только версия разработчика: номер можно изменить вручную (например, <b>000001</b>). Прогресс сохранится, рейтинг перепубликуется с новым ID.</p>`
-        : `<p class="muted" style="font-size:11.5px;margin-top:8px">Номер выдаётся один раз и не меняется. Новый номер — только у нового аккаунта (полный сброс).</p>`}
-      </div>
-
-      <!-- ИМПОРТ -->
-      <div class="set-card adm-c-import">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Импорт сохранения</h3>
-        <p class="muted" style="font-size:11.5px;margin-bottom:10px">Вставь JSON сейва (например, из экспорта) или выбери файл. Текущий прогресс будет заменён.</p>
-        <textarea class="admin-input adm-import" id="adm-import-text" placeholder='{"version":5, ...}'></textarea>
-        <div class="admin-row" style="margin-top:10px">
-          <button class="btn primary" id="adm-import-go">Импортировать</button>
-          <label class="btn ghost adm-file-btn">Выбрать файл<input type="file" id="adm-import-file" accept=".json,application/json" hidden></label>
-        </div>
-      </div>
-
-      <!-- СЕРВИС -->
-      <div class="set-card adm-c-service">
-        <h3><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>Сервис и разблокировки</h3>
-        <div class="admin-quick">
-          <button class="btn ghost" id="adm-cases-all">Все кейсы по 10 шт.</button>
-          <button class="btn ghost" id="adm-tasks-done">Выполнить все задания</button>
-          <button class="btn ghost" id="adm-wheel-reset">Сбросить Фортуну</button>
-          <button class="btn ghost" id="adm-unlock-ach">Все достижения</button>
-          <button class="btn ghost" id="adm-unlock-medals">Все медали</button>
-          <button class="btn ghost" id="adm-unlock-cos">Все обои и рамки</button>
-          <button class="btn ghost" id="adm-market-reset">Сбросить рынок</button>
-          <button class="btn ghost" id="adm-orders-clear">Отменить заявки</button>
-          <button class="btn ghost" id="adm-export">Экспорт сейва</button>
-          <button class="btn ghost" id="adm-reset" style="color:var(--red)">Полный сброс</button>
-        </div>
-        <div class="admin-stat-row">
-          <div><span>Открыто кейсов</span><b>${fmt(st.stats.opened)}</b></div>
-          <div><span>Скинов</span><b>${fmt(invCount())}</b></div>
-          <div><span>Наклеек</span><b>${fmt(stickerInvCount())}</b></div>
-          <div><span>Стоимость</span><b class="gold">${fmtMoney(invValue() + stickerInvValue())}</b></div>
-        </div>
-      </div>
-    </div>
-  `;
+    </div>`;
 
   bindAdmin();
   renderAdminGiveList('');
   renderAdminStickerList('');
+  bindAdminNav();
+  if (adminTour.on) {
+    renderAdminTourStep();
+  } else if (!adminTourSeen()) {
+    setTimeout(() => {
+      if (currentPage === 'admin' && adminHasAccess() && !adminTour.on && !adminTourSeen() && document.querySelector('#p-admin .admin-cols')) startAdminTour();
+    }, 450);
+  }
 }
 
 function adminUpdateChancesUI() {
