@@ -287,6 +287,7 @@ function newState() {
     },
     tasks: null,
     bp: { claimed: {}, premium: false },   // батл-пасс: забранные уровни и платный трек
+    advent: { claimed: {} },               // новогодний адвент-календарь: забранные дни
     lastWheel: 0,
     lastDaily: 0,
     dailyCase: '',        // дата последнего ежедневного кейса за вход
@@ -431,6 +432,8 @@ function mergeSave(s, defaults) {
   if (!out.bp || typeof out.bp !== 'object') out.bp = { claimed: {}, premium: false };
   if (!out.bp.claimed || typeof out.bp.claimed !== 'object') out.bp.claimed = {};
   if (typeof out.bp.premium !== 'boolean') out.bp.premium = false;
+  if (!out.advent || typeof out.advent !== 'object') out.advent = { claimed: {} };
+  if (!out.advent.claimed || typeof out.advent.claimed !== 'object') out.advent.claimed = {};
   if (!Array.isArray(out.notifications)) out.notifications = [];
   if (!out.usedPromos || typeof out.usedPromos !== 'object') out.usedPromos = {};
   if (!out.promosSeen || typeof out.promosSeen !== 'object') out.promosSeen = {};

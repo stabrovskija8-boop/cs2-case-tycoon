@@ -189,6 +189,7 @@
   P.renderProfile();
   P.updateHeaderStats();
   P.updateNavBadges();
+  try { P.initNY(); } catch (e) {}
   P.go('home');
   try { P.syncBlockScreen(); } catch (e) {}
   try { P.consumeDevOnce(); } catch (e) {}

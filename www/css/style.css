@@ -852,17 +852,20 @@ body.is-fullscreen .titlebar:hover{opacity:1}
 .upg-bar-wrap{display:flex;justify-content:center;align-items:center;padding:0;flex:0 0 auto}
 .ugage{position:relative;width:222px;height:222px;max-width:100%}
 .ugage-svg{width:100%;height:100%;display:block;overflow:visible}
-.ug-track{fill:none;stroke:#1d242e;stroke-width:24;stroke-linecap:round}
+.ug-outer{fill:rgba(8,11,16,.5);stroke:rgba(255,255,255,.05);stroke-width:1.5}
+.ug-track{fill:none;stroke:#1d242e;stroke-width:22;stroke-linecap:round}
 .ug-inner{fill:none;stroke:#0a0d11;stroke-width:1}
-.ug-filln{fill:none;stroke:url(#ug-grad);stroke-width:24;stroke-linecap:round;filter:url(#ug-glow)}
-.ug-lose{fill:none;stroke:#63232c;stroke-width:24;stroke-linecap:round}
+.ug-filln{fill:none;stroke:url(#ug-grad);stroke-width:22;stroke-linecap:round;filter:url(#ug-glow);transition:opacity .2s}
+.ug-lose{fill:none;stroke:#63232c;stroke-width:22;stroke-linecap:round;transition:opacity .2s}
 .ugage.off .ug-filln{opacity:.28}
 .ug-tick{stroke:rgba(255,255,255,.16);stroke-width:2;stroke-linecap:round}
 .ug-tick.major{stroke:rgba(255,255,255,.34);stroke-width:2.5}
-.ug-edge{stroke:rgba(255,255,255,.55);stroke-width:2;stroke-dasharray:4 4}
+.ug-edge{stroke:rgba(255,255,255,.65);stroke-width:2;stroke-dasharray:4 4;transition:opacity .2s}
+.ug-disc{fill:rgba(9,12,17,.88);stroke:rgba(255,255,255,.07);stroke-width:1.5}
+.ug-snow line{stroke:rgba(130,195,255,.2);stroke-width:2.2;stroke-linecap:round}
 
-/* стрелка */
-.ug-needle-line{stroke:#fff;stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 0 8px rgba(255,255,255,.5))}
+/* стрелка-маркер */
+.ug-needle-line{stroke:#fff;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 8px rgba(255,255,255,.5))}
 .ug-needle-tip{fill:#fff;filter:drop-shadow(0 0 10px rgba(255,255,255,.85))}
 .ug-hub{fill:#131820;stroke:#2a3442;stroke-width:3}
 .ug-hub-dot{fill:var(--acc)}
@@ -871,7 +874,7 @@ body.is-fullscreen .titlebar:hover{opacity:1}
 .ugage.hit-lose .ug-needle-line{stroke:#e43f4f;filter:drop-shadow(0 0 12px rgba(228,63,79,.9))}
 .ugage.hit-lose .ug-needle-tip{fill:#e43f4f}
 .ugage.hit-win .ug-filln{filter:none}
-.ugage-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;pointer-events:none;padding-bottom:6px}
+.ugage-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;pointer-events:none;padding-bottom:0}
 .ug-chev svg{width:54px;height:54px;display:block;filter:drop-shadow(0 0 16px rgba(255,255,255,.35))}
 .ug-chev path{fill:none;stroke:#fff;stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round}
 .ugage.hit-lose .ug-chev path{stroke:#e43f4f;filter:drop-shadow(0 0 16px rgba(228,63,79,.8))}
