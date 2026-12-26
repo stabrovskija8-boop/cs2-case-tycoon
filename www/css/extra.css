@@ -2883,7 +2883,7 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 
   /* ---- инвентарь ---- */
   #p-inventory.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
-  #p-inventory .inv-grid{flex:1 1 auto}
+  #p-inventory .inv-grid{flex:1 1 auto;align-content:start}
   #p-inventory .inv-grid > .empty-state{display:flex;align-items:center;justify-content:center;min-height:100%}
 
   /* ---- контракты: без растягивания карточек, чуть крупнее плитки и кнопки ---- */
