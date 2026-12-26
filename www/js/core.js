@@ -253,7 +253,7 @@ function newState() {
     stickerInv: {},       // stickerId -> count
     miscInv: {},          // граффити/нашивки/брелоки/значки: id -> count
     applied: {},          // key предмета -> [{ id, x, y, rot }]
-    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: DEFAULT_ADMIN_HASH, granted: null },
+    admin: { chances: {}, chancesV: 2, freeOpen: false, luck: 0, passHash: DEFAULT_ADMIN_HASH, granted: null, blocked: null },
     floats: {},           // key -> float (для экземпляров, опционально)
     caseStock: {},        // caseId -> count
     keyStock: {},         // caseId -> count
@@ -304,6 +304,7 @@ function newState() {
     notifications: [],    // уведомления: промокоды и подарки администратора
     usedPromos: {},       // code -> timestamp (активированные промокоды)
     promosSeen: {},       // code -> timestamp (о каких промокодах уже уведомили)
+    promoLog: {},         // code -> { at, parts, source } — история ввода и полученных наград
   };
 }
 
@@ -347,11 +348,13 @@ function mergeSave(s, defaults) {
     out.playerId = genPlayerId();
   }
   if (!out.admin.passHash) out.admin.passHash = DEFAULT_ADMIN_HASH;
-  /* доступ к админке по одноразовому коду (простая сборка): код и время активации */
-  if (out.admin.granted && (typeof out.admin.granted !== 'object' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(String(out.admin.granted.code || '')))) {
+  /* доступ к админке по одноразовому коду (простая сборка): код и время активации.
+     Новый формат xxxx-xxxx, старые 12-символьные коды тоже читаем. */
+  if (out.admin.granted && (typeof out.admin.granted !== 'object' || !/^(?:[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{12})$/.test(String(out.admin.granted.code || '')))) {
     out.admin.granted = null;
   }
   if (!out.admin.granted) out.admin.granted = null;
+  if (!out.admin.blocked || typeof out.admin.blocked !== 'object' || !out.admin.blocked.on) out.admin.blocked = null;
   /* старые шансы были множителями (×1 = честно) — переводим в проценты/веса */
   if (!s.admin || s.admin.chancesV !== 2) {
     const oldCh = (s.admin && s.admin.chances) || {};
@@ -422,6 +425,7 @@ function mergeSave(s, defaults) {
   if (!Array.isArray(out.notifications)) out.notifications = [];
   if (!out.usedPromos || typeof out.usedPromos !== 'object') out.usedPromos = {};
   if (!out.promosSeen || typeof out.promosSeen !== 'object') out.promosSeen = {};
+  if (!out.promoLog || typeof out.promoLog !== 'object') out.promoLog = {};
   return out;
 }
 
