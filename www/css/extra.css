@@ -2820,22 +2820,34 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 .promo-tab-card .notif-list > .notif-empty{flex:1 1 auto;min-height:260px;justify-content:center;border:0;background:transparent}
 
 @media (min-width:1300px){
-  /* ---- батл-пасс: арт награды растёт внутри ячейки, без пустот ---- */
+  /* ---- батл-пасс: крупные ячейки без пустых полос, верхняя часть добирает высоту ---- */
   #p-battlepass .bp-h{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
-  #p-battlepass .bp-h > .bp-h-pass{flex:1 1 auto;min-height:330px}
-  #p-battlepass .bp-h-labels{min-height:0}
-  #p-battlepass .bp-h-label-spacer{flex:0 0 34px;height:34px}
-  #p-battlepass .bp-h-labels > .bp-h-label{flex:1 1 auto;height:auto;min-height:120px}
-  #p-battlepass .bp-h-scroll{display:flex;flex-direction:column;min-height:0}
-  #p-battlepass .bp-h-cols{flex:1 1 auto;align-items:stretch;height:auto}
-  #p-battlepass .bp-col{display:flex;flex-direction:column}
-  #p-battlepass .bp-col-n{flex:0 0 34px}
-  #p-battlepass .bp-cell{flex:1 1 auto;height:auto;min-height:140px;justify-content:center;padding:10px 6px 8px}
+  body[data-scale="90"] #p-battlepass .bp-h{min-height:calc(100vh / .9 - 184px)}
+  body[data-scale="110"] #p-battlepass .bp-h{min-height:calc(100vh / 1.1 - 184px)}
+  body[data-scale="125"] #p-battlepass .bp-h{min-height:calc(100vh / 1.25 - 184px)}
+  #p-battlepass .bp-h-top{flex:1 1 auto;min-height:250px;align-items:stretch}
+  #p-battlepass .bp-h-prog{padding:clamp(16px,2.2vh,26px);gap:clamp(14px,2.4vh,26px);justify-content:center}
+  #p-battlepass .bp-lvl-ring{width:clamp(86px,9.5vh,116px);height:clamp(86px,9.5vh,116px);flex-basis:clamp(86px,9.5vh,116px)}
+  #p-battlepass .bp-lvl-in{width:clamp(70px,7.7vh,94px);height:clamp(70px,7.7vh,94px)}
+  #p-battlepass .bp-lvl-in b{font-size:clamp(27px,3vh,36px)}
+  #p-battlepass .bp-h-detail{padding:clamp(14px,1.9vh,22px);gap:clamp(10px,1.5vh,18px);justify-content:center}
+  #p-battlepass .bp-detail-t{font-size:clamp(15px,1.7vh,19px)}
+  #p-battlepass .bp-detail-rows{gap:clamp(7px,1.1vh,12px)}
+  #p-battlepass .bp-drow{padding:clamp(7px,1vh,12px) 10px;gap:10px}
+  #p-battlepass .bp-drow-img{width:clamp(46px,5.2vh,64px);height:clamp(38px,4.4vh,54px);flex-basis:clamp(46px,5.2vh,64px)}
+  #p-battlepass .bp-drow-t{font-size:clamp(10.5px,1.15vh,13px)}
+  #p-battlepass .bp-detail-note{font-size:clamp(9.5px,1vh,11px)}
+  #p-battlepass .bp-h-pass{flex:0 0 auto}
+  #p-battlepass .bp-col{flex:0 0 134px;width:134px}
+  #p-battlepass .bp-col-n{height:34px}
+  #p-battlepass .bp-h-label-spacer{height:34px}
+  #p-battlepass .bp-h-label{flex:0 0 150px;height:150px}
+  #p-battlepass .bp-cell{height:150px;padding:10px 8px 8px;gap:5px;justify-content:flex-end}
   #p-battlepass .bp-cell-art{flex:1 1 auto;height:auto;min-height:0;width:100%;display:grid;place-items:center;overflow:hidden}
-  #p-battlepass .bp-cell-art img{max-height:100%;max-width:100%;height:auto;width:auto}
-  #p-battlepass .bp-coin{font-size:clamp(26px,2.2vw,40px)}
+  #p-battlepass .bp-cell-art img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+  #p-battlepass .bp-coin{font-size:clamp(30px,3.4vh,42px)}
   #p-battlepass .bp-cell-cap{font-size:9.5px;flex:0 0 auto}
-  #p-battlepass .bp-h-legend{margin-top:auto;padding-top:11px}
+  #p-battlepass .bp-h-legend{margin-top:14px}
   #p-battlepass .bp-tasks{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center}
 
   /* ---- промокоды: панель на всю высоту ---- */
@@ -2929,3 +2941,43 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 @media (min-width:1500px){
   .promo-tab-card .notif-list{grid-template-columns:repeat(auto-fill,minmax(480px,1fr))}
 }
+
+/* =========================================================
+   САЙДБАР: крупные кнопки, меню занимает высоту
+   ========================================================= */
+.sidebar{padding:12px 10px;gap:8px}
+.side-profile{padding:10px 11px}
+.side-profile .avatar{width:48px;height:48px;flex-basis:48px;font-size:19px}
+.side-profile .prof-name{font-size:14px}
+.side-rank-badge{margin:0 4px 4px}
+.nav{gap:6px;margin-top:0}
+.nav > .nav-item,
+.nav > .nav-group:not(.opened){
+  flex:1 1 auto;
+  min-height:46px;
+  max-height:88px;
+}
+.nav > .nav-group:not(.opened) > .nav-group-head{flex:1 1 auto;height:100%}
+.nav-item,
+.nav-group-head{
+  padding:12px 14px;gap:13px;font-size:15.5px;border-radius:10px;
+}
+.nav-item svg,
+.nav-group-head svg{width:23px;height:23px;flex:0 0 23px}
+.nav-group-head .nav-caret{width:21px;height:21px}
+.nav-group-head .nav-caret svg{width:17px;height:17px}
+.nav-item.on::before,
+.nav-group.has-active>.nav-group-head::before{top:12px;bottom:12px;width:4px}
+.nav-badge{font-size:11px;padding:3px 8px;min-width:24px}
+
+.nav > .nav-group.opened{flex:0 0 auto}
+.nav-group.opened > .nav-group-head{min-height:46px;padding:10px 14px}
+.nav-sub{gap:3px;margin-left:12px;padding-left:8px}
+.nav-group.opened>.nav-sub{margin-top:4px;margin-bottom:4px}
+.nav-sub .nav-item{min-height:37px;padding:9px 11px;font-size:13.5px;gap:10px;border-radius:8px}
+.nav-sub .nav-item svg{width:18px;height:18px;flex:0 0 18px}
+.nav-sub .nav-badge{font-size:10.5px;padding:2px 7px;min-width:21px}
+
+.nav-foot{gap:6px;padding-top:8px}
+.nav-foot .nav-item{min-height:44px;padding:11px 14px}
+.nav-foot .nav-admin{margin-top:0}
