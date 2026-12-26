@@ -5503,6 +5503,7 @@ function renderTasks() {
     <div class="tasks-grid">
       <div>
         <div class="section-title"><h2>Ежедневные задания</h2><span class="hint">${done} / ${tasks.length} выполнено</span></div>
+        <div class="task-list">
         ${tasks.map(t => {
           const pct = clamp((t.prog / t.target) * 100, 0, 100);
           const complete = t.prog >= t.target;
@@ -5522,6 +5523,7 @@ function renderTasks() {
             </div>
           </div>`;
         }).join('')}
+        </div>
       </div>
       <div class="daily-card">
         <div class="muted" style="font-size:10.5px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase">Награда за всё</div>
