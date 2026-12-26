@@ -2745,3 +2745,82 @@ body.adm-tour-on .sidebar,body.adm-tour-on .topbar{filter:brightness(.55);transi
 .top-quick.top-tour svg{fill:#8fb6ff;opacity:1}
 body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);transition:filter .2s ease}
 .game-tour-target{position:relative;z-index:25;border-radius:12px;outline:2px solid #7fb2ff;outline-offset:2px;box-shadow:0 0 0 9999px rgba(5,8,14,.74),0 0 34px rgba(94,161,255,.42) !important}
+
+/* =========================================================
+   ПРОФИЛИ ИГРОКОВ, АВАТАРЫ В ТАБЛИЦАХ
+   ========================================================= */
+.rt-av,.tr-av,.rating-av,.tops-av,.dev-player-ava,.player-ava{overflow:hidden}
+.rt-av img,.tr-av img,.rating-av img,.tops-av img,.dev-player-ava img,.player-ava img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
+.rt-av svg,.tr-av svg,.rating-av svg,.tops-av svg,.dev-player-ava svg,.player-ava svg{width:72%;height:72%;fill:currentColor}
+.rt-row.has-prof,.tops-row.has-prof,.dev-player-ava.has-prof,.dev-player-main.has-prof{cursor:pointer}
+.rt-row.has-prof:hover,.tops-row.has-prof:hover{background:rgba(94,161,255,.08)}
+.dev-player-ava{width:36px;height:36px;border-radius:10px;flex:0 0 36px;display:grid;place-items:center;font-size:13px;font-weight:900;color:#fff;border:1px solid rgba(255,255,255,.1)}
+
+.player-modal{position:relative;width:min(780px,100%);max-height:calc(100vh - 60px);overflow-y:auto;padding:0;background:var(--panel);border-radius:18px}
+.player-close{position:absolute;top:12px;right:12px;z-index:6}
+.player-hero{position:relative;display:flex;gap:16px;align-items:flex-end;padding:22px 22px 18px;border-radius:18px 18px 0 0;overflow:hidden;border-bottom:1px solid var(--line);min-height:170px}
+.player-hero-glow{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(8,11,16,.08),rgba(8,11,16,.84))}
+.player-ava{position:relative;width:92px;height:92px;border-radius:22px;flex:0 0 92px;display:grid;place-items:center;font-size:34px;font-weight:900;color:#fff;border:2px solid rgba(255,255,255,.14)}
+.player-hero-info{position:relative;flex:1;min-width:0}
+.player-name{font-size:19px;font-weight:900;line-height:1.2;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.player-sub{font-size:11.5px;font-weight:700;color:rgba(255,255,255,.68);margin-top:6px}
+.player-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.player-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;padding:16px 22px 0}
+.player-stats > div{background:#0d1219;border:1px solid var(--line2);border-radius:10px;padding:9px 11px}
+.player-stats span{display:block;font-size:8.5px;font-weight:900;color:var(--muted2);text-transform:uppercase;letter-spacing:.6px}
+.player-stats b{font-size:13.5px;font-weight:900}
+.player-stats b.gold{color:var(--acc)}
+.player-best{padding:12px 22px 0;font-size:11px;font-weight:700;color:var(--muted)}
+.player-best b{color:#fff}
+.player-sec-t{padding:16px 22px 8px;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.7px;color:var(--muted2);display:flex;justify-content:space-between;gap:10px}
+.player-sec-t span{font-weight:700;text-transform:none;letter-spacing:0}
+.player-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:7px;padding:0 22px 20px}
+.player-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:9px;background:#0d1219;border:1px solid var(--line2);border-left:3px solid var(--rc,#8fa2c0);min-width:0}
+.player-item-img{width:46px;height:38px;flex:0 0 46px;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#232d3e,#0a0d13 80%);border:1px solid #1f2735;border-radius:7px;overflow:hidden}
+.player-item-img img{max-width:94%;max-height:94%;object-fit:contain}
+.player-item-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.player-item-info b{font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-item-info b em{font-style:normal;color:var(--muted);font-weight:700}
+.player-item-info span{font-size:9px;font-weight:700;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-item-val{font-size:10.5px;font-weight:900;color:var(--acc);white-space:nowrap}
+@media (max-width:560px){
+  .player-hero{flex-direction:column;align-items:flex-start}
+  .player-ava{width:72px;height:72px;flex-basis:72px;border-radius:18px}
+  .player-items{grid-template-columns:1fr}
+}
+
+/* =========================================================
+   АДМИНКА: ДОСТУП ПО ID, ТИПЫ ДОСТУПА
+   ========================================================= */
+.dev-access{display:flex;flex-direction:column;gap:8px;margin-bottom:4px}
+.dev-access .dev-sub{margin-top:0}
+.dev-acc-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.dev-acc-seg .dev-promo-seg-btn{min-width:0;padding:6px 8px;font-size:10px;text-align:center;white-space:normal;line-height:1.25}
+.dev-code-mode{flex:0 0 auto;min-width:150px;height:36px;font-size:11px;font-weight:800}
+.dev-st.acc{color:#c9f0a0;background:rgba(140,220,90,.12);border:1px solid rgba(140,220,90,.32)}
+.adm-deleg-note{display:block;margin-top:4px;font-size:10.5px;font-weight:700;color:#9fc6ff}
+.adm-deleg-note.bad{color:#ffb36b}
+
+/* =========================================================
+   ВКЛАДКИ БЕЗ ПУСТОГО МЕСТА (широкие экраны)
+   ========================================================= */
+.settings-grid{max-width:none;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.promo-tab-card{max-width:none}
+.promo-tab-card .notif-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px;align-items:start}
+.promo-tab-card .notif-list > .notif-hint,
+.promo-tab-card .notif-list > .notif-empty{grid-column:1/-1}
+
+@media (min-width:1300px){
+  #p-battlepass .bp-h{min-height:calc(100vh - 150px);display:flex;flex-direction:column}
+  #p-battlepass .bp-h > .bp-h-pass{flex:1 1 auto;min-height:330px}
+  #p-battlepass .bp-h-labels{min-height:0}
+  #p-battlepass .bp-h-labels > .bp-h-label{flex:1 1 auto;height:auto;min-height:120px}
+  #p-battlepass .bp-h-scroll{display:flex;flex-direction:column;min-height:0}
+  #p-battlepass .bp-h-cols{flex:1 1 auto;align-items:stretch;height:auto}
+  #p-battlepass .bp-col{display:flex;flex-direction:column}
+  #p-battlepass .bp-cell{flex:1 1 auto;height:auto;min-height:120px}
+  #p-battlepass .bp-h-legend{margin-top:auto;padding-top:11px}
+}
+@media (min-width:1500px){
+  .promo-tab-card .notif-list{grid-template-columns:repeat(auto-fill,minmax(480px,1fr))}
+}

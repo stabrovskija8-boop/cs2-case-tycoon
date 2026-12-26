@@ -185,6 +185,7 @@ function go(page) {
   if (!TITLES[page]) page = 'home';
   /* ушёл с админки — панель снова под паролем; авто-проверку кода пройдём заново */
   if (page !== 'admin') {
+    if (page !== currentPage) { try { consumeDevOnce(); } catch (e) {} }
     if (adminTour.on) adminTourClose(false);
     adminUnlocked = false;
     adminCodeState.autoKey = '';
@@ -6390,9 +6391,10 @@ function topRows(kind) {
     if (!e || !e.id) return;
     const mine = e.id === myId;
     const nm = mine ? String((st.profile && st.profile.name) || e.name || 'Игрок') : String(e.name || 'Игрок');
+    const ownPf = mine ? ((ratingMySnap() || {}).pf || e.pf || {}) : (e.pf || {});
     real.push({
       id: String(e.id), real: true, bot: false,
-      n: nm, av: nm.slice(0, 1).toUpperCase() || 'И',
+      n: nm, av: nm.slice(0, 1).toUpperCase() || 'И', pf: ownPf,
       me: e.id === myId, friend: friendSet.has(e.id) && e.id !== myId,
       opened: Math.max(0, Number(e.opened) || 0),
       money: Math.max(0, Number(e.wealth) || 0),
@@ -6408,7 +6410,7 @@ function topRows(kind) {
     const bestIt = bd ? G.items.get(bd.id) : null;
     const nm = (st.profile && st.profile.name) || 'Игрок';
     real.push({
-      id: myId, real: true, bot: false, n: nm, av: 'Я',
+      id: myId, real: true, bot: false, n: nm, av: 'Я', pf: (snap && snap.pf) || {},
       me: true, friend: false,
       opened: snap ? snap.opened : (st.stats.opened || 0),
       money: snap ? snap.wealth : (st.stats.earned || 0),
@@ -6541,6 +6543,164 @@ function ratingTime(at) {
   } catch (e) { return '—'; }
 }
 
+/* =========================================================
+   ПРОСМОТР ПРОФИЛЕЙ ИГРОКОВ (аватар, стена, звание, медали)
+   ========================================================= */
+function pfOfEntry(e) {
+  return (e && e.pf && typeof e.pf === 'object') ? e.pf : {};
+}
+function pfOwnSnap() {
+  try {
+    const O = window.GameOnline;
+    return (O && O.buildSnapshot) ? O.buildSnapshot() : null;
+  } catch (e) { return null; }
+}
+function pfAvaView(pf, name) {
+  const A = ACH();
+  const p = pf || {};
+  if (p.av === 'a-custom' && p.avImg) return { bg: '#0d1117', html: `<img src="${escRating(p.avImg)}" alt="">` };
+  if (A && p.av) {
+    const av = A.avaOf(p.av);
+    if (av && (av.img || av.icon)) return { bg: av.bg || '#1a2230', html: avaIcon(av) };
+  }
+  const h = avatarHue(name || 'И');
+  return {
+    bg: `linear-gradient(140deg,hsl(${h},55%,44%),hsl(${h},55%,24%))`,
+    html: escRating(((name || 'И').slice(0, 1)).toUpperCase()),
+  };
+}
+/* строка игрока в рейтинге/топах: реальный аватар (картинка, агент или буква) */
+function pfRowAvaHtml(e, name, isMe, cls) {
+  let pf = pfOfEntry(e);
+  if (isMe) {
+    const snap = pfOwnSnap();
+    if (snap && snap.pf) pf = snap.pf;
+  }
+  const v = pfAvaView(pf, name);
+  return `<div class="${cls}" style="--a:${avatarHue(name || 'И')};background:${v.bg}">${v.html}</div>`;
+}
+
+function openPlayerProfile(id, entry) {
+  const modal = document.querySelector('#player-modal');
+  if (!modal) return;
+  const A = ACH();
+  const O = window.GameOnline;
+  id = String(id || '');
+  if (!/^\d{6}$/.test(id)) return;
+  const myId = G.state.playerId;
+  const isMe = id === myId;
+  let e = (entry && entry.id === id) ? entry : null;
+  if (!e) {
+    const all = [].concat(ratingUI.entries || [], topsUI.entries || [], devUI.players || []);
+    e = all.find(x => x && x.id === id) || null;
+  }
+  let ownSnap = null;
+  if (isMe) {
+    ownSnap = pfOwnSnap();
+    if (ownSnap) e = Object.assign({}, e || {}, ownSnap);
+  }
+  if (!e) { toast('Профиль не найден', 'Игрок ещё не публиковал результат', 'bad'); return; }
+  const pf = (ownSnap && ownSnap.pf) ? ownSnap.pf : pfOfEntry(e);
+  const name = isMe ? ((G.state.profile && G.state.profile.name) || e.name || 'Игрок') : (e.name || 'Игрок');
+  const av = pfAvaView(pf, name);
+  const wall = A ? A.wallOf(pf.wall) : { css: '' };
+  const frame = A ? A.frameOf(pf.frame) : { css: '' };
+  const rk = (A && pf.title) ? A.rankOf(pf.title) : null;
+  const meds = (pf.medals || []).map(mid => (A && A.medalMap) ? A.medalMap.get(mid) : null).filter(Boolean);
+  const invRows = (Array.isArray(e.inv) ? e.inv : []).map(row => {
+    const it = G.items.get(String(row[0] || ''));
+    if (!it) return null;
+    const wear = String(row[1] || '').toUpperCase();
+    const st = !!row[2];
+    const phase = row[3] == null ? null : (String(row[3]) || null);
+    const pat = row[4] == null ? null : Number(row[4]);
+    const flt = row[5] == null ? null : Number(row[5]);
+    const n = Math.max(1, Math.round(Number(row[6]) || 1));
+    let val = 0;
+    try { val = priceOf(it, wear || null, st, phase, pat, flt) * n; } catch (err) { val = (it.p || 0) * n; }
+    return { it, n, wear, st, phase, pat, flt, val };
+  }).filter(Boolean).sort((a, b) => b.val - a.val);
+  const top = invRows.slice(0, 8);
+  const invN = Math.max(0, Math.round(Number(e.invN) || invRows.reduce((a, r) => a + r.n, 0)));
+  const invV = Math.max(0, Math.round(Number(e.invV) || invRows.reduce((a, r) => a + r.val, 0)));
+  const friends = (O && O.friendsList) ? O.friendsList() : [];
+  const isFriend = !isMe && friends.includes(id);
+  let rankPos = 0;
+  if (!isMe) {
+    const sorted = (ratingUI.entries || []).slice().sort((a, b) => (b.wealth - a.wealth) || (b.at - a.at));
+    rankPos = sorted.findIndex(x => x.id === id) + 1;
+  }
+
+  const itemHtml = r => {
+    const rr = rarityOf(r.it.r);
+    return `<div class="player-item" style="--rc:${rr.color}">
+      <span class="player-item-img"><img src="${itemImg(r.it)}" alt="" loading="lazy" decoding="async"></span>
+      <span class="player-item-info">
+        <b>${escRating(r.it.n)}${r.it.s ? ` <em>| ${escRating(r.it.s)}</em>` : ''}</b>
+        <span>${escRating(rr.ru)} · ${escRating(r.wear || '—')}${r.st ? ' · StatTrak™' : ''}${r.n > 1 ? ` · ×${r.n}` : ''}</span>
+      </span>
+      <span class="player-item-val">${fmtMoney(r.val)}</span>
+    </div>`;
+  };
+
+  modal.innerHTML = `
+    <button class="icon-btn player-close" data-close="ov-player" title="Закрыть">✕</button>
+    <div class="player-hero" style="background:${A ? A.wallCss(wall) : (wall.css || '')};background-size:cover;background-position:center">
+      <div class="player-hero-glow"></div>
+      <div class="player-ava" style="background:${av.bg};box-shadow:${frame.css || '0 12px 30px rgba(0,0,0,.5)'}">${av.html}</div>
+      <div class="player-hero-info">
+        <div class="player-name">${escRating(name)} <span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
+        ${rk ? `<div class="pf-rank" style="--c:${rk.color}"><span class="pf-rank-ic">${rankGlyph(rk, 'sm')}</span><b>${escRating(rk.name)}</b></div>` : ''}
+        <div class="player-sub">Уровень ${Math.max(1, Math.round(Number(e.level) || 1))} · открыто ${fmt(Math.max(0, Number(e.opened) || 0))} кейсов${rankPos ? ` · #${rankPos} в рейтинге` : ''}</div>
+        <div class="pf-hero-medals">
+          ${meds.length ? meds.map(m => `<span class="pf-medal" style="--c:${m.color}" title="${escRating(m.name)}">${medalGlyph(m)}</span>`).join('')
+            : '<span class="pf-medal-empty">Медали не надеты</span>'}
+        </div>
+        <div class="player-actions">
+          ${isMe
+            ? '<button class="btn ghost small" id="pl-open-me">Открыть мой профиль</button>'
+            : `<button class="btn ${isFriend ? 'ghost' : 'primary'} small" id="pl-friend">${isFriend ? 'Убрать из друзей' : 'Добавить в друзья'}</button>`}
+          <button class="btn ghost small" id="pl-copy">Копировать ID</button>
+        </div>
+      </div>
+    </div>
+    <div class="player-stats">
+      <div><span>Богатство</span><b class="gold">${fmtMoney(Math.max(0, Number(e.wealth) || 0))}</b></div>
+      <div><span>Инвентарь</span><b>${fmtMoney(invV)}</b></div>
+      <div><span>Предметов</span><b>${fmt(invN)}</b></div>
+      <div><span>Достижения</span><b>${Math.max(0, Number(pf.ach) || 0)}</b></div>
+      <div><span>Победы в апгрейде</span><b>${fmt(Math.max(0, Number(pf.wins) || 0))}</b></div>
+      <div><span>Контракты</span><b>${fmt(Math.max(0, Number(pf.contracts) || 0))}</b></div>
+    </div>
+    <div class="player-best">Лучший дроп: <b>${escRating(e.bestDrop || '—')}</b></div>
+    ${top.length ? `<div class="player-sec-t">Лучшие предметы <span>топ-${top.length} из ${fmt(invN)}</span></div><div class="player-items">${top.map(itemHtml).join('')}</div>` : ''}
+  `;
+  openOverlay('ov-player');
+
+  const frBtn = modal.querySelector('#pl-friend');
+  if (frBtn) frBtn.onclick = () => {
+    if (!O) return;
+    if (isFriend) { O.removeFriend(id); toast('Убран из друзей', id, 'info'); }
+    else {
+      const res = O.addFriend(id);
+      if (!res || !res.ok) { toast('Не добавлен', (res && res.msg) || 'Проверь ID', 'bad'); return; }
+      toast('Друг добавлен', id, 'good');
+    }
+    if (currentPage === 'rating') renderRating();
+    else if (currentPage === 'tops') renderTops();
+    openPlayerProfile(id, e);
+  };
+  const meBtn = modal.querySelector('#pl-open-me');
+  if (meBtn) meBtn.onclick = () => { closeOverlay('ov-player'); go('profile'); };
+  const cpBtn = modal.querySelector('#pl-copy');
+  if (cpBtn) cpBtn.onclick = () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id);
+    } catch (err) {}
+    toast('ID скопирован', id, 'good');
+  };
+}
+
 function renderRating() {
   const box = document.querySelector('#p-rating');
   if (!box) return;
@@ -6576,7 +6736,7 @@ function renderRating() {
   box.innerHTML = `
     <div class="rating-hero">
       <div class="rating-me">
-        <div class="rating-av">Я</div>
+        ${(() => { const v = pfAvaView((my && my.pf) || {}, (G.state.profile && G.state.profile.name) || 'Я'); return `<div class="rating-av" style="--a:${avatarHue((G.state.profile && G.state.profile.name) || 'Я')};background:${v.bg}">${v.html}</div>`; })()}
         <div class="rating-me-info">
           <div class="rating-me-name">${escRating((G.state.profile && G.state.profile.name) || 'Игрок')} <span class="rt-id-pill">${escRating(myId)}</span></div>
           <div class="rating-me-sub">Богатство: <b class="gold">${my ? fmtMoney(my.wealth) : '—'}</b> · уровень ${G.state.level} · открыто ${fmt((G.state.stats && G.state.stats.opened) || 0)} кейсов</div>
@@ -6634,10 +6794,10 @@ function renderRating() {
         const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
         const rowName = isMe ? ((G.state.profile && G.state.profile.name) || e.name || 'Игрок') : (e.name || 'Игрок');
         const nm = escRating(rowName);
-        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal}">
+        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal} has-prof" data-prof-id="${escRating(e.id)}" title="Открыть профиль">
           <div class="rt-rank">${i + 1}</div>
           <div class="rt-player">
-            <div class="rt-av" style="--a:${avatarHue(rowName)}">${escRating((rowName || 'И').slice(0, 1).toUpperCase())}</div>
+            ${pfRowAvaHtml(e, rowName, isMe, 'rt-av')}
             <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
             <div class="rt-id">${escRating(e.id)}</div>
           </div>
@@ -6658,6 +6818,11 @@ function renderRating() {
   const copyId = () => copyPlayerId();
   const cp1 = box.querySelector('#rt-copy'); if (cp1) cp1.onclick = copyId;
   const cp2 = box.querySelector('#rt-friend-copy'); if (cp2) cp2.onclick = copyId;
+  box.querySelectorAll('.rt-row[data-prof-id]').forEach(r => r.onclick = ev => {
+    if (ev.target.closest('button')) return;
+    const entry = rows.find(x => x.id === r.dataset.profId) || null;
+    openPlayerProfile(r.dataset.profId, entry);
+  });
   const btnR = box.querySelector('#rt-refresh'); if (btnR) btnR.onclick = () => refreshRating(true);
   const btnP = box.querySelector('#rt-publish'); if (btnP) btnP.onclick = async () => {
     if (ratingUI.busy) return;
@@ -6741,7 +6906,7 @@ function renderTops() {
   box.innerHTML = `
     <div class="tops-hero">
       <div class="tops-me">
-        <div class="tops-av">Я</div>
+        ${(() => { const v = pfAvaView(((ratingMySnap() || {}).pf) || {}, (G.state.profile && G.state.profile.name) || 'Я'); return `<div class="tops-av" style="--a:${avatarHue((G.state.profile && G.state.profile.name) || 'Я')};background:${v.bg}">${v.html}</div>`; })()}
         <div>
           <div class="tops-me-name">Твоя позиция</div>
           <div class="tops-me-sub">${myRank ? '#' + myRank : '—'} ${plural(myRank || 0, 'место', 'места', 'мест')} среди ${realN} ${plural(realN, 'игрока', 'игроков', 'игроков')} · открыто ${fmt(myOpened)}</div>
@@ -6779,10 +6944,10 @@ function renderTops() {
         const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
         const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', r.bot ? 'bot' : '', medal].filter(Boolean).join(' ');
         const sub = r.bot ? `бот · ур. ${r.lvl}` : `${r.id ? 'ID ' + escRating(r.id) + ' · ' : ''}ур. ${r.lvl}${r.at ? ' · ' + ratingTime(r.at) : ''}`;
-        return `<div class="tops-row ${cls}">
+        return `<div class="tops-row ${cls}${r.real ? ' has-prof' : ''}"${r.real ? ` data-prof-id="${escRating(r.id)}" title="Открыть профиль"` : ''}>
           <div class="tr-rank">${i + 1}</div>
           <div class="tr-player">
-            <div class="tr-av" style="--a:${avatarHue(r.n)}">${escRating(r.av || 'И')}</div>
+            ${r.bot ? `<div class="tr-av" style="--a:${avatarHue(r.n)}">${escRating(r.av || 'И')}</div>` : pfRowAvaHtml({ id: r.id, pf: r.pf || {} }, r.n, !!r.me, 'tr-av')}
             <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.bot ? ' <span class="tr-bot-tag">бот</span>' : ''}</div>
             <div class="tr-lvl">${sub}</div>
           </div>
@@ -6801,6 +6966,11 @@ function renderTops() {
 
   box.querySelectorAll('#tops-tabs button').forEach(b => b.onclick = () => {
     topsUI.tab = b.dataset.tt; renderTops();
+  });
+  box.querySelectorAll('.tops-row[data-prof-id]').forEach(r => r.onclick = ev => {
+    if (ev.target.closest('button')) return;
+    const entry = (topsUI.entries || []).find(x => x && x.id === r.dataset.profId) || null;
+    openPlayerProfile(r.dataset.profId, entry);
   });
   const btnR = box.querySelector('#tops-refresh');
   if (btnR) btnR.onclick = () => loadTopsOnline(true);
@@ -7796,20 +7966,50 @@ function adminIsDev() {
   const O = window.GameOnline;
   return !!(O && O.isDevBuild && O.isDevBuild());
 }
+const ACCESS_MODE_LABELS = {
+  admin: 'Простая админка',
+  admin_dev: 'Админка + Dev',
+  dev_once: 'Dev на один раз',
+  dev_only: 'Только Dev-функции',
+};
+function adminGrantMode(g) {
+  const m = String(g && g.mode || 'admin');
+  return ACCESS_MODE_LABELS[m] ? m : 'admin';
+}
 function adminGrant() {
   const ad = G.state.admin || (G.state.admin = {});
   const g = ad.granted;
-  return (g && typeof g === 'object' && /^(?:[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{12})$/.test(String(g.code || ''))) ? g : null;
+  if (!g || typeof g !== 'object') return null;
+  const codeOk = /^(?:[A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{12})$/.test(String(g.code || ''));
+  const modeOk = !!ACCESS_MODE_LABELS[String(g.mode || '')];
+  return (codeOk || modeOk) ? g : null;
 }
-function adminApplyGrant(code, at) {
+function adminApplyGrant(code, at, mode, once) {
   const ad = G.state.admin || (G.state.admin = {});
-  ad.granted = { code: String(code || ''), at: Number(at) || Date.now() };
+  const m = ACCESS_MODE_LABELS[String(mode || '')] ? String(mode) : 'admin';
+  ad.granted = { code: String(code || ''), at: Number(at) || Date.now(), mode: m, once: (m === 'dev_once') || !!once };
   saveGame();
 }
-/* доступ к разделам: у разработчика — открыт сразу и навсегда (без пароля),
-   у игрока простой сборки — по активированному одноразовому коду */
+/* тип текущего доступа: у dev-сборки — полный (админка + Dev) */
+function adminAccessMode() {
+  if (adminIsDev()) return 'admin_dev';
+  const g = adminGrant();
+  return g ? adminGrantMode(g) : '';
+}
+/* доступ к панели: у разработчика — открыт сразу и навсегда (без пароля),
+   у игрока — по активированному коду или прямому доступу по ID */
 function adminHasAccess() {
   return adminIsDev() ? true : !!adminGrant();
+}
+/* простая админ-панель (шансы, выдача, деньги, кейсы и т.д.) */
+function adminHasAdminPanel() {
+  const m = adminAccessMode();
+  return m === 'admin' || m === 'admin_dev' || m === 'dev_once';
+}
+/* Dev-функции (промокоды, игроки/команды, коды, смена ID) */
+function adminHasDevFns() {
+  const m = adminAccessMode();
+  return m === 'admin_dev' || m === 'dev_once' || m === 'dev_only';
 }
 /* форматирование кода доступа при вводе: xxxx-xxxx */
 function grantCodeInputFmt(raw) {
@@ -7874,6 +8074,62 @@ function bindAdminLock() {
   }
 }
 
+function consumeDevOnce() {
+  /* Dev на один раз: доступ тратится, когда игрок уходит из открытой панели */
+  if (adminIsDev()) return false;
+  const g = adminGrant();
+  if (!g || adminGrantMode(g) !== 'dev_once') return false;
+  if (!g.seen) return false;
+  G.state.admin.granted = null;
+  saveGame();
+  const O = window.GameOnline;
+  if (O && O.publishDelegUsed) { try { Promise.resolve(O.publishDelegUsed()).catch(() => {}); } catch (e) {} }
+  try { toast('Dev-доступ на один раз использован', 'Нужен новый доступ от разработчика', 'info'); } catch (e) {}
+  return true;
+}
+
+/* ---------- делегирование Dev-функций для публичной сборки ---------- */
+const adminDeleg = { checkedAt: 0, active: false, mode: '', busy: false, online: false };
+function adminDevReady() {
+  if (adminIsDev()) return true;
+  return !!adminDeleg.active;
+}
+function adminDelegLabel() {
+  if (adminIsDev()) return '';
+  if (adminDeleg.active) return 'Dev-функции подтверждены' + (adminDeleg.mode === 'dev_once' ? ' · на один раз' : '');
+  if (adminDeleg.busy) return 'Dev-функции: проверяю подтверждение…';
+  if (adminDeleg.online === false) return 'Dev-функции: нет связи с релеями';
+  return 'Dev-функции: ожидают подтверждения разработчика (открой панель разработчика)';
+}
+function adminDelegPaint() {
+  const el = document.querySelector('#adm-deleg-note');
+  if (!el) return;
+  const txt = adminDelegLabel();
+  el.textContent = txt || '';
+  el.style.display = txt ? '' : 'none';
+  el.classList.toggle('ok', !!adminDeleg.active);
+  el.classList.toggle('bad', !adminDeleg.active && !adminDeleg.busy && adminDeleg.online !== false);
+}
+async function ensureDevDelegation(force) {
+  if (adminIsDev() || !adminHasDevFns()) { adminDelegPaint(); return false; }
+  const O = window.GameOnline;
+  if (!O || !O.findMyDelegation) return false;
+  if (!force && (adminDeleg.busy || Date.now() - adminDeleg.checkedAt < 20000)) { adminDelegPaint(); return adminDeleg.active; }
+  adminDeleg.busy = true; adminDeleg.checkedAt = Date.now();
+  adminDelegPaint();
+  let res = null;
+  try { res = await O.findMyDelegation(); } catch (e) { res = null; }
+  adminDeleg.busy = false;
+  adminDeleg.online = !!(res && res.online);
+  adminDeleg.active = !!(res && res.active);
+  adminDeleg.mode = (res && res.mode) || '';
+  if (!adminDeleg.active && adminDeleg.online !== false && O.publishDelegRequest) {
+    try { await O.publishDelegRequest(false); } catch (e) {}
+  }
+  adminDelegPaint();
+  return adminDeleg.active;
+}
+
 /* ---------- гейт простой сборки: одноразовый код от разработчика ---------- */
 const adminCodeState = { autoKey: '', autoBusy: false, manualBusy: false };
 
@@ -7881,7 +8137,7 @@ function adminCodeLockHtml() {
   return `<div class="admin-lock admin-code-lock">
     <div class="admin-lock-ic">${ISVG('key')}</div>
     <h2>Доступ к админ-панели</h2>
-    <p class="muted">Панель открывается по одноразовому коду от разработчика. Один код — одна активация: после использования нужен новый.</p>
+    <p class="muted">Доступ открывается по коду от разработчика или сам, если разработчик выдал доступ твоему ID.</p>
     <div class="admin-lock-row">
       <input class="admin-input adm-code-in" id="adm-code" placeholder="xxxx-xxxx" autocomplete="off" maxlength="9" spellcheck="false">
       <button class="btn primary" id="adm-code-go">Активировать</button>
@@ -7936,7 +8192,7 @@ function bindAdminCodeLock() {
     try { res = await O.redeemCode(code); } catch (e) { res = { ok: false, msg: String(e && e.message || e) }; }
     adminCodeState.manualBusy = false;
     if (res && res.ok) {
-      adminApplyGrant(res.code || code, res.at);
+      adminApplyGrant(res.code || code, res.at, res.mode, res.once);
       Audio2.chime();
       toast('Доступ открыт', 'Код ' + (res.code || code) + ' активирован', 'gold');
       renderAdmin();
@@ -7971,7 +8227,7 @@ function bindAdminCodeLock() {
     if (adminCodeState.manualBusy) return;       // игрок уже активирует код вручную
     if (!document.querySelector('#p-admin .admin-code-lock')) return; // панель уже открыта
     if (res && res.ok) {
-      adminApplyGrant(res.code, res.at);
+      adminApplyGrant(res.code, res.at, res.mode, res.once);
       Audio2.chime();
       toast('Доступ открыт', 'Разрешение для ID ' + myId + ' активировано', 'gold');
       renderAdmin();
@@ -8012,6 +8268,8 @@ const devUI = {
   cmds: null, cmdsOnline: false, cmdsAt: 0, cmdsBusy: false,
   promos: null, promoRedeems: [], promosOnline: false, promosAt: 0, promosBusy: false,
   promoDraft: null,
+  accMode: 'admin', accBusy: false,
+  delegBusy: false, delegAt: 0,
 };
 
 function devFmtTime(ts) {
@@ -8166,6 +8424,22 @@ function applyAdminCommand(cmd) {
     try { syncBlockScreen(); } catch (e) {}
     return { ok: true, msg: d.blocked ? 'Игра заблокирована администратором' : 'Игра разблокирована' };
   }
+  if (op === 'access') {
+    const ad = s.admin || (s.admin = {});
+    if (d.revoke) {
+      ad.granted = null;
+      adminDeleg.active = false; adminDeleg.mode = ''; adminDeleg.checkedAt = 0;
+      return { ok: true, msg: 'Доступ администратора отозван' };
+    }
+    const mode = ACCESS_MODE_LABELS[String(d.mode || '')] ? String(d.mode) : 'admin';
+    ad.granted = {
+      code: '', at: Date.now(), mode, once: mode === 'dev_once' || !!d.once,
+      source: 'id', by: String(d.id || ''),
+    };
+    adminDeleg.checkedAt = 0;
+    if (adminHasDevFns() && !adminIsDev()) { try { setTimeout(() => { ensureDevDelegation(true); }, 50); } catch (e) {} }
+    return { ok: true, msg: 'Доступ выдан: ' + ACCESS_MODE_LABELS[mode] };
+  }
   return { skip: true };
 }
 
@@ -8180,6 +8454,7 @@ async function syncAdminCommands(force) {
   try { list = await O.fetchMyCommands(); } catch (e) { list = []; }
   adminCmdBusy = false;
   try { syncBlockScreen(); } catch (e) {}
+  try { ensureDevDelegation(false); } catch (e) {}
   if (!Array.isArray(list) || !list.length) return 0;
   let applied = 0, lastMsg = '';
   for (const cmd of list) {
@@ -8228,6 +8503,11 @@ function devCmdText(c) {
     return 'Шансы: ' + (parts.join(' · ') || '—');
   }
   if (op === 'block') return d.blocked ? 'Заблокировать игрока' : 'Разблокировать игрока';
+  if (op === 'access') {
+    if (d.revoke) return 'Забрать доступ администратора';
+    const label = ACCESS_MODE_LABELS[String(d.mode || 'admin')] || 'Простая админка';
+    return 'Выдать доступ: ' + label;
+  }
   return String(op || 'Команда');
 }
 
@@ -8270,13 +8550,19 @@ async function loadDevCommands() {
   renderDevCmdLog();
   try { if (document.querySelector('#dev-players-list')) renderDevPlayersList(); } catch (e) {}
   devRefreshIdPicks();
+  try { approveDelegations(false); } catch (e) {}
 }
 
 async function devSendCommand(toId, op, payload, label) {
   const O = window.GameOnline;
   const id = String(toId || '').trim();
   if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр', 'bad'); return false; }
-  if (!adminIsDev()) { toast('Только для версии разработчика', '', 'bad'); return false; }
+  if (!adminHasDevFns()) { toast('Только для версии разработчика или Dev-доступа', '', 'bad'); return false; }
+  if (!adminIsDev() && !adminDevReady()) {
+    try { ensureDevDelegation(true); } catch (e) {}
+    toast('Dev-функции ещё не подтверждены', 'Открой панель разработчика — подтверждение придёт автоматически', 'bad');
+    return false;
+  }
   if (!O || !O.publishCommand) { toast('Команды недоступны', 'Нет модуля Nostr', 'bad'); return false; }
   let res;
   try { res = await O.publishCommand(id, op, payload); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
@@ -8317,7 +8603,24 @@ function adminDevCodesCardHtml() {
       <!-- ДОСТУПЫ И КОДЫ (только версия разработчика) -->
       <div class="set-card dev-card" id="dev-codes-card">
         <h3><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l9 9M17 17l2-2M14 14l2-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Доступы и коды <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Одноразовый код вида <b>xxxx-xxxx</b> (8 символов с дефисом) открывает игроку простую админ-панель. Код подписывается твоим ключом администратора и публикуется в релеи Nostr; после активации игроком он помечается использованным. Если указать ID — код активируется у игрока сам при открытии админки.</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Выбери ID игрока и нажми <b>«Выдать»</b> — доступ придёт сразу, без кода. Можно выдать простую админку, админку + Dev, Dev на один раз или только Dev-функции без простой админки. <b>«Забрать»</b> отзывает доступ. Код <b>xxxx-xxxx</b> тоже работает: он открывает доступ выбранного типа и активируется у игрока сам при открытии админки.</p>
+        <div class="dev-access" id="dev-access">
+          <div class="dev-sub"><span>Доступ по ID — без кода</span></div>
+          <div class="admin-row">
+            <div class="dev-idpick">
+              <input class="admin-input" id="dev-acc-to" placeholder="ID игрока (6 цифр)" maxlength="6" inputmode="numeric" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dev-acc-to-list" aria-autocomplete="list">
+              <button type="button" class="dev-idpick-btn" data-idpick-toggle="dev-acc-to" title="Все игроки: ID и ник">Все ▾</button>
+              <div class="dev-idpick-list" id="dev-acc-to-list" role="listbox"></div>
+            </div>
+            <button class="btn primary" id="dev-acc-give">Выдать</button>
+            <button class="btn red" id="dev-acc-revoke">Забрать</button>
+          </div>
+          <div class="dev-promo-seg dev-acc-seg" id="dev-acc-mode" role="tablist" aria-label="Тип доступа">
+            ${Object.keys(ACCESS_MODE_LABELS).map(m => `<button type="button" class="dev-promo-seg-btn" data-dev-acc-mode="${m}" role="tab" aria-selected="false">${adminEsc(ACCESS_MODE_LABELS[m])}</button>`).join('')}
+          </div>
+          <div class="dev-ctl-note" id="dev-acc-note">Доступ по ID приходит игроку сразу (в течение минуты, если игра запущена). «Забрать» отзывает и доступ по ID, и доступ по коду.</div>
+        </div>
+        <div class="dev-sub"><span>Доступ по коду xxxx-xxxx</span></div>
         <div class="admin-row">
           <input class="admin-input dev-code-in" id="dev-code-val" placeholder="xxxx-xxxx" maxlength="9" autocomplete="off" spellcheck="false">
           <button class="btn ghost" id="dev-code-new">Новый код</button>
@@ -8328,6 +8631,9 @@ function adminDevCodesCardHtml() {
             <button type="button" class="dev-idpick-btn" data-idpick-toggle="dev-code-to" title="Все игроки: ID и ник">Все ▾</button>
             <div class="dev-idpick-list" id="dev-code-to-list" role="listbox"></div>
           </div>
+          <select class="select dev-code-mode" id="dev-code-mode" title="Тип доступа по коду">
+            ${Object.keys(ACCESS_MODE_LABELS).map(m => `<option value="${m}">${adminEsc(ACCESS_MODE_LABELS[m])}</option>`).join('')}
+          </select>
           <button class="btn primary" id="dev-code-send">Создать и выдать</button>
         </div>
         <div class="admin-lock-err" id="dev-code-err"></div>
@@ -8345,7 +8651,7 @@ function adminDevPlayersCardHtml() {
       <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
       <div class="set-card dev-card" id="dev-players-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки, деньги, предметы и шансы <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» создаёт персональный одноразовый код для его ID.</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» сразу выдаёт доступ по ID выбранного в блоке выше типа, «Забрать доступ» — отзывает. Клик по имени или аватару открывает профиль игрока.</p>
         <div class="admin-row" style="margin-bottom:8px">
           <button class="btn ghost" id="dev-pl-refresh">Обновить список</button>
           <span class="muted adm-mini" id="dev-pl-status"></span>
@@ -8733,6 +9039,7 @@ function renderDevPromoList() {
     if (!confirm('Отозвать промокод ' + code + '? Новые активации станут невозможны; уже полученные награды останутся у игроков.')) return;
     const O = window.GameOnline;
     if (!O || !O.publishPromo) { toast('Промокоды недоступны', 'Нет модуля Nostr', 'bad'); return; }
+    if (!adminIsDev() && !adminDevReady()) { try { ensureDevDelegation(true); } catch (e) {} toast('Dev-функции ещё не подтверждены', 'Открой панель разработчика', 'bad'); return; }
     b.disabled = true;
     const old = b.textContent;
     b.textContent = 'Отзываю…';
@@ -8937,6 +9244,11 @@ function bindPromoCard() {
     if (createBtn.disabled) return;
     if (errBox) errBox.textContent = '';
     if (!O || !O.publishPromo) { if (errBox) errBox.textContent = 'Модуль промокодов недоступен'; return; }
+    if (!adminIsDev() && !adminDevReady()) {
+      try { ensureDevDelegation(true); } catch (e) {}
+      if (errBox) errBox.textContent = 'Dev-функции ещё не подтверждены разработчиком';
+      return;
+    }
     sync();
     const target = d.target === 'few' || d.target === 'all' ? d.target : 'one';
     let code = O.normCode ? O.normCode(d.code) : '';
@@ -9245,9 +9557,10 @@ function renderDevGrantsList() {
       ? `<span class="dev-st used">использован · ID ${adminEsc(r.by || '—')}${r.at ? ' · ' + devFmtTime(r.at) : ''}</span>`
       : `<span class="dev-st free">не использован</span>`;
     const target = g.to ? `для ID ${adminEsc(g.to)}` : 'любой игрок';
+    const gm = ACCESS_MODE_LABELS[g.mode || 'admin'] || ACCESS_MODE_LABELS.admin;
     return `<div class="dev-code-item${r ? ' is-used' : ''}">
       <b class="dev-code-val">${adminEsc(g.code)}</b>
-      <span class="dev-code-sub">${target}${g.at ? ' · ' + devFmtTime(g.at) : ''}</span>
+      <span class="dev-code-sub">${target} · ${adminEsc(gm)}${g.at ? ' · ' + devFmtTime(g.at) : ''}</span>
       ${st}
       ${r ? '' : `<button class="btn ghost small" data-copy-code="${adminEsc(g.code)}">Копировать</button>`}
     </div>`;
@@ -9419,33 +9732,55 @@ function devBlockedMap() {
   return map;
 }
 
+/* последний выданный доступ по каждому ID из журнала команд (и локальный для себя) */
+function devAccessMap() {
+  const map = {};
+  (devUI.cmds || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(c => {
+    if (!c || !c.to) return;
+    const d = c.data || {};
+    const op = c.op || d.op;
+    if (op !== 'access') return;
+    if (d.revoke) delete map[c.to];
+    else map[c.to] = { mode: ACCESS_MODE_LABELS[String(d.mode || 'admin')] ? String(d.mode) : 'admin', at: c.at || 0 };
+  });
+  if (!adminIsDev()) {
+    const g = adminGrant();
+    if (g) map[G.state.playerId] = { mode: adminGrantMode(g), at: g.at || 0 };
+  }
+  return map;
+}
+
 function renderDevPlayersList() {
   const list = document.querySelector('#dev-players-list');
   if (!list) return;
   const players = devUI.players || [];
   if (!players.length) { list.innerHTML = `<div class="muted dev-empty">Игроков нет: рейтинг пуст или нет сети.</div>`; return; }
   const blockedMap = devBlockedMap();
+  const accMap = devAccessMap();
   list.innerHTML = players.map((p, i) => {
     const inv = Array.isArray(p.inv) ? p.inv : [];
     const open = devUI.openInv === p.id;
     const ctl = devUI.openCtl === p.id;
     const canCmd = /^\d{6}$/.test(String(p.id || ''));
     const blocked = !!blockedMap[p.id];
+    const acc = accMap[p.id];
     const invN = Math.max(0, Math.round(Number(p.invN) || inv.reduce((a, r) => a + (Number(r[6]) || 0), 0)));
     const invV = Math.max(0, Math.round(Number(p.invV) || 0));
     const mine = p.id === G.state.playerId;
     return `<div class="dev-player${open || ctl ? ' open' : ''}${blocked ? ' is-blocked' : ''}" data-pl-id="${adminEsc(p.id)}">
       <div class="dev-player-head">
         <div class="dev-player-rank">${i + 1}</div>
-        <div class="dev-player-main">
-          <b>${adminEsc(p.name || 'Игрок')}${mine ? ' <em>это ты</em>' : ''}${blocked ? ' <span class="dev-st revoked">заблокирован</span>' : ''}</b>
+        ${pfRowAvaHtml({ id: p.id, pf: p.pf || {} }, p.name || 'Игрок', mine, 'dev-player-ava has-prof')}
+        <div class="dev-player-main has-prof" data-prof-id="${adminEsc(p.id)}" title="Открыть профиль">
+          <b>${adminEsc(p.name || 'Игрок')}${mine ? ' <em>это ты</em>' : ''}${blocked ? ' <span class="dev-st revoked">заблокирован</span>' : ''}${acc ? ` <span class="dev-st acc">${adminEsc(ACCESS_MODE_LABELS[acc.mode] || 'Доступ')}</span>` : ''}</b>
           <span class="dev-player-id">ID ${adminEsc(p.id)} · ур. ${Math.max(1, Math.round(Number(p.level) || 1))} · открыто ${fmt(Math.max(0, Math.round(Number(p.opened) || 0)))}</span>
           <span class="dev-player-money">${fmtMoney(p.wealth || 0)} <em>· ${fmt(invN)} предм. · ${fmtMoney(invV)}</em></span>
         </div>
         <div class="dev-player-act">
           ${canCmd ? `<button class="btn ${ctl ? 'on' : 'primary'} small" data-dev-ctl="${adminEsc(p.id)}">${ctl ? 'Скрыть управление' : 'Управление'}</button>` : ''}
           <button class="btn ghost small" data-dev-inv="${adminEsc(p.id)}">${open ? 'Скрыть инвентарь' : 'Инвентарь'}</button>
-          <button class="btn ghost small" data-dev-grant="${adminEsc(p.id)}">Выдать доступ</button>
+          <button class="btn ghost small" data-dev-grant="${adminEsc(p.id)}" title="Выдать доступ выбранного типа (${adminEsc(ACCESS_MODE_LABELS[devUI.accMode] || 'Простая админка')})">Выдать доступ</button>
+          ${acc ? `<button class="btn red small" data-dev-revoke="${adminEsc(p.id)}">Забрать доступ</button>` : ''}
           <button class="btn ghost small" data-dev-promo="${adminEsc(p.id)}">Промокод</button>
           ${canCmd && !mine ? `<button class="btn ${blocked ? 'green' : 'red'} small" data-dev-block="${adminEsc(p.id)}">${blocked ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>
@@ -9456,6 +9791,12 @@ function renderDevPlayersList() {
   }).join('');
 
   const plById = id => (devUI.players || []).find(x => x.id === id);
+
+  list.querySelectorAll('.dev-player-ava[data-prof-id], .dev-player-main[data-prof-id]').forEach(el => el.onclick = ev => {
+    if (ev.target.closest('button')) return;
+    const id = el.dataset.profId;
+    openPlayerProfile(id, plById(id));
+  });
 
   list.querySelectorAll('[data-dev-inv]').forEach(b => b.onclick = () => {
     const id = b.dataset.devInv;
@@ -9477,7 +9818,8 @@ function renderDevPlayersList() {
       if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
     }
   });
-  list.querySelectorAll('[data-dev-grant]').forEach(b => b.onclick = () => devGrantToPlayer(b.dataset.devGrant));
+  list.querySelectorAll('[data-dev-grant]').forEach(b => b.onclick = () => devGrantAccess(b.dataset.devGrant));
+  list.querySelectorAll('[data-dev-revoke]').forEach(b => b.onclick = () => devRevokeAccess(b.dataset.devRevoke));
   list.querySelectorAll('[data-dev-promo]').forEach(b => b.onclick = () => devPromoToPlayer(b.dataset.devPromo));
   list.querySelectorAll('[data-dev-block]').forEach(b => b.onclick = async () => {
     if (b.disabled) return;
@@ -9651,34 +9993,88 @@ async function loadDevPlayers(force) {
   devRefreshIdPicks();
 }
 
-async function devGrantToPlayer(toId) {
+function devPlayerPub(id) {
+  const p = (devUI.players || []).find(x => x && x.id === id);
+  return p && /^[0-9a-f]{64}$/.test(String(p.pub || '')) ? String(p.pub) : '';
+}
+
+async function devGrantAccess(toId, mode) {
   const O = window.GameOnline;
   const id = String(toId || '').trim();
-  if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр', 'bad'); return; }
-  if (!O || !O.publishGrant || !O.genGrantCode) { toast('Доступ недоступен', 'Нет модуля Nostr', 'bad'); return; }
-  const code = O.genGrantCode();
-  const btn = document.querySelector(`[data-dev-grant="${id}"]`);
-  if (btn) { btn.disabled = true; btn.textContent = 'Отправляю…'; }
-  let res;
-  try { res = await O.publishGrant(code, id); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
-  if (btn) { btn.disabled = false; btn.textContent = 'Выдать доступ'; }
-  if (!res || !res.ok) {
-    toast('Не удалось выдать доступ', (res && res.error) || 'Проверь интернет', 'bad');
-    return;
+  mode = ACCESS_MODE_LABELS[String(mode || '')] ? String(mode) : (ACCESS_MODE_LABELS[devUI.accMode] ? devUI.accMode : 'admin');
+  if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр', 'bad'); return false; }
+  if (!adminHasDevFns()) { toast('Только для версии разработчика или Dev-доступа', '', 'bad'); return false; }
+  const pub = devPlayerPub(id);
+  if (mode !== 'admin' && pub && adminIsDev() && O && O.publishDelegation) {
+    try { await O.publishDelegation(id, pub, true, mode); } catch (e) {}
   }
-  Audio2.chime();
-  toast('Доступ выдан', `Код ${code} для ID ${id} — активируется сам при открытии админки`, 'gold');
-  const inp = document.querySelector('#dev-code-val');
-  if (inp) inp.value = code;
-  const resBox = document.querySelector('#dev-code-result');
-  if (resBox) {
-    resBox.innerHTML = `<div class="dev-code-ok"><span>Код для ID <b>${adminEsc(id)}</b> опубликован — игрок получит доступ сам при открытии админки</span><b>${adminEsc(code)}</b><button class="btn ghost small" data-copy-code="${adminEsc(code)}">Скопировать код</button></div>`;
-    const cp = resBox.querySelector('[data-copy-code]');
-    if (cp) cp.onclick = () => copyToClipboard(code, 'Код скопирован');
+  const label = ACCESS_MODE_LABELS[mode] || 'Простая админка';
+  const ok = await devSendCommand(id, 'access', { mode, once: mode === 'dev_once', pub }, 'Доступ: ' + label);
+  if (ok) {
+    try {
+      toast('Доступ выдан', label + ' · ID ' + id + (mode !== 'admin' && !pub ? ' · Dev подтвердится, когда игрок откроет админку' : ''), 'gold');
+    } catch (e) {}
   }
-  devUI.grants = [{ code, to: id, at: res.at || Date.now() }].concat((devUI.grants || []).filter(g => g.code !== code));
-  renderDevGrantsList();
-  loadDevGrants(true);
+  return ok;
+}
+
+async function devRevokeAccess(toId) {
+  const O = window.GameOnline;
+  const id = String(toId || '').trim();
+  if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр', 'bad'); return false; }
+  if (!adminHasDevFns()) { toast('Только для версии разработчика или Dev-доступа', '', 'bad'); return false; }
+  const pub = devPlayerPub(id);
+  if (pub && adminIsDev() && O && O.publishDelegation) {
+    try { await O.publishDelegation(id, pub, false, 'admin'); } catch (e) {}
+  }
+  const ok = await devSendCommand(id, 'access', { revoke: true }, 'Отзыв доступа');
+  if (ok) { try { toast('Доступ забран', 'ID ' + id + ' больше не администратор', 'gold'); } catch (e) {} }
+  return ok;
+}
+
+/* подтверждение делегаций Dev-функций: разработчик открыл панель — запросы
+   игроков с выданным Dev-доступом подтверждаются автоматически, а отозванные — снимаются */
+async function approveDelegations(force) {
+  if (!adminIsDev()) return;
+  const O = window.GameOnline;
+  if (!O || !O.fetchDelegations || !O.publishDelegation) return;
+  if (devUI.delegBusy) return;
+  if (!force && Date.now() - devUI.delegAt < 12000) return;
+  devUI.delegBusy = true; devUI.delegAt = Date.now();
+  let res = null;
+  try { res = await O.fetchDelegations(); } catch (e) { res = null; }
+  devUI.delegBusy = false;
+  if (!res || !res.online) return;
+  const acc = devAccessMap();
+  const delegs = res.delegs || [];
+  const reqs = res.reqs || [];
+  const reqByTo = new Map(reqs.map(r => [r.to, r]));
+  const curByTo = new Map(delegs.map(d => [d.to, d]));
+  const jobs = [];
+  /* подтвердить запросы игроков с Dev-доступом */
+  for (const r of reqs) {
+    const a = acc[r.to];
+    if (!a) continue;
+    const needDev = a.mode === 'admin_dev' || a.mode === 'dev_once' || a.mode === 'dev_only';
+    if (!needDev) continue;
+    const cur = curByTo.get(r.to);
+    if (cur && cur.active && cur.pub === r.pub && cur.at >= r.at) continue;
+    jobs.push(() => O.publishDelegation(r.to, r.pub, true, a.mode));
+  }
+  /* снять делегацию у тех, кому доступ забран или выдан только admin */
+  for (const d of delegs) {
+    if (!d.active) continue;
+    const a = acc[d.to];
+    const needDev = a && (a.mode === 'admin_dev' || a.mode === 'dev_once' || a.mode === 'dev_only');
+    if (needDev) continue;
+    /* если есть свежий запрос — его обработает ветка выше; иначе отзываем */
+    const r = reqByTo.get(d.to);
+    if (r && acc[r.to]) continue;
+    jobs.push(() => O.publishDelegation(d.to, d.pub, false, 'admin'));
+  }
+  for (const job of jobs.slice(0, 8)) {
+    try { await job(); } catch (e) {}
+  }
 }
 
 function bindDevCards() {
@@ -9699,8 +10095,56 @@ function bindDevCards() {
     toIn.oninput = () => { toIn.value = String(toIn.value || '').replace(/\D/g, '').slice(0, 6); };
   }
   devBindIdPicker(toIn);
+  devBindIdPicker(document.querySelector('#dev-acc-to'));
   devBindIdPicker(document.querySelector('#dev-promo-to'));
   devBindIdPicker(document.querySelector('#dev-promo-many'));
+
+  /* доступ по ID без кода: тип доступа + «Выдать» / «Забрать» */
+  const accIn = document.querySelector('#dev-acc-to');
+  const accGive = document.querySelector('#dev-acc-give');
+  const accRevoke = document.querySelector('#dev-acc-revoke');
+  const accSeg = document.querySelector('#dev-acc-mode');
+  if (accIn) accIn.oninput = () => { accIn.value = String(accIn.value || '').replace(/\D/g, '').slice(0, 6); };
+  const paintAccMode = () => {
+    if (!accSeg) return;
+    accSeg.querySelectorAll('[data-dev-acc-mode]').forEach(b => {
+      const on = b.dataset.devAccMode === devUI.accMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  };
+  if (accSeg) {
+    paintAccMode();
+    accSeg.querySelectorAll('[data-dev-acc-mode]').forEach(b => b.onclick = () => {
+      if (!ACCESS_MODE_LABELS[b.dataset.devAccMode]) return;
+      devUI.accMode = b.dataset.devAccMode;
+      paintAccMode();
+      try { if (document.querySelector('#dev-players-list')) renderDevPlayersList(); } catch (e) {}
+      try { Audio2.click(); } catch (e) {}
+    });
+  }
+  const accId = () => String(accIn && accIn.value || '').replace(/\D/g, '').slice(0, 6);
+  if (accGive) accGive.onclick = async () => {
+    const id = accId();
+    if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр (например, 000001)', 'bad'); if (accIn) { try { accIn.focus(); } catch (e) {} } return; }
+    if (devUI.accBusy) return;
+    devUI.accBusy = true;
+    const old = accGive.textContent; accGive.disabled = true; accGive.textContent = 'Отправляю…';
+    try { await devGrantAccess(id, devUI.accMode); } catch (e) {}
+    devUI.accBusy = false;
+    if (accGive.isConnected) { accGive.disabled = false; accGive.textContent = old; }
+  };
+  if (accRevoke) accRevoke.onclick = async () => {
+    const id = accId();
+    if (!/^\d{6}$/.test(id)) { toast('Неверный ID', 'ID игрока — 6 цифр (например, 000001)', 'bad'); if (accIn) { try { accIn.focus(); } catch (e) {} } return; }
+    if (devUI.accBusy) return;
+    devUI.accBusy = true;
+    const old = accRevoke.textContent; accRevoke.disabled = true; accRevoke.textContent = 'Отправляю…';
+    try { await devRevokeAccess(id); } catch (e) {}
+    devUI.accBusy = false;
+    if (accRevoke.isConnected) { accRevoke.disabled = false; accRevoke.textContent = old; }
+  };
+  const codeModeIn = document.querySelector('#dev-code-mode');
   const newBtn = document.querySelector('#dev-code-new');
   if (newBtn) newBtn.onclick = () => {
     if (!O || !O.genGrantCode) return;
@@ -9710,12 +10154,18 @@ function bindDevCards() {
   };
   if (sendBtn) sendBtn.onclick = async () => {
     if (!O || !O.publishGrant || !O.genGrantCode) { if (errBox) errBox.textContent = 'Модуль доступа недоступен'; return; }
+    if (!adminIsDev() && !adminDevReady()) {
+      try { ensureDevDelegation(true); } catch (e) {}
+      if (errBox) errBox.textContent = 'Dev-функции ещё не подтверждены разработчиком';
+      return;
+    }
     const typed = codeIn && codeIn.value.trim();
     let code = typed ? ((O.normGrantCode && O.normGrantCode(typed)) || '') : O.genGrantCode();
     if (!typed && codeIn) codeIn.value = code;
     if (!code) { if (errBox) errBox.textContent = 'Код доступа должен быть в формате xxxx-xxxx (A–Z, 0–9)'; return; }
     const to = String(toIn && toIn.value || '').trim();
     if (to && !/^\d{6}$/.test(to)) { if (errBox) errBox.textContent = 'ID игрока — 6 цифр (например, 000001)'; return; }
+    const codeMode = (codeModeIn && ACCESS_MODE_LABELS[codeModeIn.value]) ? codeModeIn.value : 'admin';
     if ((devUI.grants || []).some(g => g.code === code)) {
       if (errBox) errBox.textContent = 'Такой код уже есть в списке — нажми «Новый код»';
       return;
@@ -9724,23 +10174,24 @@ function bindDevCards() {
     if (resBox) resBox.innerHTML = '';
     sendBtn.disabled = true; sendBtn.textContent = 'Отправляю…';
     let res;
-    try { res = await O.publishGrant(code, to); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    try { res = await O.publishGrant(code, to, { mode: codeMode }); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
     sendBtn.disabled = false; sendBtn.textContent = 'Создать и выдать';
     if (!res || !res.ok) {
       if (errBox) errBox.textContent = (res && res.error) || 'Не удалось отправить код';
       return;
     }
     const doneCode = res.code || code;
+    const doneMode = ACCESS_MODE_LABELS[res.mode || codeMode] || ACCESS_MODE_LABELS.admin;
     Audio2.chime();
-    toast('Код выдан', doneCode + (to ? ' для ID ' + to : ' (любой игрок)'), 'gold');
+    toast('Код выдан', doneCode + (to ? ' для ID ' + to : ' (любой игрок)') + ' · ' + doneMode, 'gold');
     if (codeIn) codeIn.value = O.genGrantCode();
     if (toIn) toIn.value = '';
     if (resBox) {
-      resBox.innerHTML = `<div class="dev-code-ok"><span>Код опубликован${to ? ` для ID <b>${adminEsc(to)}</b> — активируется сам при открытии админки` : ' — любой игрок может активировать его один раз'}:</span><b>${adminEsc(doneCode)}</b><button class="btn ghost small" data-copy-code="${adminEsc(doneCode)}">Скопировать код</button></div>`;
+      resBox.innerHTML = `<div class="dev-code-ok"><span>Код опубликован${to ? ` для ID <b>${adminEsc(to)}</b> — активируется сам при открытии админки` : ' — любой игрок может активировать его один раз'} · <b>${adminEsc(doneMode)}</b>:</span><b>${adminEsc(doneCode)}</b><button class="btn ghost small" data-copy-code="${adminEsc(doneCode)}">Скопировать код</button></div>`;
       const cp = resBox.querySelector('[data-copy-code]');
       if (cp) cp.onclick = () => copyToClipboard(doneCode, 'Код скопирован');
     }
-    devUI.grants = [{ code: doneCode, to, at: res.at || Date.now() }].concat((devUI.grants || []).filter(g => g.code !== doneCode));
+    devUI.grants = [{ code: doneCode, to, at: res.at || Date.now(), mode: res.mode || codeMode }].concat((devUI.grants || []).filter(g => g.code !== doneCode));
     renderDevGrantsList();
     loadDevGrants(true);
   };
@@ -9759,17 +10210,18 @@ function bindDevCards() {
   if (devUI.playersLoaded && !devUI.playersBusy && Date.now() - devUI.playersAt > 45000) loadDevPlayers(true);
   if (devUI.cmds && !devUI.cmdsBusy && Date.now() - devUI.cmdsAt > 30000) loadDevCommands();
   if (devUI.promos && !devUI.promosBusy && Date.now() - devUI.promosAt > 30000) loadDevPromos(true);
+  try { approveDelegations(false); } catch (e) {}
 }
 
 /* ---------- админка: быстрый переход и обучение ---------- */
-function adminNavHtml(dev) {
+function adminNavHtml(devFns, simple) {
   const chips = [];
-  if (dev) {
+  if (devFns) {
     chips.push(['dev-codes-card', 'Коды']);
     chips.push(['dev-promo-card', 'Промокоды']);
     chips.push(['dev-players-card', 'Игроки']);
   }
-  [
+  if (simple !== false) [
     ['adm-chances', 'Шансы'], ['adm-give', 'Выдача'], ['adm-money', 'Деньги'], ['adm-level', 'Уровень'],
     ['adm-cases', 'Кейсы'], ['adm-cont', 'Контейнеры'], ['adm-agents', 'Агенты'], ['adm-music', 'Музыка'],
     ['adm-stk', 'Стикеры'], ['adm-profile', 'Профиль'], ['adm-import', 'Импорт'], ['adm-service', 'Сервис'],
@@ -9819,16 +10271,17 @@ function adminTourSetSeen() {
 }
 
 function adminTourSteps() {
-  const dev = adminIsDev();
+  const dev = adminHasDevFns();
+  const simple = adminHasAdminPanel();
   const steps = [
     { sel: '.adm-nav', top: true, title: 'Быстрый переход', text: 'Панель сверху всегда под рукой: нажми на чип, чтобы сразу перейти к нужному разделу и подсветить его. Кнопка «Обучение» запускает этот тур заново.' },
   ];
   if (dev) steps.push(
-    { sel: '#dev-codes-card', title: 'Доступы и коды', text: 'Одноразовый код вида <b>xxxx-xxxx</b> открывает игроку простую админ-панель. Укажи ID — код активируется у игрока сам, или оставь поле пустым для любого игрока.' },
+    { sel: '#dev-codes-card', title: 'Доступы и коды', text: 'Выбери ID игрока и нажми <b>«Выдать»</b> — доступ придёт сразу, без кода: простая админка, админка + Dev, Dev на один раз или только Dev-функции. <b>«Забрать»</b> отзывает доступ. Код <b>xxxx-xxxx</b> тоже работает и открывает доступ выбранного типа.' },
     { sel: '#dev-promo-card', title: 'Промокоды', text: 'Создавай промокоды с наградами (деньги, Gold Pass, предмет, кейсы и другое). Выбери, кому выдать: <b>одному</b> игроку, <b>нескольким</b> сразу или <b>всем</b>. Для общего кода выбери «одноразовый» или «многоразовый» и число активаций. Внизу — список кодов и кто их активировал.' },
     { sel: '#dev-players-card', title: 'Игроки и команды', text: 'Все игроки из рейтинга: открой «Управление», чтобы выдать или забрать деньги и предметы, настроить шансы, или нажми «Заблокировать» / «Разблокировать». Здесь же — журнал команд.' },
   );
-  steps.push(
+  if (simple) steps.push(
     { sel: '#adm-chances', title: 'Шансы, выдача и наклейки', text: 'Меняй вес редкости и удачу — эффективные проценты пересчитываются сразу. Ниже — выдача любого скина с износом и StatTrak™, ещё ниже — наклейки.' },
     { sel: (window.matchMedia && window.matchMedia('(max-width:1300px)').matches) ? '#adm-money' : '.admin-mini-grid', title: 'Деньги, предметы и профиль', text: 'Восемь компактных карточек: баланс и уровень, имя и ID, импорт сохранения, выдача кейсов, контейнеров, агентов и музыки. Всё применяется сразу.' },
     { sel: '#adm-service', title: 'Сервис и разблокировки', text: 'Массовые разблокировки, сброс рынка, экспорт сейва и полный сброс. Обучение можно запустить снова кнопкой «Обучение» вверху.' },
@@ -10141,6 +10594,8 @@ function renderAdmin() {
   if (!box) return;
 
   const dev = adminIsDev();
+  const devFns = adminHasDevFns();
+  const simple = adminHasAdminPanel();
   /* гейт: у разработчика — пароль, у игрока — одноразовый код от разработчика */
   if (!adminHasAccess()) {
     if (adminTour.on) adminTourClose(false);
@@ -10157,21 +10612,25 @@ function renderAdmin() {
   const st = G.state;
   const ad = st.admin || (st.admin = {});
   const grant = !dev ? adminGrant() : null;
+  const grantMode = grant ? adminGrantMode(grant) : '';
+  const grantLabel = ACCESS_MODE_LABELS[grantMode] || ACCESS_MODE_LABELS.admin;
+  if (grant && grantMode === 'dev_once' && !grant.seen) { grant.seen = true; saveGame(); }
   const banner = dev
     ? `<div class="admin-banner admin-banner-dev">
       <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
       <div>
         <b>Версия разработчика</b>
-        <span>Полная панель открыта сразу и навсегда: коды доступа, инвентари игроков и все разделы. ID: <b>${st.playerId}</b>.</span>
+        <span>Полная панель открыта сразу и навсегда: доступы и коды, промокоды, игроки и все разделы. ID: <b>${st.playerId}</b>.</span>
       </div>
     </div>`
     : `<div class="admin-banner admin-banner-grant">
       <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 11c-2.2 0-4.2-1.1-5.4-2.7.1-1.8 3.6-2.7 5.4-2.7s5.3.9 5.4 2.7A6.5 6.5 0 0 1 12 17z"/></svg>
       <div>
-        <b>Режим администратора · простая версия</b>
-        <span>Доступ открыт по одноразовому коду <b>${grant ? adminEsc(grant.code) : '—'}</b>. Изменения сохраняются сразу. ID игрока: <b>${st.playerId}</b>.</span>
+        <b>${adminEsc(grantLabel)}${grantMode === 'dev_once' ? ' · одна сессия' : ''}</b>
+        <span>${grant ? (grant.code ? `Доступ открыт по коду <b>${adminEsc(grant.code)}</b>` : 'Доступ выдан разработчиком по ID') : 'Доступ открыт'}. Изменения сохраняются сразу. ID игрока: <b>${st.playerId}</b>.</span>
+        ${devFns && !dev ? `<span class="adm-deleg-note" id="adm-deleg-note"></span>` : ''}
       </div>
-      <span class="adm-grant-tag">код активирован</span>
+      <span class="adm-grant-tag">${grant && grant.code ? 'код активирован' : 'доступ по ID'}</span>
     </div>`;
   const eff = adminEffectiveOdds();
   let chSum = 0;
@@ -10184,12 +10643,13 @@ function renderAdmin() {
 
   box.innerHTML = `
     ${banner}
-    ${adminNavHtml(dev)}
+    ${adminNavHtml(devFns, simple)}
 
     <div class="admin-cols">
       <div class="admin-lcol">
-        ${dev ? adminDevCodesCardHtml() : ''}
-        ${dev ? adminDevPlayersCardHtml() : ''}
+        ${devFns ? adminDevCodesCardHtml() : ''}
+        ${devFns ? adminDevPlayersCardHtml() : ''}
+        <div class="adm-simple-wrap${simple ? '' : ' hidden'}">
         <!-- ШАНСЫ -->
               <div class="set-card adm-c-chances" id="adm-chances">
                 <h3><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Шансы выпадения</h3>
@@ -10260,9 +10720,11 @@ function renderAdmin() {
                 </div>
                 <div class="admin-give-list" id="adm-stk-list"></div>
               </div>
+        </div>
       </div>
       <div class="admin-rcol">
-        ${dev ? promoCardHtml() : ''}
+        ${devFns ? promoCardHtml() : ''}
+        <div class="adm-simple-wrap${simple ? '' : ' hidden'}">
         <div class="admin-mini-grid">
           <!-- ДЕНЬГИ -->
                 <div class="set-card adm-c-money" id="adm-money">
@@ -10393,10 +10855,13 @@ function renderAdmin() {
                   <div><span>Стоимость</span><b class="gold">${fmtMoney(invValue() + stickerInvValue())}</b></div>
                 </div>
               </div>
+        </div>
       </div>
     </div>`;
 
   bindAdmin();
+  try { ensureDevDelegation(false); } catch (e) {}
+  if (devFns) { try { bindDevCards(); } catch (e) {} }
   renderAdminGiveList('');
   renderAdminStickerList('');
   bindAdminNav();
@@ -10456,9 +10921,11 @@ function adminSetChance(r, raw) {
 function bindAdmin() {
   const box = document.querySelector('#p-admin');
   const ad = G.state.admin;
+  if (!adminHasAdminPanel()) return;
 
   const admLockBtn = document.querySelector('#adm-lock');
   if (admLockBtn) admLockBtn.onclick = () => {
+    if (consumeDevOnce()) { renderAdmin(); return; }
     adminUnlocked = false;
     renderAdmin();
     toast('Панель заблокирована', 'Пароль спросим снова', 'info');
@@ -10638,7 +11105,7 @@ function bindAdmin() {
   // смена ID — только в версии разработчика (в простой сборке элемента нет)
   const idSetBtn = document.querySelector('#adm-id-set');
   if (idSetBtn) idSetBtn.onclick = () => {
-    if (!adminIsDev()) return;
+    if (!adminHasDevFns()) return;
     const inp = document.querySelector('#adm-id-new');
     const v = String(inp && inp.value || '').replace(/\D/g, '').slice(0, 6);
     if (inp) inp.value = v;
@@ -10767,8 +11234,6 @@ function bindAdmin() {
   };
   const admResetBtn = document.querySelector('#adm-reset');
   if (admResetBtn) admResetBtn.onclick = () => confirmHardReset();
-
-  if (adminIsDev()) bindDevCards();
 }
 
 function renderAdminGiveList(q) {
@@ -10982,4 +11447,6 @@ window.GamePages = {
   syncAdminCommands, autoRefreshBoards, refreshRating, loadTopsOnline,
   syncPromos, activatePromoCode, notifyPromo, addNotification, updateNotifBadge,
   startGameTour, maybeStartGameTour, syncBlockScreen, isBlocked,
+  consumeDevOnce, ensureDevDelegation, adminHasAccess, adminHasDevFns, adminHasAdminPanel,
+  openPlayerProfile,
 };
