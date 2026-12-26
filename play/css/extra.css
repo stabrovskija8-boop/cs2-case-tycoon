@@ -2820,35 +2820,38 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 .promo-tab-card .notif-list > .notif-empty{flex:1 1 auto;min-height:260px;justify-content:center;border:0;background:transparent}
 
 @media (min-width:1300px){
-  /* ---- батл-пасс: крупные ячейки без пустых полос, верхняя часть добирает высоту ---- */
-  #p-battlepass .bp-h{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
-  body[data-scale="90"] #p-battlepass .bp-h{min-height:calc(100vh / .9 - 184px)}
-  body[data-scale="110"] #p-battlepass .bp-h{min-height:calc(100vh / 1.1 - 184px)}
-  body[data-scale="125"] #p-battlepass .bp-h{min-height:calc(100vh / 1.25 - 184px)}
-  #p-battlepass .bp-h-top{flex:1 1 auto;min-height:250px;align-items:stretch}
-  #p-battlepass .bp-h-prog{padding:clamp(16px,2.2vh,26px);gap:clamp(14px,2.4vh,26px);justify-content:center}
-  #p-battlepass .bp-lvl-ring{width:clamp(86px,9.5vh,116px);height:clamp(86px,9.5vh,116px);flex-basis:clamp(86px,9.5vh,116px)}
-  #p-battlepass .bp-lvl-in{width:clamp(70px,7.7vh,94px);height:clamp(70px,7.7vh,94px)}
-  #p-battlepass .bp-lvl-in b{font-size:clamp(27px,3vh,36px)}
-  #p-battlepass .bp-h-detail{padding:clamp(14px,1.9vh,22px);gap:clamp(10px,1.5vh,18px);justify-content:center}
-  #p-battlepass .bp-detail-t{font-size:clamp(15px,1.7vh,19px)}
-  #p-battlepass .bp-detail-rows{gap:clamp(7px,1.1vh,12px)}
-  #p-battlepass .bp-drow{padding:clamp(7px,1vh,12px) 10px;gap:10px}
-  #p-battlepass .bp-drow-img{width:clamp(46px,5.2vh,64px);height:clamp(38px,4.4vh,54px);flex-basis:clamp(46px,5.2vh,64px)}
-  #p-battlepass .bp-drow-t{font-size:clamp(10.5px,1.15vh,13px)}
+  /* ---- батл-пасс: верх по контенту (без пустой рамки прогресса), лента уровней крупнее ---- */
+  #p-battlepass .bp-h{display:flex;flex-direction:column}
+  #p-battlepass .bp-h-top{align-items:start}
+  #p-battlepass .bp-h-prog{padding:clamp(16px,2.1vh,24px) clamp(18px,1.8vw,28px);gap:clamp(12px,1.7vh,20px);justify-content:center}
+  #p-battlepass .bp-lvl-ring{width:clamp(96px,11vh,128px);height:clamp(96px,11vh,128px);flex-basis:clamp(96px,11vh,128px)}
+  #p-battlepass .bp-lvl-in{width:clamp(78px,8.9vh,104px);height:clamp(78px,8.9vh,104px)}
+  #p-battlepass .bp-lvl-in b{font-size:clamp(28px,3.3vh,38px)}
+  #p-battlepass .bp-prog-main{gap:clamp(7px,1vh,11px)}
+  #p-battlepass .bp-xp-line{font-size:clamp(11.5px,1.3vh,14px)}
+  #p-battlepass .bp-xp-sub{font-size:clamp(10px,1.1vh,12px)}
+  #p-battlepass .bp-prog-note{font-size:clamp(10px,1.05vh,11.5px)}
+  #p-battlepass .bp-gold-btn{padding:clamp(10px,1.3vh,14px) 22px;font-size:clamp(10.5px,1.1vh,12px)}
+  #p-battlepass .bp-h-detail{padding:clamp(15px,1.9vh,22px) clamp(15px,1.5vw,22px);gap:clamp(10px,1.4vh,16px);justify-content:center}
+  #p-battlepass .bp-detail-t{font-size:clamp(15px,1.8vh,19px)}
+  #p-battlepass .bp-detail-s{font-size:clamp(9.5px,1vh,11px)}
+  #p-battlepass .bp-detail-rows{gap:clamp(7px,1vh,12px)}
+  #p-battlepass .bp-drow{padding:clamp(8px,1.15vh,13px) 11px;gap:10px}
+  #p-battlepass .bp-drow-img{width:clamp(50px,6.2vh,68px);height:clamp(42px,5.2vh,58px);flex-basis:clamp(50px,6.2vh,68px)}
+  #p-battlepass .bp-drow-t{font-size:clamp(11px,1.25vh,13.5px)}
   #p-battlepass .bp-detail-note{font-size:clamp(9.5px,1vh,11px)}
   #p-battlepass .bp-h-pass{flex:0 0 auto}
   #p-battlepass .bp-col{flex:0 0 134px;width:134px}
   #p-battlepass .bp-col-n{height:34px}
   #p-battlepass .bp-h-label-spacer{height:34px}
-  #p-battlepass .bp-h-label{flex:0 0 150px;height:150px}
-  #p-battlepass .bp-cell{height:150px;padding:10px 8px 8px;gap:5px;justify-content:flex-end}
+  #p-battlepass .bp-h-label{flex:0 0 clamp(156px,16.2vh,188px);height:clamp(156px,16.2vh,188px)}
+  #p-battlepass .bp-cell{height:clamp(156px,16.2vh,188px);padding:10px 8px 8px;gap:5px;justify-content:flex-end}
   #p-battlepass .bp-cell-art{flex:1 1 auto;height:auto;min-height:0;width:100%;display:grid;place-items:center;overflow:hidden}
   #p-battlepass .bp-cell-art img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
-  #p-battlepass .bp-coin{font-size:clamp(30px,3.4vh,42px)}
-  #p-battlepass .bp-cell-cap{font-size:9.5px;flex:0 0 auto}
+  #p-battlepass .bp-coin{font-size:clamp(30px,3.6vh,46px)}
+  #p-battlepass .bp-cell-cap{font-size:clamp(9.5px,1.05vh,11px);flex:0 0 auto}
   #p-battlepass .bp-h-legend{margin-top:14px}
-  #p-battlepass .bp-tasks{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center}
+  #p-battlepass .bp-tasks{display:flex;flex-direction:column;justify-content:center}
 
   /* ---- промокоды: панель на всю высоту ---- */
   #p-promos .promo-tab-card{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
@@ -2943,41 +2946,242 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 }
 
 /* =========================================================
-   САЙДБАР: крупные кнопки, меню занимает высоту
+   САЙДБАР: компактные кнопки без растянутых рамок
    ========================================================= */
-.sidebar{padding:12px 10px;gap:8px}
+.sidebar{padding:12px 10px;gap:8px;min-height:0}
 .side-profile{padding:10px 11px}
-.side-profile .avatar{width:48px;height:48px;flex-basis:48px;font-size:19px}
-.side-profile .prof-name{font-size:14px}
-.side-rank-badge{margin:0 4px 4px}
-.nav{gap:6px;margin-top:0}
+.side-profile .avatar{width:46px;height:46px;flex-basis:46px;font-size:18px}
+.side-profile .prof-name{font-size:13.5px}
+.side-rank-badge{margin:0 4px 2px}
+.nav{flex:1 1 auto;min-height:0;gap:3px;margin-top:0;overflow-y:auto;padding-right:1px}
 .nav > .nav-item,
-.nav > .nav-group:not(.opened){
-  flex:1 1 auto;
-  min-height:46px;
-  max-height:88px;
-}
-.nav > .nav-group:not(.opened) > .nav-group-head{flex:1 1 auto;height:100%}
+.nav > .nav-group{flex:0 0 auto}
 .nav-item,
 .nav-group-head{
-  padding:12px 14px;gap:13px;font-size:15.5px;border-radius:10px;
+  padding:9px 11px;gap:10px;font-size:13.5px;border-radius:9px;min-height:42px;
 }
 .nav-item svg,
-.nav-group-head svg{width:23px;height:23px;flex:0 0 23px}
-.nav-group-head .nav-caret{width:21px;height:21px}
-.nav-group-head .nav-caret svg{width:17px;height:17px}
+.nav-group-head svg{width:19px;height:19px;flex:0 0 19px}
+.nav-group-head .nav-caret{width:18px;height:18px;flex:0 0 18px}
+.nav-group-head .nav-caret svg{width:15px;height:15px}
 .nav-item.on::before,
-.nav-group.has-active>.nav-group-head::before{top:12px;bottom:12px;width:4px}
-.nav-badge{font-size:11px;padding:3px 8px;min-width:24px}
+.nav-group.has-active>.nav-group-head::before{top:9px;bottom:9px;width:3px}
+.nav-badge{font-size:10.5px;padding:2px 7px;min-width:22px}
 
 .nav > .nav-group.opened{flex:0 0 auto}
-.nav-group.opened > .nav-group-head{min-height:46px;padding:10px 14px}
-.nav-sub{gap:3px;margin-left:12px;padding-left:8px}
-.nav-group.opened>.nav-sub{margin-top:4px;margin-bottom:4px}
-.nav-sub .nav-item{min-height:37px;padding:9px 11px;font-size:13.5px;gap:10px;border-radius:8px}
-.nav-sub .nav-item svg{width:18px;height:18px;flex:0 0 18px}
-.nav-sub .nav-badge{font-size:10.5px;padding:2px 7px;min-width:21px}
+.nav-group.opened > .nav-group-head{min-height:42px;padding:9px 11px}
+.nav-sub{gap:2px;margin-left:11px;padding-left:8px}
+.nav-group.opened>.nav-sub{margin-top:3px;margin-bottom:3px}
+.nav-sub .nav-item{min-height:34px;padding:7px 10px;font-size:12.5px;gap:9px;border-radius:8px}
+.nav-sub .nav-item svg{width:16px;height:16px;flex:0 0 16px}
+.nav-sub .nav-badge{font-size:10px;padding:2px 6px;min-width:19px}
 
-.nav-foot{gap:6px;padding-top:8px}
-.nav-foot .nav-item{min-height:44px;padding:11px 14px}
+.nav-foot{flex:0 0 auto;gap:5px;padding-top:8px}
+.nav-foot .nav-item{min-height:38px;padding:8px 11px}
 .nav-foot .nav-admin{margin-top:0}
+
+/* =========================================================
+   НОВЫЙ ГОД: снег, гирлянда, открытка, скидки, адвент
+   ========================================================= */
+/* снежинка в заголовке окна */
+.tb-ny{display:none;width:18px;height:18px;color:#8ecbff;margin-left:2px;filter:drop-shadow(0 0 6px rgba(110,190,255,.7));animation:nySpin 9s linear infinite}
+body.ny .tb-ny{display:block}
+.tb-ny svg{width:100%;height:100%;display:block}
+@keyframes nySpin{to{transform:rotate(360deg)}}
+body.ny .titlebar{background:linear-gradient(90deg,#070b12,#0a1422 45%,#0b1020)}
+body.ny .topbar{box-shadow:inset 0 -1px 0 rgba(110,180,255,.14)}
+
+/* падающий снег: слой поверх интерфейса, клики не перехватывает */
+.ny-snow{position:fixed;inset:0;z-index:150;pointer-events:none;overflow:hidden}
+.ny-snow i{
+  position:absolute;top:-8vh;font-style:normal;line-height:1;color:#dff2ff;
+  text-shadow:0 0 8px rgba(160,215,255,.75);
+  animation-name:nyFall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform;
+}
+@keyframes nyFall{
+  0%{transform:translate3d(0,-10vh,0) rotate(0deg)}
+  100%{transform:translate3d(var(--drift,30px),114vh,0) rotate(360deg)}
+}
+
+/* гирлянда под шапкой окна */
+.ny-garland{position:fixed;top:34px;left:0;right:0;height:20px;z-index:57;pointer-events:none;display:flex;justify-content:space-around;align-items:flex-start}
+.ny-garland::before{content:'';position:absolute;left:0;right:0;top:3px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.24) 7%,rgba(255,255,255,.24) 93%,transparent)}
+.ny-garland i{position:relative;z-index:1;width:7px;height:9px;border-radius:50% 50% 45% 45%;background:var(--c,#ffd166);box-shadow:0 0 9px 2px var(--c,#ffd166);animation:nyBlink 2.6s ease-in-out infinite}
+@keyframes nyBlink{0%,100%{opacity:1;filter:brightness(1.15)}50%{opacity:.42;filter:brightness(.72)}}
+
+/* пункты меню и быстрая кнопка «Календарь» — только в новогодний сезон */
+.nav-ny{display:none}
+body.ny .nav-ny{display:flex;background:linear-gradient(90deg,rgba(65,167,255,.14),rgba(255,90,90,.04));border:1px solid rgba(110,180,255,.24)}
+body.ny .nav-ny svg{fill:#9bd4ff;opacity:1}
+body.ny .nav-ny:hover{background:linear-gradient(90deg,rgba(65,167,255,.24),rgba(255,90,90,.07))}
+body.ny .nav-ny.on{background:linear-gradient(90deg,rgba(65,167,255,.26),rgba(255,90,90,.06));border-color:rgba(140,205,255,.5)}
+body.ny .nav-ny.on svg{fill:#bfe4ff}
+body.ny .nav-ny.on::before{background:#6ec1ff}
+.nav-ny .nav-badge.accent{background:linear-gradient(180deg,#ffd166,#f09100);color:#2a1a02}
+
+.top-ny{display:none;position:relative;color:#bfe4ff;border-color:rgba(110,180,255,.3);background:linear-gradient(180deg,rgba(65,167,255,.16),rgba(65,167,255,.05))}
+body.ny .top-ny{display:flex}
+.top-ny svg{fill:#9bd4ff;opacity:1}
+.top-ny:hover{background:linear-gradient(180deg,rgba(65,167,255,.28),rgba(65,167,255,.1));border-color:rgba(140,205,255,.55);color:#fff}
+.top-ny-badge{margin-left:1px;font-size:10px;font-weight:900;line-height:1;padding:3px 6px;border-radius:20px;background:linear-gradient(180deg,#ffd166,#f09100);color:#2a1a02;min-width:18px;text-align:center}
+.top-ny-badge:empty{display:none}
+
+/* открытка «Адвент-календарь» в сайдбаре */
+.ny-side{
+  display:none;position:relative;flex:0 0 auto;border-radius:12px;padding:10px 11px 10px;cursor:pointer;overflow:hidden;
+  background:
+    radial-gradient(120% 130% at 100% 0%,rgba(65,167,255,.24),transparent 56%),
+    radial-gradient(110% 120% at 0% 100%,rgba(255,90,90,.16),transparent 60%),
+    linear-gradient(160deg,#142233,#0d1622);
+  border:1px solid rgba(110,180,255,.28);transition:transform .16s,border-color .16s,box-shadow .16s;
+}
+body.ny .ny-side{display:flex;flex-direction:column;gap:4px}
+.ny-side:hover{transform:translateY(-2px);border-color:rgba(140,205,255,.55);box-shadow:0 12px 26px -14px rgba(0,0,0,.85),0 0 24px -8px rgba(80,170,255,.5)}
+.ny-side-glow{position:absolute;right:-30px;top:-32px;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(130,205,255,.38),transparent 65%);pointer-events:none;animation:nyGlow 3.8s ease-in-out infinite}
+@keyframes nyGlow{0%,100%{opacity:.65;transform:scale(1)}50%{opacity:1;transform:scale(1.12)}}
+.ny-side-top{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ny-side-tag{font-size:8.5px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:#9bd4ff}
+.ny-side-badge{font-size:10px;font-weight:900;line-height:1;padding:3px 7px;border-radius:20px;background:linear-gradient(180deg,#ffd166,#f09100);color:#2a1a02;box-shadow:0 3px 10px rgba(255,150,20,.35)}
+.ny-side-badge:empty{display:none}
+.ny-side-tree{position:relative;z-index:1;height:58px;display:flex;align-items:center;justify-content:center;margin:1px 0}
+.ny-side-tree svg{height:58px;width:auto;display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.ny-side-t{position:relative;z-index:1;font-size:12.5px;font-weight:900;color:#fff;letter-spacing:.1px;line-height:1.2}
+.ny-side-s{position:relative;z-index:1;display:flex;flex-direction:column;gap:1px;font-size:9px;font-weight:800;color:#93a9c4;letter-spacing:.2px}
+.ny-side-s b{font-size:11.5px;font-weight:900;color:#ffd166;font-variant-numeric:tabular-nums;letter-spacing:.1px}
+
+/* новогодняя полоса на главной */
+.ny-home-strip{
+  position:relative;overflow:hidden;display:flex;align-items:center;gap:13px;flex-wrap:wrap;
+  padding:12px 16px;margin-bottom:18px;border-radius:14px;
+  background:
+    radial-gradient(90% 140% at 0% 0%,rgba(65,167,255,.2),transparent 55%),
+    radial-gradient(80% 130% at 100% 0%,rgba(255,90,90,.14),transparent 58%),
+    linear-gradient(160deg,#121c2a,#0c1119 78%);
+  border:1px solid rgba(110,180,255,.26);
+}
+.nys-ic{width:38px;height:38px;flex:0 0 38px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(160deg,rgba(255,209,102,.24),rgba(255,150,20,.06));border:1px solid rgba(255,200,90,.34);color:#ffd166}
+.nys-ic svg{width:20px;height:20px;fill:currentColor}
+.nys-t{flex:1 1 280px;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.nys-t b{font-size:13px;font-weight:900;color:#fff;letter-spacing:.1px}
+.nys-t span{font-size:11px;font-weight:600;color:#9fb0c8;line-height:1.4}
+.ny-home-strip .btn{padding:9px 15px;font-size:12px;font-weight:900;border-radius:9px;flex:0 0 auto}
+
+/* скидки на кейсы: зачёркнутая старая цена и новая */
+.case-card.sale{border-color:rgba(255,120,120,.3)}
+.case-card.sale:hover{border-color:rgba(255,140,140,.55)}
+.case-sale{
+  margin-right:auto;display:inline-flex;align-items:center;
+  background:linear-gradient(180deg,#ff7a7a,#d92d4a);color:#fff;
+  font-size:10px;font-weight:900;letter-spacing:.3px;padding:3px 7px;border-radius:5px;
+  box-shadow:0 2px 8px rgba(217,45,74,.45);
+}
+.case-price.has-sale{gap:4px}
+.case-old{color:#7c879b;font-weight:800;font-size:11.5px;text-decoration:line-through;text-decoration-color:rgba(255,120,120,.85);text-decoration-thickness:1.5px}
+.case-now{color:var(--acc);font-size:14.5px;font-weight:900;letter-spacing:-.1px}
+.case-sale-inline{display:inline-block;background:rgba(255,90,90,.16);border:1px solid rgba(255,120,120,.38);color:#ff9b9b;font-size:10px;font-weight:900;padding:1px 6px;border-radius:5px;margin-left:3px}
+
+/* новогодний музыкальный набор */
+.music-card.ny{border-color:rgba(110,180,255,.34);background:radial-gradient(110% 90% at 50% 0%,rgba(65,167,255,.15),transparent 62%),linear-gradient(165deg,#181f2c,#10141b)}
+.music-card.ny:hover{border-color:rgba(140,205,255,.55)}
+.music-ny{position:absolute;top:9px;left:9px;z-index:3;display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;background:linear-gradient(180deg,#5ab8ff,#2d7fe0);color:#fff;font-size:8.5px;font-weight:900;letter-spacing:.4px;text-transform:uppercase;box-shadow:0 4px 12px rgba(30,100,200,.4)}
+.music-ny svg{width:10px;height:10px;fill:currentColor}
+
+/* ===== АДВЕНТ-КАЛЕНДАРЬ ===== */
+.adv-hero{
+  position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;
+  padding:22px 24px;margin-bottom:16px;border-radius:16px;
+  background:
+    radial-gradient(80% 120% at 0% 0%,rgba(65,167,255,.2),transparent 55%),
+    radial-gradient(70% 110% at 100% 0%,rgba(255,80,100,.14),transparent 55%),
+    linear-gradient(160deg,#121c2a,#0b1018 75%);
+  border:1px solid rgba(110,180,255,.26);box-shadow:0 22px 50px -30px rgba(0,0,0,.9);
+}
+.adv-hero-glow{position:absolute;right:-80px;top:-90px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(130,205,255,.25),transparent 65%);pointer-events:none}
+.adv-hero-l{position:relative;z-index:1;min-width:0}
+.adv-cap{font-size:9.5px;font-weight:900;letter-spacing:1.6px;text-transform:uppercase;color:#8ecbff;margin-bottom:6px}
+.adv-hero h2{font-size:26px;font-weight:900;letter-spacing:-.5px;margin-bottom:6px}
+.adv-hero p{font-size:12px;line-height:1.55;color:#9fb0c8;max-width:640px;font-weight:600}
+.adv-progress{margin-top:14px;display:flex;align-items:center;gap:12px;max-width:520px}
+.adv-bar{flex:1;height:8px;border-radius:999px;background:#080c12;border:1px solid #1d2a3c;overflow:hidden}
+.adv-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#41a7ff,#9be0ff 60%,#ffe066);box-shadow:0 0 12px rgba(100,190,255,.6);transition:width .4s}
+.adv-progress span{font-size:11px;font-weight:800;color:#9fb0c8;white-space:nowrap}
+.adv-progress b{color:#fff;font-weight:900}
+.adv-hero-r{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:9px;min-width:230px}
+.adv-count{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15}
+.adv-count span{font-size:9px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase;color:#8ecbff}
+.adv-count b{font-size:19px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.adv-all{padding:11px 18px;font-size:12.5px;font-weight:900;border-radius:10px}
+.adv-hint{font-size:10.5px;font-weight:700;color:#9fb0c8;text-align:right;line-height:1.4}
+.adv-hint b{color:#ffd166}
+.adv-hint.ok{color:#7ee0a0}
+
+.adv-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.adv-cell{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;
+  height:148px;padding:10px 8px 9px;border-radius:13px;overflow:hidden;
+  background:linear-gradient(170deg,#151d2a,#0c121b);border:1px solid #223047;transition:transform .16s,border-color .16s,box-shadow .16s;
+}
+.adv-cell .adv-n{position:absolute;top:7px;left:9px;font-size:11px;font-weight:900;color:#7f8fa8;letter-spacing:.3px;z-index:2}
+.adv-cell .adv-art{flex:1 1 auto;min-height:0;width:100%;display:grid;place-items:center;position:relative;z-index:1}
+.adv-cell .adv-art img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 8px 12px rgba(0,0,0,.55))}
+.adv-cap-t{position:relative;z-index:1;font-size:9.5px;font-weight:800;color:#9fb0c8;text-align:center;line-height:1.25;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adv-cell.locked{opacity:.58;background:#0b1017;border-style:dashed;cursor:default}
+.adv-cell.locked .adv-n{color:#5f6c82}
+.adv-cell.locked .adv-cap-t{color:#66738a}
+.adv-lock{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#101723;border:1px solid #1e2a3d;color:#5c6a80}
+.adv-lock .ic-svg{width:18px;height:18px}
+.adv-cell.open{cursor:pointer;background:radial-gradient(100% 90% at 50% 0%,rgba(65,167,255,.16),transparent 62%),linear-gradient(170deg,#16202f,#0c121c);border-color:rgba(110,180,255,.34)}
+.adv-cell.open:hover{transform:translateY(-3px);border-color:rgba(150,210,255,.65);box-shadow:0 14px 28px -12px rgba(0,0,0,.85),0 0 22px -8px rgba(80,170,255,.55)}
+.adv-cell.today{border-color:#ffd166;box-shadow:0 0 0 1px rgba(255,209,102,.45),0 0 26px -6px rgba(255,176,32,.55)}
+.adv-cell.today .adv-n{color:#ffd166}
+.adv-cell.today .adv-cap-t{color:#ffd166}
+.adv-gift{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:linear-gradient(160deg,rgba(255,209,102,.22),rgba(255,150,20,.08));border:1px solid rgba(255,200,90,.35);color:#ffd166;transition:transform .18s,background .18s}
+.adv-gift svg{width:26px;height:26px;fill:currentColor}
+.adv-cell.open:hover .adv-gift{transform:scale(1.08) rotate(-3deg);background:linear-gradient(160deg,rgba(255,209,102,.34),rgba(255,150,20,.12))}
+.adv-cell.gold{border-color:rgba(255,190,80,.42)}
+.adv-cell.gold .adv-n{color:#ffc857}
+.adv-cell.today.gold{border-color:#ffd166}
+.adv-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.14) 50%,transparent 65%);transform:translateX(-120%);animation:advShine 4.5s ease-in-out infinite}
+@keyframes advShine{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.adv-cell.claimed{background:linear-gradient(170deg,#131b27,#0c1119);border-color:#1f2c40;cursor:default}
+.adv-cell.claimed.gold{border-color:rgba(255,190,80,.4);background:linear-gradient(170deg,rgba(255,176,32,.1),#0d121b 70%)}
+.adv-cell.claimed .adv-n{color:#5f6e85}
+.adv-cell.claimed .adv-art img{filter:drop-shadow(0 6px 10px rgba(0,0,0,.5)) saturate(.75);opacity:.82;max-height:76%}
+.adv-cell.claimed .adv-cap-t{color:#7a8aa2}
+.adv-ok{position:absolute;top:6px;right:6px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(47,209,107,.18);border:1px solid rgba(47,209,107,.4);color:#5ee08e;z-index:2}
+.adv-ok .ic-svg{width:10px;height:10px}
+.adv-coin{font-size:22px;font-weight:900;color:#ffd166;text-shadow:0 0 18px rgba(255,176,32,.5)}
+.adv-note{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#8b97ac;padding:11px 14px;border-radius:11px;background:#0e131b;border:1px solid var(--line);line-height:1.4}
+.adv-note .ic-svg{width:15px;height:15px;flex:0 0 15px;color:#ffd166}
+
+/* адвент вне сезона */
+.adv-off{position:relative;overflow:hidden;margin:36px auto;max-width:640px;padding:38px 34px;border-radius:18px;text-align:center;background:radial-gradient(80% 120% at 50% 0%,rgba(65,167,255,.14),transparent 60%),linear-gradient(170deg,#121a26,#0b1017);border:1px solid #223047}
+.adv-off-glow{position:absolute;left:50%;top:-90px;width:340px;height:240px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(130,205,255,.22),transparent);pointer-events:none}
+.adv-off-ic{position:relative;display:grid;place-items:center;width:74px;height:74px;margin:0 auto 12px;border-radius:20px;background:linear-gradient(160deg,rgba(255,209,102,.22),rgba(255,150,20,.06));border:1px solid rgba(255,200,90,.35);color:#ffd166}
+.adv-off-ic svg{width:38px;height:38px;fill:currentColor}
+.adv-off .adv-cap{text-align:center}
+.adv-off h2{font-size:22px;font-weight:900;margin-bottom:8px}
+.adv-off p{font-size:12.5px;line-height:1.6;color:#9fb0c8;font-weight:600;max-width:480px;margin:0 auto}
+.adv-off-count{display:inline-flex;flex-direction:column;align-items:center;gap:2px;margin-top:18px;padding:11px 22px;border-radius:12px;background:#0d141e;border:1px solid #1e2c40}
+.adv-off-count span{font-size:9px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase;color:#8ecbff}
+.adv-off-count b{font-size:20px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}
+
+/* модалка подарка адвента */
+.small-modal.ny-reward{position:relative;overflow:hidden;max-width:420px;text-align:center;padding:24px 24px 20px;border-color:rgba(110,180,255,.36);background:radial-gradient(90% 70% at 50% 0%,rgba(65,167,255,.16),transparent 62%),linear-gradient(175deg,#182232,#0d121a 62%,#0b1017)}
+.nyr-glow{position:absolute;left:50%;top:-130px;width:420px;height:300px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(130,205,255,.3),transparent);pointer-events:none}
+.nyr-cap{position:relative;font-size:9.5px;font-weight:900;letter-spacing:1.6px;text-transform:uppercase;color:#8ecbff}
+.nyr-art{position:relative;height:170px;margin:14px auto 8px;display:grid;place-items:center}
+.nyr-art::before{content:'';position:absolute;left:50%;top:50%;width:190px;height:190px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--rc,#41a7ff) 30%,transparent),transparent 68%);pointer-events:none}
+.nyr-art img{position:relative;max-width:100%;max-height:160px;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 16px 24px rgba(0,0,0,.65))}
+.nyr-coin{position:relative;display:grid;place-items:center;width:104px;height:104px;border-radius:50%;font-size:30px;font-weight:900;color:#2a1a02;background:radial-gradient(circle at 35% 30%,#ffe89a,#ffb020 55%,#e0820a);box-shadow:0 16px 30px -10px rgba(255,160,32,.7),inset 0 2px 0 rgba(255,255,255,.55)}
+.nyr-coin svg{width:44px;height:44px;fill:#2a1a02}
+.nyr-name{position:relative;font-size:17px;font-weight:900;line-height:1.3;margin-top:2px;padding:0 6px}
+.nyr-sub{position:relative;font-size:11.5px;font-weight:700;color:#9fb0c8;margin:6px 0 16px;line-height:1.45}
+.ny-reward .btn.full{position:relative;width:100%}
+
+@media (max-width:1300px){
+  .adv-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  .ny-snow i,.ny-garland i,.ny-side-glow,.adv-shine,.tb-ny{animation:none}
+}

@@ -20,6 +20,7 @@ const TITLES = {
   wheel: ['Фортуна', 'Колесо удачи: деньги, кейсы и скины'],
   tasks: ['Задания', 'Выполняй и получай награды'],
   battlepass: ['Батл-пасс', '140 уровней наград: бесплатный и премиум-трек Gold Pass'],
+  advent: ['Новогодний календарь', 'Адвент-календарь: 31 окошко с подарками — забирай по дню'],
   notif: ['Уведомления', 'Промокоды и подарки от администратора'],
   promos: ['Промокоды', 'Ввод кода и история получения'],
   tops: ['Топы', 'Лучшие игроки сервера — по кейсам, деньгам и дропам'],
@@ -29,6 +30,115 @@ const TITLES = {
   profile: ['Профиль', 'Обои, рамка, аватар и медали — оформи себя'],
   settings: ['Настройки', 'Игра под тебя'],
   admin: ['Админ-панель', 'Управление шансами, деньгами и предметами'],
+};
+
+/* =========================================================
+   НОВЫЙ ГОД: даты ивента, обратный отсчёт, скидки, адвент
+   ========================================================= */
+function nyDate() {
+  const raw = window.__nyDate;
+  const d = raw ? new Date(raw) : new Date();
+  return isNaN(d.getTime()) ? new Date() : d;
+}
+/* ивент идёт весь декабрь и первые две недели января */
+function isNY() {
+  const d = nyDate();
+  const m = d.getMonth(), day = d.getDate();
+  return m === 11 || (m === 0 && day <= 14);
+}
+/* обратный отсчёт: до конца ивента (в сезон) или до его старта */
+function nyCountdown() {
+  const now = nyDate();
+  let target, tail;
+  if (isNY()) {
+    const y = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+    target = new Date(y, 0, 15, 0, 0, 0);
+    tail = 'до конца ивента';
+  } else {
+    const y = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+    target = new Date(y, 11, 1, 0, 0, 0);
+    tail = 'до старта ивента';
+  }
+  const ms = Math.max(0, target - now);
+  const sec = Math.floor(ms / 1000);
+  const days = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return { tail, text: `${days} ${plural(days, 'день', 'дня', 'дней')} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` };
+}
+function nyCountdownText() { const c = nyCountdown(); return `${c.tail} ${c.text}`; }
+
+/* какое окошко адвента доступно сегодня: в декабре — число, 1–14 января — все 31, иначе 0 */
+function nyAdventToday() {
+  if (!isNY()) return 0;
+  const d = nyDate();
+  if (d.getMonth() === 11) return Math.min(31, d.getDate());
+  return 31;
+}
+function nyAdventClaimable() {
+  const today = nyAdventToday();
+  if (!today) return 0;
+  const cl = (G.state.advent && G.state.advent.claimed) || {};
+  let n = 0;
+  for (let i = 1; i <= today; i++) if (!cl[i]) n++;
+  return n;
+}
+
+/* небольшие новогодние скидки на кейсы: 10–25% (детерминированно по id кейса) */
+function caseDiscount(c) {
+  if (!c || !isNY()) return 0;
+  let h = 0;
+  const s = String(c.id || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return [10, 15, 20, 25][h % 4];
+}
+function casePriceNow(c) {
+  if (!c) return 0;
+  const d = caseDiscount(c);
+  return d ? Math.max(1, Math.round(c.price * (100 - d) / 100)) : c.price;
+}
+
+/* награды адвент-календаря: 31 день, один подарок в день */
+const NY_ADVENT_TOTAL = 31;
+const NY_GIFT_SVG = '<svg viewBox="0 0 24 24"><path d="M3 9h18v3H3zM4.5 12h15v8h-15zM10.5 9V7.3A2.3 2.3 0 1 0 8.2 9h2.3zm3 0h2.3a2.3 2.3 0 1 0-2.3-2.3V9zM11 12h2v8h-2z"/></svg>';
+const NY_ADVENT = [
+  { kind: 'money', value: 10000 },                                            // 1
+  { kind: 'key', value: 1, case: 'crate-4009' },                              // 2
+  { kind: 'sticker', stickerId: 'stk-6602', value: 1 },                       // 3
+  { kind: 'case', case: 'crate-4009' },                                       // 4
+  { kind: 'money', value: 15000 },                                            // 5
+  { kind: 'misc', miscId: 'chm-3' },                                          // 6
+  { kind: 'skin', item: 'ny-glock-bullfinch', wear: 'FT' },                   // 7
+  { kind: 'key', value: 1, case: 'crate-4009' },                              // 8
+  { kind: 'case', case: 'crate-4288' },                                       // 9
+  { kind: 'money', value: 25000 },                                            // 10
+  { kind: 'sticker', stickerId: 'stk-5948', value: 1 },                       // 11
+  { kind: 'misc', miscId: 'ptc-4559' },                                       // 12
+  { kind: 'container', containerId: 'cap-4890' },                             // 13
+  { kind: 'skin', item: 'ny-usp-snowqueen', wear: 'FT' },                     // 14
+  { kind: 'money', value: 30000 },                                            // 15
+  { kind: 'key', value: 2, case: 'crate-4009' },                              // 16
+  { kind: 'case', case: 'crate-4717' },                                       // 17
+  { kind: 'sticker', stickerId: 'stk-2987', value: 1 },                       // 18
+  { kind: 'misc', miscId: 'chm-52' },                                         // 19
+  { kind: 'skin', item: 'ny-deagle-salute', wear: 'FT' },                     // 20
+  { kind: 'money', value: 40000 },                                            // 21
+  { kind: 'case', case: 'crate-4018' },                                       // 22
+  { kind: 'container', containerId: 'crate-4006' },                           // 23
+  { kind: 'sticker', stickerId: 'stk-4727', value: 1 },                       // 24
+  { kind: 'music', musicId: 'music-ny2027' },                                 // 25
+  { kind: 'skin', item: 'ny-m4-frost', wear: 'FT' },                          // 26
+  { kind: 'key', value: 3, case: 'crate-4009' },                              // 27
+  { kind: 'case', case: 'crate-4003' },                                       // 28
+  { kind: 'misc', miscId: 'pin-6125' },                                       // 29
+  { kind: 'skin', item: 'ny-ak-polar', wear: 'FT' },                          // 30
+  { kind: 'skin', item: 'ny-butterfly-ice', wear: 'FT' },                     // 31
+];
+
+/* подарок в БП в новогодний сезон: 8 особых уровней меняем на NY-скины той же цены */
+const NY_BP_SKINS = {
+  20: 'ny-deagle-salute', 53: 'ny-karambit-mandarin', 90: 'ny-awp-aurora', 100: 'ny-ak-polar',
+  113: 'ny-m4-frost', 121: 'ny-usp-snowqueen', 125: 'ny-glock-bullfinch', 139: 'ny-butterfly-ice',
 };
 
 /* ---------- профиль и шапка ---------- */
@@ -175,6 +285,12 @@ function updateNavBadges() {
     const n = Object.values(G.state.keyStock || {}).reduce((a, b) => a + b, 0);
     k.textContent = n || '';
   }
+  /* новогодний адвент: бейджи доступных подарков */
+  const advN = (typeof isNY === 'function' && isNY()) ? nyAdventClaimable() : 0;
+  [['#nav-advent', advN ? String(advN) : ''], ['#top-ny-badge', advN ? String(advN) : ''], ['#ny-side-badge', advN ? '×' + advN : '']].forEach(([sel, val]) => {
+    const el = document.querySelector(sel);
+    if (el) el.textContent = val;
+  });
   updateNotifBadge();
 }
 
@@ -820,6 +936,19 @@ function renderHome() {
       <div class="hero-img" style="background-image:url('assets/img/${featured.img}')"></div>
     </div>
 
+    ${isNY() ? (() => {
+      const av = nyAdventClaimable();
+      return `<div class="ny-home-strip">
+        <div class="nys-ic">${NY_GIFT_SVG}</div>
+        <div class="nys-t">
+          <b>Новогодний ивент · скидки на кейсы до 25%</b>
+          <span>${av > 0 ? `В адвент-календаре тебя ждут ${av} ${plural(av, 'подарок', 'подарка', 'подарков')}` : 'Адвент-календарь открыт до 14 января'} · новогодние скины в батл-пассе и зимняя музыка</span>
+        </div>
+        <button class="btn primary" data-go="advent">Открыть календарь</button>
+        <button class="btn ghost" data-go="cases">Кейсы со скидкой</button>
+      </div>`;
+    })() : ''}
+
     <div class="quick-grid">
       <div class="quick" data-go="cases">
         <svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6z"/></svg>
@@ -997,8 +1126,11 @@ function renderCases() {
     const needsKey = caseNeedsKey(c);
     const keys = needsKey ? (G.state.keyStock[c.id] || 0) : 0;
     const freeN = caseFreeCnt(c.id);
-    return `<div class="case-card ${c.donate ? 'donate' : ''} ${needsKey ? '' : 'free-case'}" data-case="${c.id}" ${c.donate ? `style="--don:${c.donateTone || '#ffb020'}"` : ''}>
+    const disc = caseDiscount(c);
+    const nowPrice = casePriceNow(c);
+    return `<div class="case-card ${c.donate ? 'donate' : ''} ${needsKey ? '' : 'free-case'} ${disc ? 'sale' : ''}" data-case="${c.id}" ${c.donate ? `style="--don:${c.donateTone || '#ffb020'}"` : ''}>
       <div class="case-tags">
+        ${disc ? `<div class="case-sale" title="Новогодняя скидка">−${disc}%</div>` : ''}
         ${have ? `<div class="case-have">×${have}</div>` : ''}
         ${keys ? `<div class="case-keys" title="Ключи в инвентаре">${ISVG('key')}${keys}</div>` : ''}
         ${c.donate ? `<div class="case-donat">${ISVG('star') || ''}Донат</div>` : ''}
@@ -1008,7 +1140,9 @@ function renderCases() {
       <div class="case-name">${c.nru}</div>
       ${c.tag ? `<div class="case-sub">${c.tag}</div>` : ''}
       <div class="case-foot">
-        <div class="case-price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg>${fmt(c.price)}</div>
+        ${disc
+          ? `<div class="case-price has-sale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg><s class="case-old">${fmt(c.price)}</s><b class="case-now">${fmt(nowPrice)}</b></div>`
+          : `<div class="case-price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg>${fmt(c.price)}</div>`}
         <div class="case-count">${c.pool.reduce((a, p) => a + p.items.length, 0)} шт.</div>
       </div>
       <div class="case-buy-row">
@@ -1258,11 +1392,13 @@ function buyCaseFlow(caseId, withKey = true) {
   if (!c) return;
   const needsKey = caseNeedsKey(c);
   const addKey = withKey && needsKey;
-  const unit = c.price + (addKey ? c.keyPrice : 0);
+  const disc = caseDiscount(c);
+  const base = casePriceNow(c);
+  const unit = base + (addKey ? c.keyPrice : 0);
   const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: addKey ? 'Сколько кейсов с ключами?' : 'Сколько кейсов купить?',
-    info: `<b style="color:#fff">${c.nru}</b><br>кейс ${fmtMoney(c.price)}${addKey ? ` + ключ ${fmtMoney(c.keyPrice)}` : needsKey ? '' : ' · ключ не нужен'}`,
+    info: `<b style="color:#fff">${c.nru}</b><br>кейс ${disc ? `<s class="case-old">${fmtMoney(c.price)}</s> <b class="case-now">${fmtMoney(base)}</b> <span class="case-sale-inline">−${disc}%</span>` : fmtMoney(base)}${addKey ? ` + ключ ${fmtMoney(c.keyPrice)}` : needsKey ? '' : ' · ключ не нужен'}`,
     unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => buyCase(caseId, n, withKey),
@@ -1274,7 +1410,7 @@ function buyCase(caseId, count = 1, withKey = true) {
   if (!c) return;
   const needsKey = caseNeedsKey(c);
   const addKey = withKey && needsKey;
-  const total = (c.price + (addKey ? c.keyPrice : 0)) * count;
+  const total = (casePriceNow(c) + (addKey ? c.keyPrice : 0)) * count;
   if (!spendMoney(total)) return;
   G.state.caseStock[caseId] = (G.state.caseStock[caseId] || 0) + count;
   if (addKey) G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + count;
@@ -1309,7 +1445,7 @@ function showCaseContents(caseId) {
   document.querySelector('#cm-title').textContent = c.nru;
   const totalItems = c.pool.reduce((a, p) => a + p.items.length, 0);
   document.querySelector('#cm-sub').textContent =
-    `${totalItems} скинов · ${c.date}${have ? ` · в инвентаре: ${have}` : ''}${keys ? ` · ключей: ${keys}` : ''}${freeN ? ` · бесплатных: ${freeN}` : ''}${c.desc ? ' · ' + c.desc : ''}`;
+    `${totalItems} скинов · ${c.date}${caseDiscount(c) ? ` · новогодняя скидка −${caseDiscount(c)}%` : ''}${have ? ` · в инвентаре: ${have}` : ''}${keys ? ` · ключей: ${keys}` : ''}${freeN ? ` · бесплатных: ${freeN}` : ''}${c.desc ? ' · ' + c.desc : ''}`;
   document.querySelector('#cm-odds').innerHTML = order.filter(r => groups[r]).map(r => {
     const rr = rarityOf(r);
     return `<span class="pill" style="color:${rr.color};border-color:${rr.color}44;background:${rr.color}10">${rr.ru} · ${groups[r].pct.toFixed(groups[r].pct < 1 ? 2 : 1)}%</span>`;
@@ -1341,7 +1477,7 @@ function showCaseContents(caseId) {
 
   const btn = document.querySelector('#cm-open');
   const needsKey = caseNeedsKey(c);
-  const priceFull = c.price + (needsKey ? c.keyPrice : 0);
+  const priceFull = casePriceNow(c) + (needsKey ? c.keyPrice : 0);
   btn.textContent = openable > 0
     ? `Открыть · ${openable} шт.`
     : `Купить и открыть · ${fmt(priceFull)} ₽`;
@@ -3022,7 +3158,8 @@ function renderMusic() {
       ${shown.map(m => {
         const have = G.state.musicOwned[m.id] || 0;
         const playing = MusicPlayer.isPlaying(m.id);
-        return `<div class="music-card ${m.st ? 'st' : ''} ${playing ? 'playing' : ''}" data-mu="${m.id}">
+        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${playing ? 'playing' : ''}" data-mu="${m.id}">
+          ${m.ny ? `<div class="music-ny">${NY_GIFT_SVG}Новый год</div>` : ''}
           ${have ? `<div class="case-have">×${have}</div>` : ''}
           <div class="music-img">
             <img src="assets/img/${m.img}" alt="" decoding="async">
@@ -3033,7 +3170,7 @@ function renderMusic() {
             ${playing ? '<div class="mu-eq"><i></i><i></i><i></i><i></i></div>' : ''}
           </div>
           <div class="music-name">${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</div>
-          <div class="music-sub">${m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
+          <div class="music-sub">${m.ny ? 'Новогодний набор · музыка' : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
           <div class="agent-foot">
             <div class="case-price">${fmt(m.p)} ₽</div>
             <button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>
@@ -4743,78 +4880,114 @@ function renderUpPool() {
   });
 }
 
-/* анимация стрелки: разгон вправо, затем плавное попадание в точку */
+/* круговая шкала апгрейда: полный оборот 360°, 0% — низ кольца, золотая зона растёт от низа вверх */
+const UG_C = 150, UG_R = 108;
+
+/* дуга по кольцу: from → to (градусы, 0° — вправо, 90° — вниз); полный круг рисуем двумя полудугами */
+function ugArcPath(from, to, r, C) {
+  C = C == null ? UG_C : C;
+  const sweep = to - from;
+  if (sweep <= 0.05) return 'M 0 0';
+  if (sweep >= 359.95) {
+    const mid = from + 180;
+    return ugArcPath(from, mid, r, C) + ' ' + ugArcPath(mid, from + 359.99, r, C);
+  }
+  const pt = a => {
+    const rad = (a * Math.PI) / 180;
+    return [C + r * Math.cos(rad), C + r * Math.sin(rad)];
+  };
+  const [x1, y1] = pt(from), [x2, y2] = pt(to);
+  const large = sweep > 180 ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
 function ugGaugeHtml(chance, active) {
-  const C = 150, R = 116, SWEEP = 270, START = 135;
+  const C = UG_C, R = UG_R;
+  const ch = clamp(Number(chance) || 0, 0, 100);
+  const half = 180 * ch / 100;               // половина золотой зоны: растёт от низа вверх в обе стороны
+  const a0 = 90 - half, a1 = 90 + half;      // границы золотой зоны (90° — низ кольца)
   const pt = (a, r) => {
     const rad = (a * Math.PI) / 180;
     return [C + r * Math.cos(rad), C + r * Math.sin(rad)];
   };
-  const arc = (from, to, r) => {
-    const [x1, y1] = pt(from, r), [x2, y2] = pt(to, r);
-    const large = Math.abs(to - from) > 180 ? 1 : 0;
-    return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
-  };
-  const f = clamp(chance / 100, 0, 1);
-  const endA = START + SWEEP * f;
-  const [tx, ty] = pt(endA, R);
+  const startAngle = -half;                  // стрелка внизу шкалы (0%) у левой границы золотой зоны
 
   let ticks = '';
-  for (let i = 0; i <= 27; i++) {
-    const a = START + (SWEEP * i) / 27;
-    const major = i % 9 === 0;
-    const [ax, ay] = pt(a, R + 18);
-    const [bx, by] = pt(a, R + (major ? 27 : 22));
+  for (let i = 0; i < 60; i++) {
+    const a = 90 + i * 6;
+    const major = i % 5 === 0;
+    const [ax, ay] = pt(a, R + 16);
+    const [bx, by] = pt(a, R + (major ? 27 : 21));
     ticks += `<line class="ug-tick ${major ? 'major' : ''}" x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}"/>`;
   }
 
-  return `<div class="ugage ${active ? '' : 'off'}" id="up-gauge">
+  /* снежинка в центре диска */
+  let snow = '';
+  for (let k = 0; k < 6; k++) {
+    const a = (k * 60) * Math.PI / 180;
+    snow += `<line x1="${(C + Math.cos(a) * 9).toFixed(1)}" y1="${(C + Math.sin(a) * 9).toFixed(1)}" x2="${(C + Math.cos(a) * 64).toFixed(1)}" y2="${(C + Math.sin(a) * 64).toFixed(1)}"/>`;
+    for (const t of [0.56, 0.8]) {
+      const bx = C + Math.cos(a) * 64 * t, by = C + Math.sin(a) * 64 * t;
+      for (const sgn of [-1, 1]) {
+        const a2 = a + sgn * 0.85;
+        snow += `<line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${(bx + Math.cos(a2) * 11).toFixed(1)}" y2="${(by + Math.sin(a2) * 11).toFixed(1)}"/>`;
+      }
+    }
+  }
+
+  const [e0x, e0y] = pt(a0, R - 24), [e0x2, e0y2] = pt(a0, R + 13);
+  const [e1x, e1y] = pt(a1, R - 24), [e1x2, e1y2] = pt(a1, R + 13);
+
+  return `<div class="ugage ${active ? '' : 'off'}" id="up-gauge" data-chance="${ch}">
     <svg class="ugage-svg" viewBox="0 0 300 300">
       <defs>
-        <linearGradient id="ug-grad" x1="0" y1="1" x2="1" y2="0">
+        <linearGradient id="ug-grad" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#ff9d18"/>
-          <stop offset="55%" stop-color="#ffc531"/>
-          <stop offset="100%" stop-color="#ffe680"/>
+          <stop offset="50%" stop-color="#ffe066"/>
+          <stop offset="100%" stop-color="#ff9d18"/>
         </linearGradient>
         <filter id="ug-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="4" result="b"/>
+          <feGaussianBlur stdDeviation="3.5" result="b"/>
           <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
       </defs>
 
+      <circle class="ug-outer" cx="${C}" cy="${C}" r="${R + 40}"/>
       <!-- вся шкала = 100% -->
-      <path class="ug-track" d="${arc(START, START + SWEEP, R)}"/>
-      <!-- золотой сектор = шанс успеха -->
-      <path class="ug-filln" id="ug-fill" d="${f > 0.002 ? arc(START, endA, R) : 'M 0 0'}" style="opacity:${active ? 1 : .3}"/>
+      <path class="ug-track" d="${ugArcPath(90, 450, R)}"/>
       <!-- красный сектор = провал -->
-      <path class="ug-lose" id="ug-lose" d="${f < 0.998 ? arc(endA, START + SWEEP, R) : 'M 0 0'}" style="opacity:${active ? .85 : .25}"/>
-      <circle class="ug-inner" cx="${C}" cy="${C}" r="${R - 30}"/>
+      <path class="ug-lose" id="ug-lose" d="${ugArcPath(a1, a0 + 360, R)}" style="opacity:${active ? .9 : .3}"/>
+      <!-- золотой сектор = шанс успеха (растёт от низа вверх) -->
+      <path class="ug-filln" id="ug-fill" d="${ugArcPath(a0, a1, R)}" style="opacity:${active ? 1 : .32}"/>
       ${ticks}
 
-      <!-- граница сектора -->
-      <line class="ug-edge" x1="${pt(endA, R - 26)[0].toFixed(1)}" y1="${pt(endA, R - 26)[1].toFixed(1)}"
-            x2="${pt(endA, R + 12)[0].toFixed(1)}" y2="${pt(endA, R + 12)[1].toFixed(1)}"
-            style="opacity:${active && f > 0.002 && f < 0.998 ? 1 : 0}"/>
+      <!-- границы золотой зоны -->
+      <line class="ug-edge" x1="${e0x.toFixed(1)}" y1="${e0y.toFixed(1)}" x2="${e0x2.toFixed(1)}" y2="${e0y2.toFixed(1)}" style="opacity:${ch > 0.2 ? 1 : 0}"/>
+      <line class="ug-edge" x1="${e1x.toFixed(1)}" y1="${e1y.toFixed(1)}" x2="${e1x2.toFixed(1)}" y2="${e1y2.toFixed(1)}" style="opacity:${ch < 99.8 ? 1 : 0}"/>
 
-      <!-- стрелка -->
-      <g id="ug-needle" transform="rotate(${START} ${C} ${C})" style="opacity:${active ? 1 : .25}">
-        <line x1="${C}" y1="${C}" x2="${C + R - 22}" y2="${C}" class="ug-needle-line"/>
-        <circle cx="${C + R - 22}" cy="${C}" r="5.5" class="ug-needle-tip"/>
+      <!-- тёмный диск и снежинка в центре -->
+      <circle class="ug-disc" cx="${C}" cy="${C}" r="82"/>
+      <g class="ug-snow">${snow}</g>
+
+      <!-- стрелка-маркер поперёк кольца -->
+      <g id="ug-needle" transform="rotate(${startAngle.toFixed(2)} ${C} ${C})" style="opacity:${active ? 1 : .3}">
+        <line x1="${C}" y1="${C + R - 19}" x2="${C}" y2="${C + R + 15}" class="ug-needle-line"/>
+        <circle cx="${C}" cy="${C + R + 15}" r="5.5" class="ug-needle-tip"/>
       </g>
-      <circle cx="${C}" cy="${C}" r="12" class="ug-hub"/>
-      <circle cx="${C}" cy="${C}" r="5" class="ug-hub-dot"/>
     </svg>
     <div class="ugage-center">
-      <div class="ugage-pct" id="ug-pct">${active ? chance.toFixed(1) + '%' : '—'}</div>
+      <div class="ugage-pct" id="ug-pct">${active ? ch.toFixed(1) + '%' : '—'}</div>
       <div class="ugage-lbl">шанс успеха</div>
     </div>
   </div>`;
 }
 
-/* угол стрелки по проценту шкалы */
+/* угол стрелки по проценту шкалы (0% — низ кольца, по часовой стрелке) */
 function ugAngle(pct) {
-  const SWEEP = 270, START = 135;
-  return START + SWEEP * clamp(pct / 100, 0, 1);
+  const gauge = document.querySelector('#up-gauge');
+  const ch = gauge ? Number(gauge.dataset.chance || 0) : 0;
+  const half = 180 * clamp(ch, 0, 100) / 100;
+  return clamp(pct, 0, 100) * 3.6 - half;
 }
 
 function ugSetNeedle(pct) {
@@ -4824,8 +4997,12 @@ function ugSetNeedle(pct) {
 
 /* без ограничения 0–100: для раскрутки на несколько оборотов */
 function ugSetNeedleRaw(pct) {
+  const gauge = document.querySelector('#up-gauge');
   const g = document.querySelector('#ug-needle');
-  if (g) g.setAttribute('transform', `rotate(${(135 + 270 * (pct / 100)).toFixed(2)} 150 150)`);
+  if (!g) return;
+  const ch = gauge ? Number(gauge.dataset.chance || 0) : 0;
+  const half = 180 * clamp(ch, 0, 100) / 100;
+  g.setAttribute('transform', `rotate(${(pct * 3.6 - half).toFixed(2)} 150 150)`);
 }
 
 function ugSetArc(pct) {
@@ -5599,7 +5776,8 @@ function bpMiscMap() {
 function bpRewardPlan() {
   if (bpPlanCache) return bpPlanCache;
   const plan = [];
-  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0);
+  /* новогодние скины не участвуют в обычных пулах: они выдаются только в адвенте и на особых уровнях БП */
+  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0 && !it.ny);
   const weapons = list.filter(it => it.c === 'weapon').slice().sort((a, b) => a.p - b.p);
   const knives = list.filter(it => it.c === 'knife').slice().sort((a, b) => a.p - b.p);
   const gloves = list.filter(it => it.c === 'gloves').slice().sort((a, b) => a.p - b.p);
@@ -5666,7 +5844,7 @@ function bpRewardPlan() {
   };
 
   /* музыкальные наборы */
-  const music = (G.music || []).filter(m => m && m.id).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
+  const music = (G.music || []).filter(m => m && m.id && !m.ny).slice().sort((a, b) => (a.p || 0) - (b.p || 0));
   const musicBy = f => {
     const m = pickUnused(music, Math.floor(clamp(f, 0, 0.999) * Math.max(1, music.length)));
     return m ? { kind: 'music', musicId: m.id, label: 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 26) } : money(10000);
@@ -5827,6 +6005,11 @@ function bpRewardPlan() {
         gold = goldSkinForTier(tier);
       }
     }
+    /* новогодний сезон: 8 особых уровней получают NY-скины (цена та же, что у заменяемой награды) */
+    if (isNY() && NY_BP_SKINS[tier]) {
+      const nyIt = G.items.get(NY_BP_SKINS[tier]);
+      if (nyIt) gold = skinReward(nyIt);
+    }
     plan.push({
       free: tier <= BP_FREE_TIERS ? freeSpec[tier - 1] : null,
       premium: gold,
@@ -5855,6 +6038,10 @@ function bpRewardImg(reward, i) {
   if (reward.kind === 'case') {
     const c = (reward.case && G.cases.get(reward.case)) || G.caseList[G.caseList.length - 1];
     return c ? 'assets/img/' + c.img : '';
+  }
+  if (reward.kind === 'key') {
+    const c = (reward.case && G.cases.get(reward.case)) || G.caseList[G.caseList.length - 1];
+    return c ? 'assets/img/' + (c.keyImg || c.img) : '';
   }
   if (reward.kind === 'container') {
     const c = (G.containerMap && G.containerMap.get(reward.containerId)) || (G.capsuleMap && G.capsuleMap.get(reward.containerId));
@@ -5885,6 +6072,7 @@ function bpRewardColor(reward) {
     if (it) return rarityOf(it.r).color;
   }
   if (reward.kind === 'case') return '#ffb020';
+  if (reward.kind === 'key') return '#e4ae39';
   if (reward.kind === 'container') return '#e4ae39';
   if (reward.kind === 'agent') return '#7c9cff';
   if (reward.kind === 'music') return '#c084fc';
@@ -5904,6 +6092,10 @@ function bpRewardShort(reward) {
     const c = reward.case && G.cases.get(reward.case);
     return c ? String(c.nru || 'Кейс').replace(/^Кейс\s*/i, '') : 'Кейс';
   }
+  if (reward.kind === 'key') {
+    const n = Math.max(1, Math.floor(reward.value || 1));
+    return 'Ключ' + (n > 1 ? ' ×' + n : '');
+  }
   if (reward.kind === 'container') {
     const lbl = String(reward.label || '');
     const tail = lbl.split('·').slice(1).join('·').trim();
@@ -5920,6 +6112,200 @@ function bpRewardShort(reward) {
   if (reward.kind === 'secret') return 'Секрет';
   if (reward.kind === 'money') return fmtShort(reward.value || 0) + ' ₽';
   return reward.label || '';
+}
+
+/* полное название, ценность и тип награды — для модалки адвента */
+function bpRewardName(reward) {
+  if (!reward) return '';
+  if (reward.kind === 'skin') { const it = reward.item && G.items.get(reward.item); return it ? it.n : (reward.label || 'Скин'); }
+  if (reward.kind === 'case') { const c = reward.case && G.cases.get(reward.case); return c ? c.nru : 'Кейс'; }
+  if (reward.kind === 'key') {
+    const c = (reward.case && G.cases.get(reward.case)) || G.caseList[G.caseList.length - 1];
+    const n = Math.max(1, Math.floor(reward.value || 1));
+    return `Ключ${n > 1 ? ' ×' + n : ''}${c ? ' · ' + c.nru : ''}`;
+  }
+  if (reward.kind === 'container') { const c = (G.containerMap.get(reward.containerId) || G.capsuleMap.get(reward.containerId)); return c ? c.n : 'Контейнер'; }
+  if (reward.kind === 'agent') { const a = G.agentMap.get(reward.agentId); return a ? a.n : 'Агент'; }
+  if (reward.kind === 'music') { const m = G.musicMap.get(reward.musicId); return m ? m.n : 'Музыкальный набор'; }
+  if (reward.kind === 'sticker') { const st = G.stickerMap.get(reward.stickerId); return st ? st.n : 'Наклейка'; }
+  if (reward.kind === 'misc') { const m = bpMiscMap().get(reward.miscId); return m ? m.n : 'Коллекционное'; }
+  if (reward.kind === 'money') return fmtMoney(reward.value || 0);
+  return reward.label || 'Награда';
+}
+function bpRewardValue(reward) {
+  if (!reward) return 0;
+  if (reward.kind === 'money') return reward.value || 0;
+  if (reward.kind === 'secret') return 0;
+  if (reward.kind === 'skin') { const it = reward.item && G.items.get(reward.item); return it ? (it.p || 0) : 0; }
+  if (reward.kind === 'case') { const c = reward.case && G.cases.get(reward.case); return c ? (c.price || 0) : 0; }
+  if (reward.kind === 'key') { const c = reward.case && G.cases.get(reward.case); return c ? (c.keyPrice || 0) * Math.max(1, reward.value || 1) : 0; }
+  if (reward.kind === 'container') { const c = (G.containerMap.get(reward.containerId) || G.capsuleMap.get(reward.containerId)); return c ? (c.p || 0) : 0; }
+  if (reward.kind === 'agent') { const a = G.agentMap.get(reward.agentId); return a ? (a.p || 0) : 0; }
+  if (reward.kind === 'music') { const m = G.musicMap.get(reward.musicId); return m ? (m.p || 0) : 0; }
+  if (reward.kind === 'sticker') { const st = G.stickerMap.get(reward.stickerId); return st ? (st.p || 0) * Math.max(1, reward.value || 1) : 0; }
+  if (reward.kind === 'misc') { const m = bpMiscMap().get(reward.miscId); return m ? (m.p || 0) : 0; }
+  return 0;
+}
+function bpRewardKindLabel(reward) {
+  const k = reward && reward.kind;
+  return ({ skin: 'Скин', case: 'Кейс', key: 'Ключ к кейсу', container: 'Контейнер', agent: 'Агент', music: 'Музыкальный набор', sticker: 'Наклейка', misc: 'Коллекционное', money: 'Деньги на баланс', secret: 'Секретный дроп' })[k] || 'Награда';
+}
+
+/* =========================================================
+   НОВОГОДНИЙ АДВЕНТ-КАЛЕНДАРЬ
+   ========================================================= */
+function nyRewardValueText(r) {
+  const v = bpRewardValue(r);
+  return v > 0 ? ' · ' + fmtMoney(v) : '';
+}
+
+function renderAdvent() {
+  const box = document.querySelector('#p-advent');
+  if (!box) return;
+  const today = nyAdventToday();
+  const cl = (G.state.advent && G.state.advent.claimed) || {};
+  const done = NY_ADVENT.reduce((a, _, i) => a + (cl[i + 1] ? 1 : 0), 0);
+  const claimable = nyAdventClaimable();
+  const cd = nyCountdown();
+  if (!isNY()) {
+    box.innerHTML = `<div class="adv-off">
+      <div class="adv-off-glow"></div>
+      <div class="adv-off-ic">${NY_GIFT_SVG}</div>
+      <div class="adv-cap">Новогодний ивент</div>
+      <h2>Адвент-календарь вернётся 1 декабря</h2>
+      <p>31 окошко с подарками: новогодние скины, кейсы, ключи, наклейки, брелоки и зимняя музыка. А в декабре и первые две недели января — скидки на кейсы, новогодние награды в батл-пассе и праздничное настроение.</p>
+      <div class="adv-off-count"><span>${cd.tail}</span><b>${cd.text}</b></div>
+    </div>`;
+    return;
+  }
+  const cells = NY_ADVENT.map((r, i) => {
+    const day = i + 1;
+    const claimed = !!cl[day];
+    const open = day <= today;
+    const isToday = day === today;
+    const gold = day % 5 === 0 || day === 31;   // «крупные» дни — золотая рамка
+    if (claimed) {
+      const img = bpRewardImg(r, i);
+      const art = img ? `<img src="${img}" alt="" decoding="async">` : '<span class="adv-coin">₽</span>';
+      return `<div class="adv-cell claimed ${gold ? 'gold' : ''}" style="--rc:${bpRewardColor(r)}">
+        <span class="adv-n">${day}</span>
+        <span class="adv-art">${art}</span>
+        <span class="adv-cap-t">${adminEsc(bpRewardShort(r))}</span>
+        <i class="adv-ok">${ISVG('check')}</i>
+      </div>`;
+    }
+    if (open) {
+      return `<button class="adv-cell open ${gold ? 'gold' : ''} ${isToday ? 'today' : ''}" data-adv="${day}" title="Открыть подарок за ${day} декабря">
+        <span class="adv-n">${day}</span>
+        <span class="adv-art"><i class="adv-gift">${NY_GIFT_SVG}</i></span>
+        <span class="adv-cap-t">Открыть</span>
+        <i class="adv-shine"></i>
+      </button>`;
+    }
+    return `<div class="adv-cell locked ${gold ? 'gold' : ''}" title="Откроется ${day} декабря">
+      <span class="adv-n">${day}</span>
+      <span class="adv-art"><i class="adv-lock">${ISVG('lock')}</i></span>
+      <span class="adv-cap-t">${day} дек</span>
+    </div>`;
+  }).join('');
+
+  box.innerHTML = `
+    <div class="adv-hero">
+      <div class="adv-hero-glow"></div>
+      <div class="adv-hero-l">
+        <div class="adv-cap">Новогодний ивент · 1 декабря — 14 января</div>
+        <h2>Адвент-календарь</h2>
+        <p>Каждый день открывается новое окошко: скины, кейсы, ключи, наклейки и музыка. Пропущенные дни не сгорают — забери их позже, пока идёт ивент.</p>
+        <div class="adv-progress">
+          <div class="adv-bar"><i style="width:${Math.round(done / NY_ADVENT_TOTAL * 100)}%"></i></div>
+          <span>Открыто <b>${done}</b> из ${NY_ADVENT_TOTAL}</span>
+        </div>
+      </div>
+      <div class="adv-hero-r">
+        <div class="adv-count"><span>${cd.tail}</span><b id="adv-count">${cd.text}</b></div>
+        ${claimable > 1 ? `<button class="btn primary adv-all" id="adv-take-all">Забрать все доступные · ${claimable}</button>` : ''}
+        ${claimable === 1 ? '<div class="adv-hint">Тебя ждёт <b>1</b> подарок — открой окошко!</div>' : ''}
+        ${claimable === 0 ? '<div class="adv-hint ok">Все подарки на сегодня собраны. Возвращайся завтра!</div>' : ''}
+      </div>
+    </div>
+    <div class="adv-grid">${cells}</div>
+    <div class="adv-note">${ISVG('gift')} Подарки за открытые дни можно забрать в любой момент до 14 января включительно. Каждый день — один новый подарок.</div>
+  `;
+
+  box.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => {
+    try { Audio2.click(); } catch (e) {}
+    nyClaimAdvent(Number(b.dataset.adv));
+  });
+  const all = box.querySelector('#adv-take-all');
+  if (all) all.onclick = () => nyClaimAllAdvent();
+}
+
+function nyClaimAdvent(day) {
+  day = Math.floor(Number(day) || 0);
+  const today = nyAdventToday();
+  if (!today) { toast('Ивент не идёт', 'Адвент-календарь откроется 1 декабря', 'bad'); return false; }
+  if (day < 1 || day > NY_ADVENT_TOTAL) return false;
+  if (day > today) { toast('Окошко ещё закрыто', `Откроется ${day} декабря`, 'bad'); return false; }
+  const s = G.state;
+  if (!s.advent || typeof s.advent !== 'object') s.advent = { claimed: {} };
+  if (!s.advent.claimed || typeof s.advent.claimed !== 'object') s.advent.claimed = {};
+  if (s.advent.claimed[day]) return false;
+  const r = NY_ADVENT[day - 1];
+  s.advent.claimed[day] = Date.now();
+  let extra = null;
+  try { extra = bpGive(r); } catch (e) {}
+  saveGame();
+  try { Audio2.chime(); } catch (e) {}
+  /* модалка подарка */
+  const modal = document.querySelector('#ny-reward-modal');
+  if (modal) {
+    const src = bpRewardImg(r, day - 1);
+    const cap = modal.querySelector('#nyr-cap');
+    const art = modal.querySelector('#nyr-art');
+    const name = modal.querySelector('#nyr-name');
+    const sub = modal.querySelector('#nyr-sub');
+    if (cap) cap.textContent = `День ${day} · Новогодний календарь`;
+    if (art) {
+      art.style.setProperty('--rc', bpRewardColor(r));
+      art.innerHTML = src
+        ? `<img src="${src}" alt="">`
+        : `<div class="nyr-coin">${r.kind === 'money' ? fmtShort(r.value || 0) + ' ₽' : NY_GIFT_SVG}</div>`;
+    }
+    if (name) name.textContent = bpRewardName(r);
+    if (sub) sub.textContent = bpRewardKindLabel(r) + nyRewardValueText(r) + (extra ? ` · ${extra}` : '');
+    openOverlay('ov-ny');
+  }
+  renderAdvent();
+  updateNavBadges();
+  updateHeaderStats();
+  try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+  return true;
+}
+
+/* забрать все доступные на сегодня подарки разом */
+function nyClaimAllAdvent() {
+  const today = nyAdventToday();
+  if (!today) return 0;
+  const s = G.state;
+  if (!s.advent || typeof s.advent !== 'object') s.advent = { claimed: {} };
+  if (!s.advent.claimed || typeof s.advent.claimed !== 'object') s.advent.claimed = {};
+  const cl = s.advent.claimed;
+  let n = 0;
+  for (let d = 1; d <= today; d++) {
+    if (cl[d]) continue;
+    try { bpGive(NY_ADVENT[d - 1]); } catch (e) {}
+    cl[d] = Date.now();
+    n++;
+  }
+  if (!n) return 0;
+  saveGame();
+  try { Audio2.chime(); } catch (e) {}
+  toast(`Подарков получено: ${n}`, 'Смотри инвентарь, склад и музыку', 'gold');
+  renderAdvent();
+  updateNavBadges();
+  updateHeaderStats();
+  try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+  return n;
 }
 
 /* сколько уровней пасса открыто: уровень игрока + бонус за задания и достижения */
@@ -5965,6 +6351,16 @@ function bpGive(reward) {
     if (caseNeedsKey(pickCase)) s.keyStock[pickCase.id] = (s.keyStock[pickCase.id] || 0) + 1;
     return null;
   }
+  if (reward.kind === 'key') {
+    let cid = reward.case && G.cases.get(reward.case) ? reward.case : '';
+    if (!cid) {
+      const pool = (G.caseList || []).filter(c => caseNeedsKey(c));
+      const c = pool.length ? pool[(Math.random() * pool.length) | 0] : null;
+      cid = c ? c.id : '';
+    }
+    if (cid) s.keyStock[cid] = (s.keyStock[cid] || 0) + Math.max(1, Math.floor(reward.value || 1));
+    return null;
+  }
   if (reward.kind === 'sticker') {
     if (reward.stickerId && G.stickerMap && G.stickerMap.get(reward.stickerId)) {
       addSticker(reward.stickerId, Math.max(1, reward.value || 1));
@@ -6006,12 +6402,12 @@ function bpGive(reward) {
       return '+' + fmtMoney(v);
     }
     if (roll < 0.40) {
-      const covert = (G.itemList || []).filter(it => it && it.c === 'weapon' && it.r === 'covert' && (it.p || 0) > 0);
+      const covert = (G.itemList || []).filter(it => it && it.c === 'weapon' && it.r === 'covert' && (it.p || 0) > 0 && !it.ny);
       const it = covert[(Math.random() * covert.length) | 0];
       if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
     }
     if (roll < 0.54) {
-      const kn = (G.itemList || []).filter(it => it && (it.c === 'knife' || it.c === 'gloves') && (it.p || 0) > 0);
+      const kn = (G.itemList || []).filter(it => it && (it.c === 'knife' || it.c === 'gloves') && (it.p || 0) > 0 && !it.ny);
       const it = kn[(Math.random() * kn.length) | 0];
       if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
     }
@@ -11382,6 +11778,77 @@ function checkDailyCase() {
 }
 
 /* =========================================================
+   НОВЫЙ ГОД: украшения интерфейса, снег, гирлянда, сайдбар
+   ========================================================= */
+function nyTick() {
+  const on = isNY();
+  /* сезон начался или закончился, пока игра открыта: обновляем оформление и страницу */
+  if (document.body.classList.contains('ny') !== on) {
+    bpPlanCache = null;
+    initNY();
+    const cur = document.querySelector('.page.on');
+    if (cur) {
+      const r = PAGE_RENDERERS[cur.id.replace(/^p-/, '')];
+      if (r) { try { r(); } catch (e) {} }
+    }
+    updateNavBadges();
+    return;
+  }
+  const cd = nyCountdown();
+  document.querySelectorAll('[data-ny-count]').forEach(el => { el.textContent = cd.text; });
+  const cap = document.querySelector('#ny-side-cap');
+  if (cap) cap.textContent = cd.tail.charAt(0).toUpperCase() + cd.tail.slice(1);
+  if (typeof updateNavBadges === 'function') { try { updateNavBadges(); } catch (e) {} }
+}
+
+function initNY() {
+  const on = isNY();
+  document.body.classList.toggle('ny', on);
+  /* снег: слой поверх всего, не мешает кликам; в сезон рисуем снежинки */
+  const snow = document.querySelector('#ny-snow');
+  if (snow) {
+    snow.innerHTML = '';
+    snow.style.display = on ? '' : 'none';
+    if (on) {
+      const chars = ['❄', '❅', '❆', '•', '·', '✻'];
+      let html = '';
+      for (let i = 0; i < 26; i++) {
+        const left = (i * 37 + 11) % 100;
+        const size = 8 + ((i * 7) % 12);
+        const dur = 11 + ((i * 5) % 14);
+        const delay = -((i * 3.3) % 18);
+        const drift = (i % 2 ? 1 : -1) * (16 + (i * 5) % 44);
+        const op = 0.28 + ((i * 13) % 40) / 100;
+        html += `<i style="left:${left}%;font-size:${size}px;animation-duration:${dur}s;animation-delay:${delay.toFixed(1)}s;--drift:${drift}px;opacity:${op.toFixed(2)}">${chars[i % chars.length]}</i>`;
+      }
+      snow.innerHTML = html;
+    }
+  }
+  /* гирлянда под шапкой */
+  const gar = document.querySelector('#ny-garland');
+  if (gar) {
+    gar.style.display = on ? '' : 'none';
+    if (on && !gar.childElementCount) {
+      const colors = ['#ff5a5a', '#ffc531', '#4ade80', '#41a7ff', '#c084fc', '#ff8a00'];
+      let html = '';
+      for (let i = 0; i < 38; i++) {
+        html += `<i style="--c:${colors[i % colors.length]};animation-delay:${((i % 6) * 0.35).toFixed(2)}s"></i>`;
+      }
+      gar.innerHTML = html;
+    }
+  }
+  nyTick();
+  /* открытка в сайдбаре ведёт в адвент-календарь */
+  const side = document.querySelector('#ny-side');
+  if (side) {
+    side.onclick = () => { try { Audio2.click(); } catch (e) {} go('advent'); };
+  }
+  if (!window.__nyTimer) {
+    window.__nyTimer = setInterval(nyTick, 20000);
+  }
+}
+
+/* =========================================================
    ОБЩИЕ ОБРАБОТЧИКИ
    ========================================================= */
 function bindCommon(root) {
@@ -11420,6 +11887,7 @@ const PAGE_RENDERERS = {
   wheel: renderWheel,
   tasks: renderTasks,
   battlepass: renderBattlepass,
+  advent: renderAdvent,
   notif: renderNotifications,
   promos: renderPromos,
   tops: renderTops,
@@ -11435,9 +11903,10 @@ window.GamePages = {
   go, renderHome, renderCases, renderKeys, renderMarket, renderSkins, renderStickers,
   renderCapsules, renderAgents, renderMusic, renderMisc,
   renderInventory, renderUpgrade, renderContracts, renderWheel, renderTasks,
-  renderBattlepass, renderNotifications, renderPromos,
+  renderBattlepass, renderAdvent, renderNotifications, renderPromos,
   renderTops, renderRating, renderAch, renderMedals, renderProfilePage,
   renderSettings, renderAdmin,
+  initNY, nyTick, nyClaimAdvent, nyClaimAllAdvent, isNY, nyAdventToday, caseDiscount, casePriceNow,
   showItem, showCaseContents, openCaseFlow, openOverlay, closeOverlay,
   renderProfile, updateHeaderStats, updateNavBadges, bindCommon,
   PAGE_RENDERERS, drawItemChart, refreshTradeUI, askQty,
