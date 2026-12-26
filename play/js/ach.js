@@ -3,6 +3,15 @@
    ========================================================= */
 'use strict';
 
+/* новогодний сезон: декабрь и первая половина января */
+function achNY() {
+  const raw = window.__nyDate;
+  const d = raw ? new Date(raw) : new Date();
+  if (isNaN(d.getTime())) return false;
+  const m = d.getMonth(), day = d.getDate();
+  return m === 11 || (m === 0 && day <= 14);
+}
+
 /* ---------- категории достижений ---------- */
 const ACH_CATS = [
   ['open', 'Кейсы', '📦'],
@@ -17,6 +26,7 @@ const ACH_CATS = [
   ['music', 'Музыка', '🎵'],
   ['lucky', 'Удача', '🍀'],
   ['fun', 'Особые', '🎉'],
+  ['ny', 'Новый год', '❄'],
 ];
 
 /* ---------- определения ----------
@@ -139,6 +149,20 @@ const ACH_DEFS = [
   { id: 'broke', cat: 'fun', icon: '🕳', name: 'На мели', desc: 'Остаться с нулём на счету', target: 1, prog: s => s.stats.wentBroke ? 1 : 0, secret: true },
   { id: 'richdrop', cat: 'fun', icon: '🤯', name: 'Один за всех', desc: 'Продать предмет дороже 500 000 ₽', target: 500000, prog: s => s.stats.bestSell || 0, secret: true },
   { id: 'collector', cat: 'fun', icon: '📚', name: 'Полная коллекция', desc: 'Держать 300 разных скинов', target: 300, prog: s => Object.values(s.stats.ownedIds || {}).length },
+
+  /* --- новый год --- */
+  { id: 'ny-advent1', cat: 'ny', icon: '🎁', name: 'Первый подарок', desc: 'Открыть подарок в адвент-календаре', target: 1, prog: s => s.stats.nyAdvent || 0 },
+  { id: 'ny-advent7', cat: 'ny', icon: '🎁', name: 'Неделя чудес', desc: 'Открыть 7 подарков адвента', target: 7, prog: s => s.stats.nyAdvent || 0 },
+  { id: 'ny-advent26', cat: 'ny', icon: '🎄', name: 'Почти всё', desc: 'Открыть 26 подарков адвента', target: 26, prog: s => s.stats.nyAdvent || 0 },
+  { id: 'ny-advent31', cat: 'ny', icon: '🎅', name: 'Полный адвент', desc: 'Открыть все 31 подарок адвента', target: 31, prog: s => s.stats.nyAdvent || 0 },
+  { id: 'ny-music', cat: 'ny', icon: '🎵', name: 'Снежная мелодия', desc: 'Включить новогодний музыкальный набор', target: 1, prog: s => s.stats.nyMusic || 0 },
+  { id: 'ny-wheel1', cat: 'ny', icon: '❄', name: 'Зимняя фортуна', desc: 'Крутануть новогоднее колесо', target: 1, prog: s => s.stats.nyWheelSpins || 0 },
+  { id: 'ny-wheel10', cat: 'ny', icon: '🎡', name: 'Вьюга удачи', desc: '10 вращений зимней фортуны', target: 10, prog: s => s.stats.nyWheelSpins || 0 },
+  { id: 'ny-open10', cat: 'ny', icon: '📦', name: 'Снежный охотник', desc: 'Открыть 10 кейсов в новогодний сезон', target: 10, prog: s => s.stats.nyOpened || 0 },
+  { id: 'ny-open50', cat: 'ny', icon: '🧰', name: 'Морозный конвейер', desc: 'Открыть 50 кейсов в новогодний сезон', target: 50, prog: s => s.stats.nyOpened || 0 },
+  { id: 'ny-rewards5', cat: 'ny', icon: '🎁', name: 'Подарочная лента', desc: 'Получить 5 новогодних наград', target: 5, prog: s => s.stats.nyRewards || 0 },
+  { id: 'ny-tasks3', cat: 'ny', icon: '✅', name: 'Помощник Деда Мороза', desc: 'Выполнить 3 новогодних задания', target: 3, prog: s => s.stats.nyTasks || 0 },
+  { id: 'ny-style', cat: 'ny', icon: '✨', name: 'Новогодний образ', desc: 'Надеть снежную рамку, обои или аватар', target: 1, prog: s => { const p = s.profile || {}; return (p.frame === 'f-ny-frost' || p.wall === 'w-ny-frost' || p.av === 'a-ny-snow') ? 1 : 0; } },
 ];
 
 /* ---------- медали ----------
@@ -174,6 +198,13 @@ const MEDAL_METRIC = {
   misc: s => Object.keys(s.miscInv || {}).length,
   uniqueSkins: s => Object.keys(s.stats.ownedIds || {}).length,
   achievements: s => Object.keys(s.achievements || {}).length,
+  nyAdvent: s => s.stats.nyAdvent || 0,
+  nyRewards: s => s.stats.nyRewards || 0,
+  nyWheelSpins: s => s.stats.nyWheelSpins || 0,
+  nyOpened: s => s.stats.nyOpened || 0,
+  nyTasks: s => s.stats.nyTasks || 0,
+  nyMusic: s => s.stats.nyMusic || 0,
+  nyAch: s => Object.keys(s.achievements || {}).filter(id => /^ny-/.test(id)).length,
 };
 
 const CS2_MEDALS = []
@@ -195,6 +226,18 @@ const MEDAL_DEFS = [
   { id: 'm-lvl50', kind: 'ach', icon: '⭐', name: 'Полтинник', desc: '50 уровень', color: '#41a7ff', cond: s => s.level >= 50 },
   { id: 'm-rich', kind: 'ach', icon: '💎', name: 'Миллионер', desc: 'Заработать 1 000 000 ₽', color: '#2fd16b', cond: s => s.stats.earned >= 1000000 },
   { id: 'm-lucky', kind: 'ach', icon: '🍀', name: 'Везунчик', desc: 'Выбить «Особо редкий»', color: '#88e05a', cond: s => ((s.stats.seenRar || {}).extraordinary || 0) > 0 },
+
+  /* --- новогодние медали --- */
+  { id: 'm-ny-snow', kind: 'ny', icon: '❄', name: 'Снежинка', desc: 'Открыть первый подарок адвента', color: '#8ecbff', metric: 'nyAdvent', target: 1, metricLabel: 'подарков' },
+  { id: 'm-ny-frost', kind: 'ny', icon: '🌨', name: 'Морозный гость', desc: 'Открыть 7 подарков адвента', color: '#6ee7ff', metric: 'nyAdvent', target: 7, metricLabel: 'подарков' },
+  { id: 'm-ny-tree', kind: 'ny', icon: '🎄', name: 'Хранитель ёлки', desc: 'Открыть 26 подарков адвента', color: '#2fd16b', metric: 'nyAdvent', target: 26, metricLabel: 'подарков' },
+  { id: 'm-ny-santa', kind: 'ny', icon: '🎅', name: 'Дед Мороз', desc: 'Открыть все 31 подарок адвента', color: '#ff5a5a', metric: 'nyAdvent', target: 31, metricLabel: 'подарков' },
+  { id: 'm-ny-music', kind: 'ny', icon: '🎵', name: 'Снежная мелодия', desc: 'Включить новогоднюю музыку', color: '#c084fc', metric: 'nyMusic', target: 1, metricLabel: 'раз' },
+  { id: 'm-ny-wheel', kind: 'ny', icon: '🎡', name: 'Зимняя фортуна', desc: '10 вращений зимнего колеса', color: '#ffd15c', metric: 'nyWheelSpins', target: 10, metricLabel: 'вращений' },
+  { id: 'm-ny-open', kind: 'ny', icon: '📦', name: 'Новогодний охотник', desc: 'Открыть 50 кейсов в сезон', color: '#41a7ff', metric: 'nyOpened', target: 50, metricLabel: 'кейсов' },
+  { id: 'm-ny-rewards', kind: 'ny', icon: '🎁', name: 'Подарочный набор', desc: 'Получить 5 новогодних наград', color: '#ffb020', metric: 'nyRewards', target: 5, metricLabel: 'наград' },
+  { id: 'm-ny-tasks', kind: 'ny', icon: '✅', name: 'Помощник Деда Мороза', desc: 'Выполнить 3 новогодних задания', color: '#7fe3a0', metric: 'nyTasks', target: 3, metricLabel: 'заданий' },
+  { id: 'm-ny-style', kind: 'ny', icon: '✨', name: 'Новогодний образ', desc: 'Надеть снежную рамку, обои или аватар', color: '#bde7ff', cond: s => { const p = s.profile || {}; return p.frame === 'f-ny-frost' || p.wall === 'w-ny-frost' || p.av === 'a-ny-snow'; } },
 
   /* покупные */
   { id: 'b-bronze', kind: 'buy', icon: '🟫', name: 'Бронза', desc: 'Просто бронзовая медаль', color: '#b87333', price: 5000 },
@@ -223,6 +266,11 @@ const WALL_DATA = (window.WALL_DATA || []).map(w => ({ ...w, img: fixAssetUrl(w.
 const WALL_DEFS = WALL_DATA.length
   ? WALL_DATA.map((w, i) => ({ ...w, css: WALL_FALLBACK[i % WALL_FALLBACK.length] }))
   : [{ id: 'w-default', name: 'Металл', price: 0, img: '', css: WALL_FALLBACK[0] }];
+/* новогодние обои: доступны в сезон (выдаются бесплатно) */
+WALL_DEFS.push({
+  id: 'w-ny-frost', name: 'Снежная сказка', price: 0, img: '', ny: true,
+  css: 'radial-gradient(120% 100% at 50% 0%,#2a6a9e 0%,#123253 42%,#07172b 78%,#030812 100%)',
+});
 
 /* готовое значение background для элемента */
 function wallCss(w) {
@@ -240,6 +288,7 @@ const FRAME_DEFS = [
   { id: 'f-emerald', name: 'Изумрудная', price: 600000, css: '0 0 0 2px #2fd16b,0 0 18px rgba(47,209,107,.55)' },
   { id: 'f-ruby', name: 'Рубиновая', price: 2000000, css: '0 0 0 2px #f0526a,0 0 20px rgba(240,82,106,.6)' },
   { id: 'f-plasma', name: 'Плазма', price: 8000000, css: '0 0 0 2px #9b6bff,0 0 24px rgba(155,107,255,.7)' },
+  { id: 'f-ny-frost', name: 'Снежная', price: 0, ny: true, css: '0 0 0 2px #8ecbff,0 0 22px rgba(142,203,255,.75),0 0 44px rgba(110,180,255,.35)' },
 ];
 
 /* ---------- аватары ---------- */
@@ -263,6 +312,7 @@ const AVA_DEFS = [
   { id: 'a-ninja', icon: '🥷', bg: 'linear-gradient(140deg,#4b5a6a,#151b23)', img: 'agent-4711.webp', agent: 'agent-4711' },
   { id: 'a-alien', icon: '👾', bg: 'linear-gradient(140deg,#66ff99,#0a3a1a)', img: 'agent-5109.webp', agent: 'agent-5109' },
   { id: 'a-diamond', icon: '💎', bg: 'linear-gradient(140deg,#6ee7ff,#0a3a52)', img: 'agent-5601.webp', agent: 'agent-5601' },
+  { id: 'a-ny-snow', icon: '❄', bg: 'linear-gradient(140deg,#a9dcff,#1d4e7a)', ny: true },
 ];
 
 /* ---------- звания ----------
@@ -630,6 +680,7 @@ const Ach = (() => {
     const map = kind === 'wall' ? wallMap : frameMap;
     const def = map.get(id);
     if (!def) return false;
+    if (def.ny && !achNY()) { toast('Только в Новый год', 'Снежное оформление доступно в новогодний сезон', 'bad'); return false; }
     const ownedKey = kind === 'wall' ? 'wallsOwned' : 'framesOwned';
     const p = G.state.profile;
     if (p[ownedKey].includes(id)) return false;
@@ -660,6 +711,7 @@ const Ach = (() => {
      по тому же agentsOwned. */
   function avaOwned(a) {
     if (!a) return false;
+    if (a.ny) return achNY() || (G.state.profile && G.state.profile.av === a.id);
     if (!a.agent) return true;
     return !!(G.state.agentsOwned && G.state.agentsOwned[a.agent] > 0);
   }
@@ -712,3 +764,4 @@ window.GameAch.frames = FRAME_DEFS;
 window.GameAch.avas = AVA_DEFS;
 window.GameAch.defs = ACH_DEFS;
 window.GameAch.ranks = RANK_DEFS;
+window.GameAch.nyAchIds = ACH_DEFS.filter(a => a.cat === 'ny').map(a => a.id);

@@ -98,9 +98,30 @@ function casePriceNow(c) {
   return d ? Math.max(1, Math.round(c.price * (100 - d) / 100)) : c.price;
 }
 
-/* награды адвент-календаря: 31 день, один подарок в день */
+/* награды адвент-календаря: 31 день, один подарок в день.
+   Новогодние скины — только настоящие зимние скины CS2 из каталога.
+   Если цена скина ниже старой награды, разницу выдаём деньгами (kind: 'combo'). */
 const NY_ADVENT_TOTAL = 31;
 const NY_GIFT_SVG = '<svg viewBox="0 0 24 24"><path d="M3 9h18v3H3zM4.5 12h15v8h-15zM10.5 9V7.3A2.3 2.3 0 1 0 8.2 9h2.3zm3 0h2.3a2.3 2.3 0 1 0-2.3-2.3V9zM11 12h2v8h-2z"/></svg>';
+const NY_MUSIC_ID = 'music-ny2027';
+
+/* новогодний набор: настоящий скин (или несколько) + денежная доплата */
+function nyPack(item, extra, money, label, short) {
+  return {
+    kind: 'combo', item, wear: 'FT',
+    extra: (extra || []).map(x => ({ item: x[0], wear: x[1] || 'FT' })),
+    money: Math.max(0, Number(money) || 0),
+    label: label || '', short: short || '',
+  };
+}
+function nyMusicFree() { return isNY(); }
+/* доступен ли музыкальный набор: купленный — всегда, новогодний — бесплатно в сезон */
+function musicHave(id) {
+  if (!id) return false;
+  if (G.state && G.state.musicOwned && G.state.musicOwned[id] > 0) return true;
+  return id === NY_MUSIC_ID && nyMusicFree();
+}
+
 const NY_ADVENT = [
   { kind: 'money', value: 10000 },                                            // 1
   { kind: 'key', value: 1, case: 'crate-4009' },                              // 2
@@ -108,37 +129,58 @@ const NY_ADVENT = [
   { kind: 'case', case: 'crate-4009' },                                       // 4
   { kind: 'money', value: 15000 },                                            // 5
   { kind: 'misc', miscId: 'chm-3' },                                          // 6
-  { kind: 'skin', item: 'ny-glock-bullfinch', wear: 'FT' },                   // 7
+  nyPack('skin-2ee351c33f47', [['skin-2a4119de0db9', 'FT']], 718,
+    'P90 | Glacier Mesh + Glock-18 | Winterized + 718 ₽', '2 скина + 718 ₽'), // 7
   { kind: 'key', value: 1, case: 'crate-4009' },                              // 8
   { kind: 'case', case: 'crate-4288' },                                       // 9
   { kind: 'money', value: 25000 },                                            // 10
   { kind: 'sticker', stickerId: 'stk-5948', value: 1 },                       // 11
   { kind: 'misc', miscId: 'ptc-4559' },                                       // 12
   { kind: 'container', containerId: 'cap-4890' },                             // 13
-  { kind: 'skin', item: 'ny-usp-snowqueen', wear: 'FT' },                     // 14
+  nyPack('skin-f10cd3871578', [['skin-e027a11f0d46', 'FT']], 2306,
+    'AK-47 | Ice Coaled + AK-47 | Wintergreen + 2 306 ₽', '2 AK + 2 306 ₽'),  // 14
   { kind: 'money', value: 30000 },                                            // 15
   { kind: 'key', value: 2, case: 'crate-4009' },                              // 16
   { kind: 'case', case: 'crate-4717' },                                       // 17
   { kind: 'sticker', stickerId: 'stk-2987', value: 1 },                       // 18
   { kind: 'misc', miscId: 'chm-52' },                                         // 19
-  { kind: 'skin', item: 'ny-deagle-salute', wear: 'FT' },                     // 20
+  nyPack('skin-385ca2cb6f3c', [], 2421,
+    'M249 | Blizzard Marbleized + 2 421 ₽', 'Blizzard + 2 421 ₽'),            // 20
   { kind: 'money', value: 40000 },                                            // 21
   { kind: 'case', case: 'crate-4018' },                                       // 22
   { kind: 'container', containerId: 'crate-4006' },                           // 23
   { kind: 'sticker', stickerId: 'stk-4727', value: 1 },                       // 24
-  { kind: 'music', musicId: 'music-ny2027' },                                 // 25
-  { kind: 'skin', item: 'ny-m4-frost', wear: 'FT' },                          // 26
+  { kind: 'music', musicId: NY_MUSIC_ID },                                    // 25
+  nyPack('skin-c747da872a60', [['skin-a5be0877a3d7', 'FT']], 220,
+    'Sport Gloves | Frosty + AWP | Ice Coaled + 220 ₽', 'Frosty + AWP + 220 ₽'), // 26
   { kind: 'key', value: 3, case: 'crate-4009' },                              // 27
   { kind: 'case', case: 'crate-4003' },                                       // 28
   { kind: 'misc', miscId: 'pin-6125' },                                       // 29
-  { kind: 'skin', item: 'ny-ak-polar', wear: 'FT' },                          // 30
-  { kind: 'skin', item: 'ny-butterfly-ice', wear: 'FT' },                     // 31
+  nyPack('skin-20f06d331186', [['skin-a5be0877a3d7', 'FT'], ['skin-f10cd3871578', 'FT'], ['skin-e027a11f0d46', 'FT'], ['skin-1322679348a3', 'FT']], 7517,
+    'Tec-9 | Whiteout + AWP | Ice Coaled + AK-47 | Ice Coaled + AK-47 | Wintergreen + XM1014 | Frost Borre + 7 517 ₽', '5 скинов + 7 517 ₽'), // 30
+  nyPack('skin-47bca40182d8', [['skin-2be72384c68f', 'FT'], ['skin-a5be0877a3d7', 'FT'], ['skin-1322679348a3', 'FT']], 11947,
+    'USP-S | Whiteout + P250 | Whiteout + AWP | Ice Coaled + XM1014 | Frost Borre + 11 947 ₽', 'Гран-при · 4 скина + 11 947 ₽'), // 31
 ];
 
-/* подарок в БП в новогодний сезон: 8 особых уровней меняем на NY-скины той же цены */
+/* подарок в БП в новогодний сезон: 8 особых уровней меняем на зимние наборы
+   той же стоимости, что и обычная награда (скины + доплата деньгами) */
 const NY_BP_SKINS = {
-  20: 'ny-deagle-salute', 53: 'ny-karambit-mandarin', 90: 'ny-awp-aurora', 100: 'ny-ak-polar',
-  113: 'ny-m4-frost', 121: 'ny-usp-snowqueen', 125: 'ny-glock-bullfinch', 139: 'ny-butterfly-ice',
+  20: nyPack('skin-385ca2cb6f3c', [], 2421,
+    'M249 | Blizzard Marbleized + 2 421 ₽', 'Blizzard + 2 421 ₽'),
+  53: nyPack('skin-ab6ea82592f3', [], 1864,
+    'Galil AR | Winter Forest + 1 864 ₽', 'Winter Forest + 1 864 ₽'),
+  90: nyPack('skin-47bca40182d8', [], 7622,
+    'USP-S | Whiteout + 7 622 ₽', 'Whiteout + 7 622 ₽'),
+  100: nyPack('skin-c747da872a60', [], 0,
+    'Sport Gloves | Frosty', 'Sport Gloves Frosty'),
+  113: nyPack('skin-2be72384c68f', [['skin-1322679348a3', 'FT']], 11629,
+    'P250 | Whiteout + XM1014 | Frost Borre + 11 629 ₽', '2 скина + 11 629 ₽'),
+  121: nyPack('skin-2ee351c33f47', [], 372,
+    'P90 | Glacier Mesh + 372 ₽', 'Glacier Mesh + 372 ₽'),
+  125: nyPack('skin-a5be0877a3d7', [['skin-2a4119de0db9', 'FT']], 1874,
+    'AWP | Ice Coaled + Glock-18 | Winterized + 1 874 ₽', '2 скина + 1 874 ₽'),
+  139: nyPack('skin-8534b0492969', [], 20360,
+    'MP7 | Whiteout + 20 360 ₽', 'Whiteout + 20 360 ₽'),
 };
 
 /* ---------- профиль и шапка ---------- */
@@ -941,11 +983,12 @@ function renderHome() {
       return `<div class="ny-home-strip">
         <div class="nys-ic">${NY_GIFT_SVG}</div>
         <div class="nys-t">
-          <b>Новогодний ивент · скидки на кейсы до 25%</b>
-          <span>${av > 0 ? `В адвент-календаре тебя ждут ${av} ${plural(av, 'подарок', 'подарка', 'подарков')}` : 'Адвент-календарь открыт до 14 января'} · новогодние скины в батл-пассе и зимняя музыка</span>
+          <b>Новогодний ивент · скидки на кейсы до 25% · зимняя фортуна</b>
+          <span>${av > 0 ? `В адвент-календаре тебя ждут ${av} ${plural(av, 'подарок', 'подарка', 'подарков')}` : 'Адвент-календарь открыт до 14 января'} · новогодняя музыка бесплатно · медали и задания</span>
         </div>
         <button class="btn primary" data-go="advent">Открыть календарь</button>
-        <button class="btn ghost" data-go="cases">Кейсы со скидкой</button>
+        <button class="btn ghost" data-go="wheel">Зимняя фортуна</button>
+        <button class="btn ghost" data-go="music">Новогодняя музыка</button>
       </div>`;
     })() : ''}
 
@@ -3157,9 +3200,10 @@ function renderMusic() {
     <div class="music-grid">
       ${shown.map(m => {
         const have = G.state.musicOwned[m.id] || 0;
+        const freeNow = m.id === NY_MUSIC_ID && isNY();
         const playing = MusicPlayer.isPlaying(m.id);
-        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${playing ? 'playing' : ''}" data-mu="${m.id}">
-          ${m.ny ? `<div class="music-ny">${NY_GIFT_SVG}Новый год</div>` : ''}
+        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${freeNow ? 'free-now' : ''} ${playing ? 'playing' : ''}" data-mu="${m.id}">
+          ${m.ny ? `<div class="music-ny">${NY_GIFT_SVG}${freeNow ? (have ? 'Новый год' : 'Бесплатно в Новый год') : 'Новый год'}</div>` : ''}
           ${have ? `<div class="case-have">×${have}</div>` : ''}
           <div class="music-img">
             <img src="assets/img/${m.img}" alt="" decoding="async">
@@ -3170,10 +3214,12 @@ function renderMusic() {
             ${playing ? '<div class="mu-eq"><i></i><i></i><i></i><i></i></div>' : ''}
           </div>
           <div class="music-name">${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</div>
-          <div class="music-sub">${m.ny ? 'Новогодний набор · музыка' : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
+          <div class="music-sub">${m.ny ? (freeNow ? 'Новогодний набор · бесплатно в сезон' : 'Новогодний набор · музыка') : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
           <div class="agent-foot">
-            <div class="case-price">${fmt(m.p)} ₽</div>
-            <button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>
+            <div class="case-price">${freeNow && !have ? '<span class="ny-free">Бесплатно</span>' : fmt(m.p) + ' ₽'}</div>
+            ${freeNow
+              ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : 'Слушать'}</button>`
+              : `<button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>`}
           </div>
         </div>`;
       }).join('')}
@@ -3204,6 +3250,11 @@ function renderMusic() {
     const kit = G.musicMap.get(id);
     if (!kit) return;
     const on = MusicPlayer.toggle(kit);
+    if (on && kit.id === NY_MUSIC_ID && isNY()) {
+      G.state.stats.nyMusic = 1;
+      saveGame();
+      try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+    }
     Audio2.click();
     renderMusic();
     musicBarSync();
@@ -3237,6 +3288,7 @@ function showMusicDetail(id) {
   const m = G.musicMap.get(id);
   if (!m) return;
   const have = G.state.musicOwned[id] || 0;
+  const freeNow = id === NY_MUSIC_ID && isNY();
   const playing = MusicPlayer.isPlaying(id);
   document.querySelector('#pack-modal').innerHTML = `
     <div class="pm-head">
@@ -3256,9 +3308,10 @@ function showMusicDetail(id) {
           <div id="mu-track-info" style="font-size:11px;color:var(--muted);margin-top:10px"></div>
           <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
             ${m.st ? `<span class="pill" style="color:#cf6a32;border-color:#cf6a3255">StatTrak™</span>` : ''}
+            ${freeNow ? `<span class="pill ny-pill">Бесплатно в Новый год</span>` : ''}
             ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
           </div>
-          <div class="db-p" style="margin-top:14px">${fmtMoney(m.p)}</div>
+          <div class="db-p" style="margin-top:14px">${freeNow ? 'Бесплатно в новогодний сезон' : fmtMoney(m.p)}</div>
         </div>
       </div>
     </div>
@@ -3266,7 +3319,7 @@ function showMusicDetail(id) {
       <div class="pm-odds"></div>
       <div class="pm-btns">
         <button class="btn ghost" data-close="ov-pack">Закрыть</button>
-        <button class="btn primary" id="mu-do-buy">Купить</button>
+        <button class="btn primary" id="mu-do-buy">${freeNow && !have ? 'Купить в коллекцию' : 'Купить'}</button>
       </div>
     </div>`;
   document.querySelectorAll('#ov-pack [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-pack'));
@@ -3274,6 +3327,11 @@ function showMusicDetail(id) {
   const playBtn = document.querySelector('#mu-play-detail');
   if (playBtn) playBtn.onclick = () => {
     const on = MusicPlayer.toggle(m);
+    if (on && id === NY_MUSIC_ID && isNY()) {
+      G.state.stats.nyMusic = 1;
+      saveGame();
+      try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+    }
     Audio2.click();
     musicBarSync();
     renderMusicDetailInfo(m);
@@ -4191,6 +4249,10 @@ function runOpen(caseId, count, instant) {
   G.state.stats.opened += drops.length;
   G.state.stats.openedByCase = G.state.stats.openedByCase || {};
   G.state.stats.openedByCase[caseId] = (G.state.stats.openedByCase[caseId] || 0) + drops.length;
+  if (isNY()) {
+    G.state.stats.nyOpened = (G.state.stats.nyOpened || 0) + drops.length;
+    incTask('nycase', drops.length);
+  }
   if (drops.length >= 10) G.state.stats.bursts = (G.state.stats.bursts || 0) + 1;
   incTask('open', drops.length);
   drops.forEach(d => {
@@ -5352,6 +5414,29 @@ function wheelPrizes() {
   const k1 = caseOf(1), k2 = caseOf(4), k3 = caseOf(7);
   const s1 = skinOf('restricted', 3), s2 = skinOf('classified', 2), s3 = skinOf('covert', 1);
 
+  /* зимняя фортуна: в новогодний сезон на колесе настоящие зимние скины CS2 */
+  if (isNY()) {
+    const nySkin = (id, w) => {
+      const it = G.items.get(id);
+      return it ? { type: 'skin', itemId: id, rarity: it.r, img: itemImg(it), name: `${it.w} | ${it.s || ''}`, label: 'Скин', w, tone: 'item' } : null;
+    };
+    const winter = [
+      { type: 'money', v: 1000, label: '+1 000', w: 15, tone: 'money' },
+      { type: 'case', caseId: k1.caseId, img: k1.img, name: k1.name, label: 'Кейс', w: 10, tone: 'item' },
+      nySkin('skin-2a4119de0db9', 16),   // Glock-18 | Winterized
+      { type: 'money', v: 5000, label: '+5 000', w: 8, tone: 'money' },
+      nySkin('skin-e027a11f0d46', 11),   // AK-47 | Wintergreen
+      { type: 'case', caseId: k2.caseId, img: k2.img, name: k2.name, label: 'Кейс', w: 9, tone: 'item' },
+      { type: 'money', v: 25000, label: '+25 000', w: 1, tone: 'money' },
+      nySkin('skin-2ee351c33f47', 8),    // P90 | Glacier Mesh
+      nySkin('skin-a5be0877a3d7', 5),    // AWP | Ice Coaled
+      { type: 'money', v: 2000, label: '+2 000', w: 9, tone: 'money' },
+      nySkin('skin-f10cd3871578', 4),    // AK-47 | Ice Coaled
+      nySkin('skin-c747da872a60', 1),    // Sport Gloves | Frosty
+    ].filter(Boolean);
+    if (winter.length === 12) return winter;
+  }
+
   return [
     { type: 'money', v: 1000, label: '+1 000', w: 18, tone: 'money' },
     { type: 'case', caseId: k1.caseId, img: k1.img, name: k1.name, label: 'Кейс', w: 12, tone: 'item' },
@@ -5376,13 +5461,15 @@ function renderWheel() {
   const paidCost = 2500;
   const totalW = prizes.reduce((a, x) => a + (x.w || 1), 0);
 
+  const ny = isNY();
   box.innerHTML = `
-    <div class="wheel-hero">
-      <div class="wheel-hero-ic">${ISVG('wheel')}</div>
+    <div class="wheel-hero ${ny ? 'ny' : ''}">
+      <div class="wheel-hero-ic">${ISVG(ny ? 'snow' : 'wheel')}</div>
       <div>
-        <h2>Фортуна</h2>
-        <p>Крути колесо и выигрывай крутые призы — один раз в сутки бесплатно!</p>
+        <h2>${ny ? 'Зимняя фортуна' : 'Фортуна'}</h2>
+        <p>${ny ? 'Новогоднее колесо с настоящими зимними скинами CS2 — один раз в сутки бесплатно!' : 'Крути колесо и выигрывай крутые призы — один раз в сутки бесплатно!'}</p>
       </div>
+      ${ny ? '<div class="ny-pill wheel-ny-pill">Новый год</div>' : ''}
     </div>
 
     <div class="wheel-layout">
@@ -5475,6 +5562,7 @@ function drawWheelDisc(prizes) {
   const cv = document.querySelector('#wheel-canvas');
   if (!cv) return;
   const ctx = cv.getContext('2d');
+  const ny = isNY();
   const N = prizes.length;
   const R = cv.width / 2;
   const seg = (Math.PI * 2) / N;
@@ -5499,6 +5587,10 @@ function drawWheelDisc(prizes) {
       g.addColorStop(0, '#ffc43c');
       g.addColorStop(0.45, '#f0a019');
       g.addColorStop(1, '#b96d00');
+    } else if (ny) {
+      g.addColorStop(0, '#3a7fb8');
+      g.addColorStop(0.5, '#1f4d78');
+      g.addColorStop(1, '#0d2742');
     } else {
       g.addColorStop(0, '#4a3380');
       g.addColorStop(0.5, '#35245f');
@@ -5506,7 +5598,7 @@ function drawWheelDisc(prizes) {
     }
     ctx.fillStyle = g;
     ctx.fill();
-    ctx.strokeStyle = isMoney ? 'rgba(255,235,180,.55)' : 'rgba(150,120,255,.35)';
+    ctx.strokeStyle = isMoney ? 'rgba(255,235,180,.55)' : (ny ? 'rgba(142,203,255,.5)' : 'rgba(150,120,255,.35)');
     ctx.lineWidth = 3;
     ctx.stroke();
 
@@ -5549,21 +5641,21 @@ function drawWheelDisc(prizes) {
   /* внутреннее кольцо под ступицу и внешний обод */
   ctx.beginPath();
   ctx.arc(R, R, R * 0.335, 0, Math.PI * 2);
-  ctx.fillStyle = '#150f28';
+  ctx.fillStyle = ny ? '#0b1c30' : '#150f28';
   ctx.fill();
   ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(255,176,32,.5)';
+  ctx.strokeStyle = ny ? 'rgba(142,203,255,.6)' : 'rgba(255,176,32,.5)';
   ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(R, R, R - 9, 0, Math.PI * 2);
   ctx.lineWidth = 14;
-  ctx.strokeStyle = 'rgba(255,176,32,.28)';
+  ctx.strokeStyle = ny ? 'rgba(142,203,255,.34)' : 'rgba(255,176,32,.28)';
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(R, R, R - 16, 0, Math.PI * 2);
   ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(255,214,120,.55)';
+  ctx.strokeStyle = ny ? 'rgba(210,238,255,.75)' : 'rgba(255,214,120,.55)';
   ctx.stroke();
 }
 
@@ -5586,6 +5678,10 @@ function spinWheel(prizes, free, cost) {
   }
   G.state.stats.wheelSpins++;
   incTask('wheel', 1);
+  if (isNY()) {
+    G.state.stats.nyWheelSpins = (G.state.stats.nyWheelSpins || 0) + 1;
+    incTask('nywheel', 1);
+  }
   wheel.spinning = true;
   saveGame();
 
@@ -5638,7 +5734,8 @@ function applyWheelPrize(p) {
     value = c.price + (caseNeedsKey(c) ? c.keyPrice : 0);
   } else if (p.type === 'skin') {
     const pool = G.itemList.filter(i => i.r === p.rarity);
-    const it = pick(pool);
+    const it = p.itemId ? G.items.get(p.itemId) : pick(pool);
+    if (!it) return;
     const w = GameMarket.rollWearFor(it);
     const gp = window.GamePatterns;
     const pat = gp ? gp.rollTemplate() : null;
@@ -5653,6 +5750,7 @@ function applyWheelPrize(p) {
     if (rarityOf(it.r).ord >= 5) incTask('rare', 1);
   }
   saveGame();
+  if (window.GameAch) window.GameAch.sync();
   updateHeaderStats(); updateNavBadges(); renderProfile();
   const modal = document.querySelector('#result-modal');
   modal.innerHTML = `
@@ -5684,10 +5782,10 @@ function renderTasks() {
         ${tasks.map(t => {
           const pct = clamp((t.prog / t.target) * 100, 0, 100);
           const complete = t.prog >= t.target;
-          return `<div class="task ${complete ? 'done' : ''}">
+          return `<div class="task ${complete ? 'done' : ''} ${t.ny ? 'ny-task' : ''}">
             <div class="task-icon">${ICO(t.icon)}</div>
             <div class="task-body">
-              <div class="task-name">${t.name}</div>
+              <div class="task-name">${t.name}${t.ny ? ' <span class="ny-task-tag">Новый год</span>' : ''}</div>
               <div class="task-desc">${t.desc}</div>
               <div class="task-bar"><i style="width:${pct}%"></i></div>
               <div class="task-prog">${Math.min(t.prog, t.target)} / ${t.target}</div>
@@ -5721,6 +5819,7 @@ function renderTasks() {
     addMoney(t.reward);
     addXP(15);
     G.state.stats.tasksDone = (G.state.stats.tasksDone || 0) + 1;
+    if (t.ny) G.state.stats.nyTasks = (G.state.stats.nyTasks || 0) + 1;
     saveGame();
     renderTasks();
     updateNavBadges(); updateHeaderStats(); renderProfile();
@@ -6005,11 +6104,8 @@ function bpRewardPlan() {
         gold = goldSkinForTier(tier);
       }
     }
-    /* новогодний сезон: 8 особых уровней получают NY-скины (цена та же, что у заменяемой награды) */
-    if (isNY() && NY_BP_SKINS[tier]) {
-      const nyIt = G.items.get(NY_BP_SKINS[tier]);
-      if (nyIt) gold = skinReward(nyIt);
-    }
+    /* новогодний сезон: 8 особых уровней получают зимние наборы (цена та же, что у заменяемой награды) */
+    if (isNY() && NY_BP_SKINS[tier]) gold = NY_BP_SKINS[tier];
     plan.push({
       free: tier <= BP_FREE_TIERS ? freeSpec[tier - 1] : null,
       premium: gold,
@@ -6031,7 +6127,7 @@ function bpTierRewards(tier, i) {
 /* картинка награды для превью и ячейки */
 function bpRewardImg(reward, i) {
   if (!reward) return '';
-  if (reward.kind === 'skin') {
+  if (reward.kind === 'skin' || reward.kind === 'combo') {
     const it = reward.item && G.items.get(reward.item);
     return it ? 'assets/img/' + it.img : '';
   }
@@ -6067,7 +6163,7 @@ function bpRewardImg(reward, i) {
 }
 function bpRewardColor(reward) {
   if (!reward) return '#8fa2c0';
-  if (reward.kind === 'skin') {
+  if (reward.kind === 'skin' || reward.kind === 'combo') {
     const it = reward.item && G.items.get(reward.item);
     if (it) return rarityOf(it.r).color;
   }
@@ -6084,6 +6180,12 @@ function bpRewardColor(reward) {
 }
 function bpRewardShort(reward) {
   if (!reward) return '';
+  if (reward.kind === 'combo') {
+    if (reward.short) return reward.short;
+    const it = reward.item && G.items.get(reward.item);
+    const extra = (reward.extra || []).length;
+    return (it ? (it.s || it.w || 'Скин') : 'Скин') + (extra ? ` +${extra}` : '') + (reward.money ? ' + ' + fmtShort(reward.money) + ' ₽' : '');
+  }
   if (reward.kind === 'skin') {
     const it = reward.item && G.items.get(reward.item);
     return it ? (it.s || it.w || 'Скин') : 'Скин';
@@ -6117,6 +6219,14 @@ function bpRewardShort(reward) {
 /* полное название, ценность и тип награды — для модалки адвента */
 function bpRewardName(reward) {
   if (!reward) return '';
+  if (reward.kind === 'combo') {
+    const it = reward.item && G.items.get(reward.item);
+    const extra = (reward.extra || []).length;
+    let nm = it ? it.n : 'Скин';
+    if (extra) nm += ` и ещё ${extra} ${plural(extra, 'скин', 'скина', 'скинов')}`;
+    if (reward.money) nm += ` + ${fmtMoney(reward.money)}`;
+    return nm;
+  }
   if (reward.kind === 'skin') { const it = reward.item && G.items.get(reward.item); return it ? it.n : (reward.label || 'Скин'); }
   if (reward.kind === 'case') { const c = reward.case && G.cases.get(reward.case); return c ? c.nru : 'Кейс'; }
   if (reward.kind === 'key') {
@@ -6136,6 +6246,15 @@ function bpRewardValue(reward) {
   if (!reward) return 0;
   if (reward.kind === 'money') return reward.value || 0;
   if (reward.kind === 'secret') return 0;
+  if (reward.kind === 'combo') {
+    const main = reward.item && G.items.get(reward.item);
+    let sum = main ? (main.p || 0) : 0;
+    for (const x of (reward.extra || [])) {
+      const ex = x && x.item && G.items.get(x.item);
+      if (ex) sum += ex.p || 0;
+    }
+    return sum + (reward.money || 0);
+  }
   if (reward.kind === 'skin') { const it = reward.item && G.items.get(reward.item); return it ? (it.p || 0) : 0; }
   if (reward.kind === 'case') { const c = reward.case && G.cases.get(reward.case); return c ? (c.price || 0) : 0; }
   if (reward.kind === 'key') { const c = reward.case && G.cases.get(reward.case); return c ? (c.keyPrice || 0) * Math.max(1, reward.value || 1) : 0; }
@@ -6148,7 +6267,7 @@ function bpRewardValue(reward) {
 }
 function bpRewardKindLabel(reward) {
   const k = reward && reward.kind;
-  return ({ skin: 'Скин', case: 'Кейс', key: 'Ключ к кейсу', container: 'Контейнер', agent: 'Агент', music: 'Музыкальный набор', sticker: 'Наклейка', misc: 'Коллекционное', money: 'Деньги на баланс', secret: 'Секретный дроп' })[k] || 'Награда';
+  return ({ skin: 'Скин', combo: 'Новогодний набор', case: 'Кейс', key: 'Ключ к кейсу', container: 'Контейнер', agent: 'Агент', music: 'Музыкальный набор', sticker: 'Наклейка', misc: 'Коллекционное', money: 'Деньги на баланс', secret: 'Секретный дроп' })[k] || 'Награда';
 }
 
 /* =========================================================
@@ -6252,8 +6371,10 @@ function nyClaimAdvent(day) {
   if (s.advent.claimed[day]) return false;
   const r = NY_ADVENT[day - 1];
   s.advent.claimed[day] = Date.now();
+  s.stats.nyAdvent = (s.stats.nyAdvent || 0) + 1;
   let extra = null;
   try { extra = bpGive(r); } catch (e) {}
+  incTask('advent', 1);
   saveGame();
   try { Audio2.chime(); } catch (e) {}
   /* модалка подарка */
@@ -6295,9 +6416,11 @@ function nyClaimAllAdvent() {
     if (cl[d]) continue;
     try { bpGive(NY_ADVENT[d - 1]); } catch (e) {}
     cl[d] = Date.now();
+    s.stats.nyAdvent = (s.stats.nyAdvent || 0) + 1;
     n++;
   }
   if (!n) return 0;
+  incTask('advent', n);
   saveGame();
   try { Audio2.chime(); } catch (e) {}
   toast(`Подарков получено: ${n}`, 'Смотри инвентарь, склад и музыку', 'gold');
@@ -6339,6 +6462,16 @@ function bpGive(reward) {
   if (!reward) return null;
   const s = G.state;
   if (reward.kind === 'money') { addMoney(reward.value || 0); return null; }
+  if (reward.kind === 'combo') {
+    const all = [{ item: reward.item, wear: reward.wear || 'FT' }].concat(reward.extra || []);
+    for (const x of all) {
+      const it = x && x.item && G.items.get(x.item);
+      if (it) addItem(it.id, x.wear || 'FT', false, null, null, null);
+    }
+    if (reward.money) addMoney(reward.money);
+    s.stats.nyRewards = (s.stats.nyRewards || 0) + 1;
+    return null;
+  }
   if (reward.kind === 'skin') {
     const it = reward.item && G.items.get(reward.item);
     if (it) addItem(it.id, reward.wear || 'FT', false, null, null, null);
@@ -6490,10 +6623,10 @@ function bpTasksHtml() {
       ${tasks.map(t => {
         const complete = t.prog >= t.target;
         const pct = clamp((t.prog / t.target) * 100, 0, 100);
-        return `<div class="bp-task ${complete ? 'done' : ''}">
+        return `<div class="bp-task ${complete ? 'done' : ''} ${t.ny ? 'ny-task' : ''}">
           <div class="bp-task-ic">${ICO(t.icon)}</div>
           <div class="bp-task-b">
-            <div class="bp-task-n">${t.name}</div>
+            <div class="bp-task-n">${t.name}${t.ny ? ' <span class="ny-task-tag">Новый год</span>' : ''}</div>
             <div class="bp-task-bar"><i style="width:${pct}%"></i></div>
             <div class="bp-task-p">${Math.min(t.prog, t.target)} / ${t.target}</div>
           </div>
@@ -6707,6 +6840,7 @@ function renderBattlepass() {
     addMoney(t.reward);
     addXP(15);
     G.state.stats.tasksDone = (G.state.stats.tasksDone || 0) + 1;
+    if (t.ny) G.state.stats.nyTasks = (G.state.stats.nyTasks || 0) + 1;
     saveGame();
     toast('Награда получена', `+${fmtMoney(t.reward)}`, 'good');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
@@ -7493,7 +7627,7 @@ function medalGlyph(m, cls) {
     const s = MEDAL_SHORT[m.id] || m.name.slice(0, 2);
     return `<i class="md-dot ${cls || ''}" style="--c:${m.color || '#8a94a8'}">${s}</i>`;
   }
-  return `<span class="md-em ${cls || ''}">${ICO(m.icon || '🏅')}</span>`;
+  return `<span class="md-em ${cls || ''} ${m.kind === 'ny' ? 'ny-md' : ''}">${ICO(m.icon || '🏅')}</span>`;
 }
 
 const MEDAL_TABS = [
@@ -7501,6 +7635,7 @@ const MEDAL_TABS = [
   ['op', 'Операции'],
   ['pickem', 'Мейджоры'],
   ['veteran', 'Ветеранские'],
+  ['ny', 'Новогодние'],
   ['ach', 'За достижения'],
   ['buy', 'Магазин'],
 ];
@@ -7684,12 +7819,13 @@ function openFavPicker(kind) {
     title = 'Любимая музыка';
     search = 'Поиск среди твоих наборов…';
     const ids = Object.keys(G.state.musicOwned || {}).filter(id => G.state.musicOwned[id] > 0 && G.musicMap.get(id));
+    if (isNY() && G.musicMap.get(NY_MUSIC_ID) && !ids.includes(NY_MUSIC_ID)) ids.push(NY_MUSIC_ID);
     const list = ids.map(id => G.musicMap.get(id));
     body = list.length
       ? `<div class="fav-grid">${list.map(m => tile(
           m.id, `assets/img/${m.img}`,
           m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''),
-          m.st ? 'StatTrak™' : 'набор'
+          m.id === NY_MUSIC_ID && isNY() ? 'бесплатно в сезон' : m.st ? 'StatTrak™' : 'набор'
         )).join('')}</div>`
       : `<div class="empty-state" style="padding:34px">Музыкальных наборов нет — загляни в раздел «Музыка»</div>`;
   }
@@ -7755,7 +7891,8 @@ function openFavPicker(kind) {
   };
 }
 
-function pfMusicHtml() {  const s = G.state.settings;
+function pfMusicHtml() {
+  const s = G.state.settings;
   const owned = [];
   for (const id in (G.state.musicOwned || {})) {
     if (G.state.musicOwned[id] > 0) {
@@ -7763,22 +7900,28 @@ function pfMusicHtml() {  const s = G.state.settings;
       if (m) owned.push(m);
     }
   }
-  const cur = s.bg ? G.musicMap.get(s.bg) : null;
+  /* новогодний набор бесплатен в сезон — показываем его в списке даже без покупки */
+  const nyKit = isNY() ? G.musicMap.get(NY_MUSIC_ID) : null;
+  const nyOwned = !!nyKit && owned.some(m => m.id === NY_MUSIC_ID);
+  if (nyKit && !nyOwned) owned.unshift(nyKit);
+  const hasBg = owned.some(m => m.id === s.bg);
+  const cur = s.bg && hasBg ? G.musicMap.get(s.bg) : null;
   const vol = s.ambientVol != null ? s.ambientVol : 30;
 
   const card = m => {
     const on = s.bg === m.id;
     const nm = m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
-    return `<button class="pfm-card ${on ? 'on' : ''}" data-pfm="${m.id}" title="${nm}">
+    const nyFree = m.id === NY_MUSIC_ID && isNY() && !(G.state.musicOwned[m.id] > 0);
+    return `<button class="pfm-card ${on ? 'on' : ''} ${nyFree ? 'ny-free-card' : ''}" data-pfm="${m.id}" title="${nm}">
       <span class="pfm-img"><img src="assets/img/${m.img}" alt="" decoding="async"></span>
       <span class="pfm-nm">${nm}</span>
-      <span class="pfm-st">${m.st ? 'StatTrak™' : 'Набор'}</span>
+      <span class="pfm-st">${nyFree ? 'Бесплатно в Новый год' : m.st ? 'StatTrak™' : 'Набор'}</span>
       ${on ? `<span class="pfm-live">${ISVG('music')} играет</span>` : ''}
     </button>`;
   };
 
   return `<div class="pf-sec-t">Музыка профиля <span class="hint">
-      ${owned.length ? `${owned.length} наборов · выбери диск, он зазвучит везде` : 'сначала купи музыкальный набор'}
+      ${owned.length ? `${owned.length} наборов · выбери диск, он зазвучит везде${isNY() ? ' · новогодний набор бесплатно' : ''}` : 'сначала купи музыкальный набор'}
     </span></div>
     <div class="pf-music">
       <div class="pfm-now">
@@ -7826,22 +7969,26 @@ function renderProfilePage() {
 
   const wallCard = w => {
     const own = p.wallsOwned.includes(w.id);
-    return `<div class="pf-wall ${p.wall === w.id ? 'on' : ''} ${own ? '' : 'locked'}" data-wall="${w.id}">
+    return `<div class="pf-wall ${p.wall === w.id ? 'on' : ''} ${own ? '' : 'locked'} ${w.ny ? 'ny-cosmetic' : ''}" data-wall="${w.id}">
       <div class="pf-wall-bg" style="background:${A.wallCss(w)}"></div>
       <div class="pf-wall-nm">${w.name}</div>
       ${own
         ? (p.wall === w.id ? '<div class="pf-wall-tag">Выбрано</div>' : '')
-        : `<button class="pf-wall-buy" data-bwall="${w.id}" ${s.money < w.price ? 'disabled' : ''}>${fmtMoney(w.price)}</button>`}
+        : w.ny
+          ? '<div class="pf-wall-tag ny-lock">В Новый год</div>'
+          : `<button class="pf-wall-buy" data-bwall="${w.id}" ${s.money < w.price ? 'disabled' : ''}>${fmtMoney(w.price)}</button>`}
     </div>`;
   };
   const frameCard = f => {
     const own = p.framesOwned.includes(f.id);
-    return `<div class="pf-frame ${p.frame === f.id ? 'on' : ''} ${own ? '' : 'locked'}" data-frame="${f.id}">
+    return `<div class="pf-frame ${p.frame === f.id ? 'on' : ''} ${own ? '' : 'locked'} ${f.ny ? 'ny-cosmetic' : ''}" data-frame="${f.id}">
       <div class="pf-frame-ring" style="box-shadow:${f.css || '0 0 0 2px #2a3240'}">${ISVG('target')}</div>
       <div class="pf-frame-nm">${f.name}</div>
       ${own
         ? (p.frame === f.id ? '<div class="pf-wall-tag">Выбрано</div>' : '')
-        : `<button class="pf-wall-buy" data-bframe="${f.id}" ${s.money < f.price ? 'disabled' : ''}>${fmtMoney(f.price)}</button>`}
+        : f.ny
+          ? '<div class="pf-wall-tag ny-lock">В Новый год</div>'
+          : `<button class="pf-wall-buy" data-bframe="${f.id}" ${s.money < f.price ? 'disabled' : ''}>${fmtMoney(f.price)}</button>`}
     </div>`;
   };
 
@@ -7995,6 +8142,7 @@ function renderProfilePage() {
       return;
     }
     if (A.setAva(id) === false) { toast('Недоступно', 'Этого агента нет в коллекции', 'bad'); return; }
+    try { A.sync(true); } catch (e) {}
     renderProfile(); renderProfilePage();
   });
 
@@ -8025,7 +8173,7 @@ function renderProfilePage() {
   };
   box.querySelectorAll('[data-wall]:not(.locked)').forEach(b => b.onclick = (e) => {
     if (e.target.closest('[data-bwall]')) return;
-    A.setWall(b.dataset.wall); renderProfilePage(); renderProfile();
+    A.setWall(b.dataset.wall); try { A.sync(true); } catch (err) {} renderProfilePage(); renderProfile();
   });
   box.querySelectorAll('[data-rank]').forEach(b => b.onclick = () => {
     const id = b.dataset.rank;
@@ -8043,7 +8191,7 @@ function renderProfilePage() {
   });
   box.querySelectorAll('[data-frame]:not(.locked)').forEach(b => b.onclick = (e) => {
     if (e.target.closest('[data-bframe]')) return;
-    A.setFrame(b.dataset.frame); renderProfilePage(); renderProfile();
+    A.setFrame(b.dataset.frame); try { A.sync(true); } catch (err) {} renderProfilePage(); renderProfile();
   });
   box.querySelectorAll('[data-bframe]').forEach(b => b.onclick = (e) => {
     e.stopPropagation();
@@ -8066,14 +8214,17 @@ function renderProfilePage() {
       G.state.settings.ambient = true;
     }
     Ambient.setBg(on ? '' : id);
+    G.state.settings.nyBgAuto = !on;
     saveGame();
     Audio2.click();
+    if (!on && id === NY_MUSIC_ID && isNY()) { G.state.stats.nyMusic = 1; if (window.GameAch) window.GameAch.sync(); }
     toast(on ? 'Фон выключен' : 'Диск звучит', on ? 'Вернулись к тишине' : 'Музыка играет на всех страницах', on ? '' : 'gold');
     renderProfilePage();
   });
   const moff = box.querySelector('#pf-moff');
   if (moff) moff.onclick = () => {
     Ambient.setBg('');
+    G.state.settings.nyBgAuto = false;
     saveGame();
     renderProfilePage();
   };
@@ -8128,12 +8279,13 @@ function openBgPicker() {
   if (!box) return;
   const s = G.state.settings;
   const ids = Object.keys(G.state.musicOwned || {}).filter(id => G.state.musicOwned[id] > 0 && G.musicMap.get(id));
+  if (isNY() && G.musicMap.get(NY_MUSIC_ID) && !ids.includes(NY_MUSIC_ID)) ids.unshift(NY_MUSIC_ID);
   const list = ids.map(id => G.musicMap.get(id));
   const nm = m => m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
   const tile = m => `<button class="fav-tile ${s.bg === m.id ? 'on' : ''}" data-bgpick="${m.id}">
       <span class="fav-tile-img"><img src="assets/img/${m.img}" alt="" decoding="async"></span>
       <span class="fav-tile-nm">${nm(m)}</span>
-      <span class="fav-tile-sub">${m.st ? 'StatTrak™' : 'набор'}</span>
+      <span class="fav-tile-sub">${m.id === NY_MUSIC_ID && isNY() ? 'бесплатно в сезон' : m.st ? 'StatTrak™' : 'набор'}</span>
     </button>`;
 
   box.innerHTML = `
@@ -8160,11 +8312,14 @@ function openBgPicker() {
   box.querySelectorAll('[data-bgpick]').forEach(t => t.onclick = () => {
     const id = t.dataset.bgpick;
     s.bg = id;
+    s.nyBgAuto = true;
+    if (id === NY_MUSIC_ID && isNY()) G.state.stats.nyMusic = 1;
     G.state.profile.fav = G.state.profile.fav || {};
     G.state.profile.fav.music = id;
     try { window.GameCore.Ambient.setBg(id); } catch (e) {}
     try { musicBarSync(); } catch (e) {}
     saveGame(); Audio2.click();
+    if (id === NY_MUSIC_ID && isNY()) { try { if (window.GameAch) window.GameAch.sync(); } catch (e) {} }
     closeOverlay('ov-fav');
     toast('Пластинка поставлена на фон', nm(G.musicMap.get(id)), 'good');
     if (currentPage === 'settings') renderSettings();
@@ -8172,6 +8327,7 @@ function openBgPicker() {
   });
   box.querySelector('#bgp-off').onclick = () => {
     s.bg = '';
+    s.nyBgAuto = false;
     try { window.GameCore.Ambient.setBg(''); } catch (e) {}
     try { musicBarSync(); } catch (e) {}
     saveGame();
@@ -11741,12 +11897,15 @@ function showDailyCase(c) {
   if (!box) return;
   const s = G.state;
   const streak = s.stats.dailyCases || 1;
+  const ny = isNY();
+  box.classList.toggle('ny', ny);
   box.innerHTML = `
     <div class="daily-glow"></div>
-    <div class="daily-cap">${ISVG('gift') || '🎁'} Подарок за вход</div>
+    ${ny ? '<div class="daily-snow" aria-hidden="true">❄ ❅ ❆ ❄ ❅ ❆</div>' : ''}
+    <div class="daily-cap">${ISVG('gift') || '🎁'} ${ny ? 'Новогодний подарок за вход' : 'Подарок за вход'}</div>
     <div class="daily-img"><img src="assets/img/${c.img}" alt=""></div>
     <h3 class="daily-name">${c.nru}</h3>
-    <p class="daily-sub">Сегодня тебе выпал ${DAILY_ODDS[c.id] || ''} шанс на этот кейс. Ключ не нужен — открывай сразу.</p>
+    <p class="daily-sub">${ny ? 'Зимний сюрприз под ёлкой: ' : 'Сегодня тебе выпал '}${DAILY_ODDS[c.id] || ''} шанс на этот кейс. Ключ не нужен — открывай сразу.</p>
     <div class="daily-meta">
       <div><span>Дней подряд</span><b>${streak}</b></div>
       <div><span>Кейсов на складе</span><b>${G.state.caseStock[c.id] || 1}</b></div>
@@ -11754,9 +11913,9 @@ function showDailyCase(c) {
     </div>
     <div class="daily-btns">
       <button class="btn ghost" data-daily-close="1">Позже</button>
-      <button class="btn primary" data-daily-open="${c.id}">Открыть сейчас</button>
+      <button class="btn primary" data-daily-open="${c.id}">${ny ? 'Открыть подарок' : 'Открыть сейчас'}</button>
     </div>
-    <div class="daily-next">Следующий подарок — завтра</div>
+    <div class="daily-next">${ny ? 'Следующий новогодний подарок — завтра' : 'Следующий подарок — завтра'}</div>
   `;
   box.querySelector('[data-daily-close]').onclick = () => closeOverlay('ov-daily');
   box.querySelector('[data-daily-open]').onclick = () => {
@@ -11780,11 +11939,49 @@ function checkDailyCase() {
 /* =========================================================
    НОВЫЙ ГОД: украшения интерфейса, снег, гирлянда, сайдбар
    ========================================================= */
+/* снежное оформление профиля (рамка и обои) выдаётся бесплатно в сезон */
+function nyGrantCosmetics() {
+  if (!isNY()) return false;
+  const p = G.state.profile;
+  if (!Array.isArray(p.framesOwned)) p.framesOwned = ['f-none'];
+  if (!Array.isArray(p.wallsOwned)) p.wallsOwned = ['w-cs2-hero'];
+  let changed = false;
+  if (!p.framesOwned.includes('f-ny-frost')) { p.framesOwned.push('f-ny-frost'); changed = true; }
+  if (!p.wallsOwned.includes('w-ny-frost')) { p.wallsOwned.push('w-ny-frost'); changed = true; }
+  if (changed) saveGame();
+  return changed;
+}
+/* новогодняя музыка включается сама, если игрок не выбирал другую и не выключал её */
+function nyAutoBg(on) {
+  const s = G.state.settings;
+  const ownedNy = !!(G.state.musicOwned && G.state.musicOwned[NY_MUSIC_ID] > 0);
+  if (on) {
+    if (!s.bg && s.nyBgAuto !== false) {
+      s.bg = NY_MUSIC_ID;
+      s.nyBgAuto = true;
+      saveGame();
+      try { window.GameCore.Ambient.setBg(NY_MUSIC_ID); } catch (e) {}
+    } else if (s.bg === NY_MUSIC_ID) {
+      try { window.GameCore.Ambient.setBg(NY_MUSIC_ID); } catch (e) {}
+    }
+  } else if (s.bg === NY_MUSIC_ID && !ownedNy) {
+    s.bg = '';
+    s.nyBgAuto = false;
+    saveGame();
+    try { window.GameCore.Ambient.setBg(''); } catch (e) {}
+  }
+}
+
 function nyTick() {
   const on = isNY();
   /* сезон начался или закончился, пока игра открыта: обновляем оформление и страницу */
   if (document.body.classList.contains('ny') !== on) {
     bpPlanCache = null;
+    if (!on) {
+      const st = G.state.settings;
+      const ownedNy = !!(G.state.musicOwned && G.state.musicOwned[NY_MUSIC_ID] > 0);
+      if (st.bg === NY_MUSIC_ID && !ownedNy) { st.bg = ''; st.nyBgAuto = false; saveGame(); try { window.GameCore.Ambient.setBg(''); } catch (e) {} }
+    }
     initNY();
     const cur = document.querySelector('.page.on');
     if (cur) {
@@ -11804,6 +12001,9 @@ function nyTick() {
 function initNY() {
   const on = isNY();
   document.body.classList.toggle('ny', on);
+  try { if (window.GameCore && window.GameCore.ensureNYTasks) window.GameCore.ensureNYTasks(true); } catch (e) {}
+  nyGrantCosmetics();
+  nyAutoBg(on);
   /* снег: слой поверх всего, не мешает кликам; в сезон рисуем снежинки */
   const snow = document.querySelector('#ny-snow');
   if (snow) {

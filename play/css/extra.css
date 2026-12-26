@@ -3185,3 +3185,49 @@ body.ny .ny-side{display:flex;flex-direction:column;gap:4px}
 @media (prefers-reduced-motion:reduce){
   .ny-snow i,.ny-garland i,.ny-side-glow,.adv-shine,.tb-ny{animation:none}
 }
+
+/* =========================================================
+   НОВЫЙ ГОД v2: бесплатная музыка, зимняя фортуна,
+   медали, задания, оформление профиля, подарочный кейс
+   ========================================================= */
+.ny-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;background:linear-gradient(180deg,rgba(90,184,255,.24),rgba(45,127,224,.12));border:1px solid rgba(142,203,255,.42);color:#a9dcff;font-size:9.5px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap}
+.ny-free{color:#8ee6a8;font-weight:900}
+.music-card.free-now{border-color:rgba(110,180,255,.55);box-shadow:0 0 0 1px rgba(110,180,255,.18),0 14px 30px -18px rgba(65,167,255,.6)}
+.music-card.free-now .music-ny{background:linear-gradient(180deg,#7ee0a0,#2fb46a);box-shadow:0 4px 12px rgba(30,150,80,.4)}
+.music-card.free-now .btn.primary{background:linear-gradient(180deg,#7ed0ff,#2d86e0);color:#04121f;border-color:transparent}
+
+.wheel-hero.ny{background:radial-gradient(120% 160% at 0% 0%,rgba(65,167,255,.24),transparent 60%),radial-gradient(120% 160% at 100% 100%,rgba(190,235,255,.14),transparent 60%),linear-gradient(180deg,#101d30,#0b131f);border-color:rgba(140,205,255,.34)}
+.wheel-hero.ny .wheel-hero-ic{background:linear-gradient(160deg,rgba(90,184,255,.32),rgba(190,235,255,.12));border-color:rgba(142,203,255,.45)}
+.wheel-hero.ny .wheel-hero-ic .ic-svg{fill:#bfe6ff;color:#bfe6ff}
+.wheel-hero.ny h2{color:#eaf6ff}
+.wheel-ny-pill{margin-left:auto}
+#p-wheel .wheel-hero.ny + .wheel-layout .spin-btn{background:linear-gradient(180deg,#7ed0ff,#2d86e0);box-shadow:0 12px 28px rgba(45,134,224,.35)}
+body.ny #p-wheel .wheel-prizes-card{background:linear-gradient(180deg,#142030,#0d131c);border-color:rgba(110,180,255,.26)}
+body.ny #p-wheel .wp-head{color:#c9e8ff;background:linear-gradient(180deg,rgba(65,167,255,.2),transparent);border-bottom-color:rgba(110,180,255,.2)}
+body.ny #p-wheel .wp-card{background:linear-gradient(180deg,#1b3350,#111e2e);border-color:rgba(110,180,255,.26)}
+body.ny #p-wheel .wp-card.money{background:linear-gradient(180deg,#3d2c0c,#241804);border-color:rgba(255,176,32,.35)}
+body.ny #p-wheel .wp-img{height:66px}
+body.ny #p-wheel .wp-img img{max-height:66px}
+body.ny #p-wheel .wp-coins{height:46px}
+body.ny #p-wheel .wp-coins .ic-svg{width:34px;height:34px}
+
+.ny-task{border-color:rgba(110,180,255,.28)!important;background:radial-gradient(120% 140% at 0% 0%,rgba(65,167,255,.12),transparent 55%),linear-gradient(160deg,#131c29,#0d121a)!important}
+.ny-task-tag{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 6px;border-radius:5px;font-size:8.5px;font-weight:900;letter-spacing:.4px;text-transform:uppercase;background:rgba(90,184,255,.18);border:1px solid rgba(142,203,255,.4);color:#a9dcff}
+
+.pfm-card.ny-free-card{border-color:rgba(110,180,255,.4);background:radial-gradient(120% 100% at 50% 0%,rgba(65,167,255,.14),transparent 60%),linear-gradient(160deg,#151e2b,#0e131b)}
+.pfm-card.ny-free-card .pfm-st{color:#8ecbff}
+.ny-cosmetic{border-color:rgba(110,180,255,.28)}
+.ny-lock{background:rgba(90,184,255,.16);border-color:rgba(142,203,255,.4);color:#a9dcff}
+.md-em.ny-md{filter:drop-shadow(0 0 10px rgba(110,190,255,.6))}
+
+.small-modal.daily.ny{border-color:rgba(110,180,255,.42);background:radial-gradient(90% 70% at 50% 0%,rgba(65,167,255,.18),transparent 60%),linear-gradient(175deg,#152233,#0d141d 60%,#0b1017)}
+.small-modal.daily.ny .daily-glow{background:radial-gradient(closest-side,rgba(110,190,255,.3),transparent)}
+.small-modal.daily.ny .daily-cap{color:#a9dcff;background:rgba(90,184,255,.12);border-color:rgba(142,203,255,.4)}
+.small-modal.daily.ny .daily-img img{filter:drop-shadow(0 18px 32px rgba(0,0,0,.7)) drop-shadow(0 0 26px rgba(110,190,255,.4))}
+.small-modal.daily.ny .btn.primary{background:linear-gradient(180deg,#7ed0ff,#2d86e0);color:#04121f}
+.daily-snow{position:absolute;inset:0;pointer-events:none;font-size:11px;letter-spacing:14px;color:rgba(200,235,255,.22);line-height:1.7;padding:6px 10px;overflow:hidden}
+
+/* новогодняя полоса на главной: три кнопки помещаются в строку */
+.ny-home-strip .btn{padding:8px 13px}
+.ny-home-strip .btn.ghost{border-color:rgba(110,180,255,.3);color:#bde0ff}
+.ny-home-strip .btn.ghost:hover{border-color:rgba(142,203,255,.55);background:rgba(65,167,255,.12)}

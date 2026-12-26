@@ -240,6 +240,15 @@ function adminHash(pass) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+/* новогодний сезон (декабрь и первая половина января) — та же логика, что в pages.js */
+function coreNY() {
+  const raw = window.__nyDate;
+  const d = raw ? new Date(raw) : new Date();
+  if (isNaN(d.getTime())) return false;
+  const m = d.getMonth(), day = d.getDate();
+  return m === 11 || (m === 0 && day <= 14);
+}
+
 /* ---------- игровое состояние ---------- */
 function newState() {
   return {
@@ -284,6 +293,8 @@ function newState() {
       seenRar: {},      // редкость -> сколько раз выпадала
       openedByCase: {}, // caseId -> сколько открыто
       ownedIds: {},     // id -> 1, для «полной коллекции»
+      // новогодний ивент
+      nyAdvent: 0, nyRewards: 0, nyWheelSpins: 0, nyOpened: 0, nyTasks: 0, nyMusic: 0,
     },
     tasks: null,
     bp: { claimed: {}, premium: false },   // батл-пасс: забранные уровни и платный трек
@@ -298,7 +309,7 @@ function newState() {
       sound: true, soundVol: 70, music: false, animations: true,
       instantOpen: false, confirmBuy: false, theme: 'dark', compact: false,
       ruNames: true, realMusic: true, musicVol: 70, uiScale: '100',
-      ambient: true, ambientVol: 30, bg: '',
+      ambient: true, ambientVol: 30, bg: '', nyBgAuto: true,
     },
     recent: [],           // последние дропы
     createdAt: Date.now(),
@@ -400,16 +411,19 @@ function mergeSave(s, defaults) {
   if (!Array.isArray(out.profile.framesOwned)) out.profile.framesOwned = ['f-none'];
   if (typeof out.profile.avImg !== 'string') out.profile.avImg = '';
   // старые обои были градиентами (w-default, w-amber, ...) — переводим на новые картинки
+  const achWalls = (window.GameAch && Array.isArray(window.GameAch.walls)) ? window.GameAch.walls : [];
   const NEW_WALLS = (window.WALL_DATA || []).map(w => w.id);
+  for (const w of achWalls) if (w && w.id && !NEW_WALLS.includes(w.id)) NEW_WALLS.push(w.id);
   const BASE_WALL = NEW_WALLS[0] || 'w-default';
+  /* сезонные обои (новогодние) не участвуют в бесплатной миграции старых покупок */
+  const MIG_WALLS = NEW_WALLS.filter(id => !achWalls.some(w => w && w.id === id && w.ny));
   const oldWalls = out.profile.wallsOwned.filter(id => NEW_WALLS.length && !NEW_WALLS.includes(id));
   if (NEW_WALLS.length) {
     out.profile.wallsOwned = out.profile.wallsOwned.filter(id => NEW_WALLS.includes(id));
     if (!out.profile.wallsOwned.includes(BASE_WALL)) out.profile.wallsOwned.unshift(BASE_WALL);
     if (out.profile.wall && !NEW_WALLS.includes(out.profile.wall)) out.profile.wall = BASE_WALL;
     // за старые обои даём бесплатно столько же новых, чтобы никто не потерял покупки
-    for (const id of NEW_WALLS) {
-      if (out.profile.wallsOwned.length >= NEW_WALLS.length) break;
+    for (const id of MIG_WALLS) {
       if (!out.profile.wallsOwned.includes(id) && oldWalls.length > out.profile.wallsOwned.length - 1) {
         out.profile.wallsOwned.push(id);
       }
@@ -1153,6 +1167,10 @@ const Ambient = (() => {
     if (bgFail.has(s.bg)) return null;
     const kit = G.musicMap && G.musicMap.get(s.bg);
     if (!kit || !kit.audio) return null;
+    /* играть можно только купленным диском; новогодний кит бесплатен в сезон */
+    const owned = G.state.musicOwned && G.state.musicOwned[s.bg] > 0;
+    const nyFree = s.bg === 'music-ny2027' && coreNY();
+    if (!owned && !nyFree) return null;
     return kit;
   }
 
@@ -1316,6 +1334,36 @@ function defaultTasks() {
   ];
 }
 
+/* ---------- новогодние задания (только в сезон) ---------- */
+function nyTaskDefs() {
+  return [
+    { id: 'ny-advent', type: 'advent', ny: true, name: 'Открыть подарок адвента', desc: 'Забери подарок в новогоднем календаре', target: 1, prog: 0, reward: 3000, claimed: false, icon: '🎁' },
+    { id: 'ny-wheel', type: 'nywheel', ny: true, name: 'Испытать зимнюю фортуну', desc: 'Крутани новогоднее колесо', target: 1, prog: 0, reward: 3500, claimed: false, icon: '❄' },
+    { id: 'ny-case', type: 'nycase', ny: true, name: 'Новогодний охотник', desc: 'Открой 3 кейса в новогодний сезон', target: 3, prog: 0, reward: 4000, claimed: false, icon: '🎄' },
+  ];
+}
+/* добавляет новогодние задания в сезон и убирает их вне сезона */
+function ensureNYTasks(silent) {
+  const s = G.state;
+  if (!s) return false;
+  if (!Array.isArray(s.tasks)) s.tasks = defaultTasks();
+  let changed = false;
+  if (coreNY()) {
+    for (const d of nyTaskDefs()) {
+      if (!s.tasks.some(t => t && t.id === d.id)) { s.tasks.push(Object.assign({}, d)); changed = true; }
+    }
+  } else {
+    const before = s.tasks.length;
+    s.tasks = s.tasks.filter(t => !(t && t.ny));
+    if (s.tasks.length !== before) changed = true;
+  }
+  if (changed) {
+    if (!silent) saveGame();
+    try { updateNavBadges(); } catch (e) {}
+  }
+  return changed;
+}
+
 /* новый день — новые задания. Возвращает true, если задания обновились */
 function refreshDailyTasks(silent) {
   const s = G.state;
@@ -1323,6 +1371,9 @@ function refreshDailyTasks(silent) {
   const today = todayKey();
   if (s.tasksDay === today) return false;
   s.tasks = defaultTasks();
+  if (coreNY()) {
+    for (const d of nyTaskDefs()) s.tasks.push(Object.assign({}, d));
+  }
   s.tasksDay = today;
   s.tasksLifetime = (s.tasksLifetime || 0) + 1;
   saveGame();
@@ -1351,6 +1402,7 @@ async function initCore() {
   if (window.GameNames) window.GameNames.applyRuNames();
   // новый день — новые задания
   try { refreshDailyTasks(false); } catch (e) {}
+  try { ensureNYTasks(true); } catch (e) {}
 }
 
 window.GameCore = {
@@ -1361,6 +1413,6 @@ window.GameCore = {
   appliedStickers, appliedValue,
   MISC_TABS, miscList, miscEntries, miscInvCount, miscInvValue, addMisc, removeMisc,
   addXP, xpNeed, addMoney, spendMoney, toast, saveGame, incTask,
-  mergeSave, newState, todayKey, defaultTasks, refreshDailyTasks, hardReset,
+  mergeSave, newState, todayKey, defaultTasks, refreshDailyTasks, ensureNYTasks, nyTaskDefs, hardReset,
   Audio2, MusicPlayer, Ambient, initCore, renderProfile: () => {}, updateNavBadges: () => {}, updateHeaderStats: () => {},
 };
