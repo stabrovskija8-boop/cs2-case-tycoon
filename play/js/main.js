@@ -56,10 +56,12 @@
       P.go(item.dataset.p);
     };
   });
-  // быстрые кнопки в шапке: Рынок / Инвентарь
-  $$('.top-quick').forEach(b => {
+  // быстрые кнопки в шапке: Рынок / Промокоды / Уведомления / Инвентарь
+  $$('.top-quick[data-p]').forEach(b => {
     b.onclick = () => { Audio2.click(); P.go(b.dataset.p); };
   });
+  const topTour = $('#top-tour');
+  if (topTour) topTour.onclick = () => { try { P.startGameTour(); } catch (e) {} };
   $$('.nav-group').forEach(g => {
     let open = false;
     try { open = localStorage.getItem('navg_' + g.dataset.g) === '1'; } catch (e) {}
@@ -188,6 +190,12 @@
   P.updateHeaderStats();
   P.updateNavBadges();
   P.go('home');
+  try { P.syncBlockScreen(); } catch (e) {}
+
+  // обучение по игре при первом запуске (после стартовых окон)
+  setTimeout(() => {
+    try { P.maybeStartGameTour(); } catch (e) {}
+  }, 1200);
 
   // ежедневный кейс за вход
   setTimeout(() => {
