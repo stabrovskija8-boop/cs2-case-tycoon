@@ -1212,5 +1212,108 @@
   }
 })();
 </script>
+
+<!-- ================= НОВЫЙ ГОД: снег, гирлянда и бейдж (1 декабря — 14 января) ================= -->
+<canvas id="ny-snow" aria-hidden="true"></canvas>
+<script>
+(function () {
+  var d = new Date();
+  var ny = d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 14);
+  if (!ny) return;
+  document.body.classList.add('ny');
+
+  /* гирлянда в начале hero: 4 провисающих гирлянды по 10 лампочек */
+  var hero = document.querySelector('.hero');
+  if (hero) {
+    var g = document.createElement('div');
+    g.className = 'ny-garland';
+    g.setAttribute('aria-hidden', 'true');
+    var colors = ['#ff5a5a', '#ffd166', '#5ad1ff', '#5ce08f', '#ff9a3d', '#c79bff'];
+    var html = '<svg viewBox="0 0 100 76" preserveAspectRatio="none">';
+    for (var s = 0; s < 4; s++) {
+      html += '<path d="M' + (s * 25) + ' 10 Q' + (s * 25 + 12.5) + ' 62 ' + ((s + 1) * 25) + ' 10" vector-effect="non-scaling-stroke"/>';
+    }
+    html += '</svg>';
+    var k = 0;
+    for (var s2 = 0; s2 < 4; s2++) {
+      for (var j = 0; j <= 10; j++) {
+        if (s2 > 0 && j === 0) continue;
+        var x = s2 * 25 + j * 2.5;
+        var sag = Math.sin(j / 10 * Math.PI) * 26;
+        html += '<i style="left:' + x.toFixed(2) + '%;top:' + (10 + sag - 5).toFixed(1) + 'px;--c:' + colors[k % colors.length] + ';animation-delay:-' + ((k % 9) * 0.27).toFixed(2) + 's"></i>';
+        k++;
+      }
+    }
+    g.innerHTML = html;
+    hero.insertBefore(g, hero.firstChild);
+  }
+
+  /* новогодний бейдж над заголовком */
+  var badge = document.querySelector('.hero .badge');
+  if (badge) {
+    var nb = document.createElement('div');
+    nb.className = 'ny-badge';
+    nb.innerHTML = '<span>❄</span> Новогодний ивент: снег, подарки, зимние скины и Jingle Bells — до 14 января';
+    badge.parentNode.insertBefore(nb, badge);
+  }
+
+  /* падающий снег на canvas */
+  var cv = document.getElementById('ny-snow');
+  if (!cv || !cv.getContext) return;
+  var ctx = cv.getContext('2d');
+  var W = 0, H = 0, flakes = [];
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.max(34, Math.min(110, Math.round(W * H / 16000)));
+    flakes = [];
+    for (var i = 0; i < n; i++) {
+      flakes.push({
+        x: Math.random() * W, y: Math.random() * H,
+        r: 1 + Math.random() * 2.4,
+        vy: 0.35 + Math.random() * 1.15,
+        vx: -0.35 + Math.random() * 0.7,
+        ph: Math.random() * Math.PI * 2,
+        sp: 0.006 + Math.random() * 0.016,
+        o: 0.35 + Math.random() * 0.55
+      });
+    }
+  }
+
+  function drawFlakes() {
+    ctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(255,255,255,' + f.o.toFixed(2) + ')';
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function frame() {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.ph += f.sp;
+      f.x += f.vx + Math.sin(f.ph) * 0.35;
+      f.y += f.vy;
+      if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
+      if (f.x < -8) f.x = W + 8; else if (f.x > W + 8) f.x = -8;
+    }
+    drawFlakes();
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  if (reduce) { drawFlakes(); return; }
+  requestAnimationFrame(frame);
+})();
+</script>
+
 </body>
 </html>

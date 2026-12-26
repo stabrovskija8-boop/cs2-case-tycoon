@@ -890,3 +890,41 @@ body.lb-open{overflow:hidden}
   *,*::before,*::after{animation:none!important;transition:none!important}
   html.js .reveal{opacity:1;transform:none}
 }
+
+/* ================= НОВЫЙ ГОД НА САЙТЕ (1 декабря — 14 января) ================= */
+#ny-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60}
+body.ny .top{border-bottom-color:rgba(120,170,255,.16)}
+body.ny .hero{
+  background:
+    radial-gradient(900px 380px at 50% -12%,rgba(94,161,255,.16),transparent 68%),
+    radial-gradient(620px 300px at 88% 8%,rgba(167,139,250,.10),transparent 70%);
+}
+body.ny .orb.o2{opacity:.72}
+.ny-badge{
+  display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:99px;
+  background:linear-gradient(90deg,rgba(94,161,255,.14),rgba(167,139,250,.12));
+  border:1px solid rgba(140,185,255,.38);
+  font-size:11.5px;font-weight:800;color:#d5e6ff;letter-spacing:.2px;margin-bottom:10px;max-width:100%;
+}
+.ny-badge span{font-size:13px;line-height:1;filter:drop-shadow(0 0 6px rgba(160,205,255,.8))}
+.ny-garland{position:absolute;left:0;right:0;top:0;height:76px;pointer-events:none;z-index:2;overflow:hidden}
+.ny-garland svg{position:absolute;inset:0;width:100%;height:76px}
+.ny-garland path{fill:none;stroke:rgba(190,215,255,.32);stroke-width:1.3}
+.ny-garland i{
+  position:absolute;width:9px;height:13px;margin-left:-4.5px;border-radius:50% 50% 48% 48%/62% 62% 38% 38%;
+  background:var(--c);box-shadow:0 0 10px 1px var(--c),0 0 22px rgba(255,255,255,.18);
+  transform-origin:50% 0;animation:nyTwinkle 2.4s ease-in-out infinite alternate;
+}
+.ny-garland i::before{
+  content:"";position:absolute;left:2.5px;top:-3px;width:4px;height:4px;border-radius:1px;background:#1b2230;
+}
+@keyframes nyTwinkle{
+  0%{opacity:.55;filter:brightness(.85)}
+  100%{opacity:1;filter:brightness(1.25)}
+}
+@media (max-width:640px){
+  .ny-garland{height:64px}
+  .ny-garland svg{height:64px}
+  .ny-garland i{width:7px;height:10px;margin-left:-3.5px}
+  .ny-badge{font-size:10.5px;padding:6px 11px}
+}
