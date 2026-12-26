@@ -8215,6 +8215,7 @@ function renderProfilePage() {
     }
     Ambient.setBg(on ? '' : id);
     G.state.settings.nyBgAuto = !on;
+    if (isNY()) { if (!on && id === NY_MUSIC_ID) delete G.state.settings.nyBgOff; else G.state.settings.nyBgOff = true; }
     saveGame();
     Audio2.click();
     if (!on && id === NY_MUSIC_ID && isNY()) { G.state.stats.nyMusic = 1; if (window.GameAch) window.GameAch.sync(); }
@@ -8225,6 +8226,7 @@ function renderProfilePage() {
   if (moff) moff.onclick = () => {
     Ambient.setBg('');
     G.state.settings.nyBgAuto = false;
+    if (isNY()) G.state.settings.nyBgOff = true;
     saveGame();
     renderProfilePage();
   };
@@ -8313,6 +8315,7 @@ function openBgPicker() {
     const id = t.dataset.bgpick;
     s.bg = id;
     s.nyBgAuto = true;
+    if (isNY()) { if (id === NY_MUSIC_ID) delete s.nyBgOff; else s.nyBgOff = true; }
     if (id === NY_MUSIC_ID && isNY()) G.state.stats.nyMusic = 1;
     G.state.profile.fav = G.state.profile.fav || {};
     G.state.profile.fav.music = id;
@@ -8328,6 +8331,7 @@ function openBgPicker() {
   box.querySelector('#bgp-off').onclick = () => {
     s.bg = '';
     s.nyBgAuto = false;
+    if (isNY()) s.nyBgOff = true;
     try { window.GameCore.Ambient.setBg(''); } catch (e) {}
     try { musicBarSync(); } catch (e) {}
     saveGame();
@@ -11951,24 +11955,33 @@ function nyGrantCosmetics() {
   if (changed) saveGame();
   return changed;
 }
-/* новогодняя музыка включается сама, если игрок не выбирал другую и не выключал её */
+/* новогодняя музыка звучит фоном сама весь сезон (даже если раньше был выбран другой набор);
+   если игрок в сезоне сам выбрал другую музыку или выключил её — уважаем выбор до конца сезона */
 function nyAutoBg(on) {
   const s = G.state.settings;
   const ownedNy = !!(G.state.musicOwned && G.state.musicOwned[NY_MUSIC_ID] > 0);
   if (on) {
-    if (!s.bg && s.nyBgAuto !== false) {
+    if (s.nyBgOff) return;
+    let changed = false;
+    if (s.bg !== NY_MUSIC_ID) {
+      if (s.nyBgPrev === undefined || s.nyBgPrev === NY_MUSIC_ID) s.nyBgPrev = s.bg || '';
       s.bg = NY_MUSIC_ID;
-      s.nyBgAuto = true;
-      saveGame();
-      try { window.GameCore.Ambient.setBg(NY_MUSIC_ID); } catch (e) {}
-    } else if (s.bg === NY_MUSIC_ID) {
-      try { window.GameCore.Ambient.setBg(NY_MUSIC_ID); } catch (e) {}
+      changed = true;
     }
-  } else if (s.bg === NY_MUSIC_ID && !ownedNy) {
-    s.bg = '';
-    s.nyBgAuto = false;
-    saveGame();
-    try { window.GameCore.Ambient.setBg(''); } catch (e) {}
+    if (s.nyBgAuto !== true) { s.nyBgAuto = true; changed = true; }
+    if (changed) saveGame();
+    try { window.GameCore.Ambient.setBg(NY_MUSIC_ID); } catch (e) {}
+  } else {
+    let changed = false;
+    if (s.nyBgOff) { delete s.nyBgOff; changed = true; }
+    if (s.bg === NY_MUSIC_ID && !ownedNy) {
+      s.bg = s.nyBgPrev || '';
+      delete s.nyBgPrev;
+      s.nyBgAuto = false;
+      changed = true;
+      try { window.GameCore.Ambient.setBg(s.bg); } catch (e) {}
+    }
+    if (changed) saveGame();
   }
 }
 
@@ -11980,7 +11993,13 @@ function nyTick() {
     if (!on) {
       const st = G.state.settings;
       const ownedNy = !!(G.state.musicOwned && G.state.musicOwned[NY_MUSIC_ID] > 0);
-      if (st.bg === NY_MUSIC_ID && !ownedNy) { st.bg = ''; st.nyBgAuto = false; saveGame(); try { window.GameCore.Ambient.setBg(''); } catch (e) {} }
+      if (st.bg === NY_MUSIC_ID && !ownedNy) {
+        st.bg = st.nyBgPrev || '';
+        delete st.nyBgPrev;
+        st.nyBgAuto = false;
+        saveGame();
+        try { window.GameCore.Ambient.setBg(st.bg); } catch (e) {}
+      }
     }
     initNY();
     const cur = document.querySelector('.page.on');
