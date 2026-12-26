@@ -34,9 +34,18 @@
 
   // фоновая музыка
   Ambient.sync();
-  // возобновляем после первого клика (политика автоплея)
-  const kickAmbient = () => { Ambient.sync(); document.removeEventListener('pointerdown', kickAmbient); };
+  // возобновляем после первого клика/клавиши (политика автоплея). Если браузер
+  // всё ещё не дал запустить звук — пробуем снова на следующем действии игрока
+  const kickAmbient = () => {
+    try { Ambient.sync(); } catch (e) {}
+    const d = Ambient.debug ? Ambient.debug() : null;
+    if (!d || d.bgPaused === false || !d.bg) {
+      document.removeEventListener('pointerdown', kickAmbient);
+      document.removeEventListener('keydown', kickAmbient);
+    }
+  };
   document.addEventListener('pointerdown', kickAmbient);
+  document.addEventListener('keydown', kickAmbient);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) Ambient.sync(); });
 
   // таймер мини-плеера музыкальных наборов
