@@ -2871,11 +2871,18 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
   #p-inventory .inv-grid{flex:1 1 auto}
   #p-inventory .inv-grid > .empty-state{display:flex;align-items:center;justify-content:center;min-height:100%}
 
-  /* ---- контракты ---- */
+  /* ---- контракты: без растягивания карточек, чуть крупнее плитки и кнопки ---- */
   #p-contracts.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
   #p-contracts > .card:last-child{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
-  #p-contracts #con-pool{flex:1 1 auto;max-height:none !important}
-  #p-contracts #con-pool > .empty-state{display:flex;align-items:center;justify-content:center}
+  #p-contracts #con-pool{flex:1 1 auto;max-height:none !important;align-content:center}
+  #p-contracts #con-pool > .empty-state{display:flex;align-items:center;justify-content:center;min-height:100%}
+  #p-contracts .pool-grid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px}
+  #p-contracts .pool-item{padding:10px 8px}
+  #p-contracts .pool-item img{height:66px}
+  #p-contracts .pool-item .w{font-size:10.5px;margin-top:6px}
+  #p-contracts .pool-item .p{font-size:10.5px}
+  #p-contracts .pool-item .muted{font-size:9px !important}
+  #p-contracts .con-result .btn{height:46px;font-size:13.5px}
 
   /* ---- колесо фортуны: на всю ширину ---- */
   #p-wheel .wheel-hero{max-width:none}
@@ -2886,13 +2893,27 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
   #p-wheel .wheel-prizes{flex:1 1 auto;grid-auto-rows:1fr}
   #p-wheel .wp-card{height:auto;min-height:58px}
 
-  /* ---- задания ---- */
+  /* ---- задания: фото кейса обычного размера, кнопки и карточки чуть крупнее ---- */
   #p-tasks.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
   #p-tasks .tasks-grid{flex:1 1 auto;align-items:stretch}
   #p-tasks .tasks-grid > div:first-child{display:flex;flex-direction:column;min-height:0}
-  #p-tasks .task-list{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-evenly;gap:10px}
-  #p-tasks .daily-card{display:flex;flex-direction:column}
-  #p-tasks .daily-card img{flex:1 1 auto;height:auto;min-height:120px;width:100%;object-fit:contain}
+  #p-tasks .task-list{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-evenly;gap:12px}
+  #p-tasks .task{margin-bottom:0;padding:14px 16px;gap:14px}
+  #p-tasks .task-icon{width:48px;height:48px;flex-basis:48px;font-size:21px}
+  #p-tasks .task-name{font-size:14px}
+  #p-tasks .task-desc{font-size:11.5px;margin-bottom:9px}
+  #p-tasks .task-bar{height:6px;margin-bottom:5px}
+  #p-tasks .task-prog{font-size:10.5px}
+  #p-tasks .task-right{min-width:106px;gap:8px}
+  #p-tasks .task-rw{font-size:15px}
+  #p-tasks .task-right .btn{padding:10px 16px !important;font-size:12.5px !important;min-width:96px}
+  #p-tasks .daily-card{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px}
+  #p-tasks .daily-card img{flex:0 0 auto;height:190px;width:100%;object-fit:contain;margin:4px 0}
+  #p-tasks .daily-card h4{font-size:16px;margin-bottom:0}
+  #p-tasks .daily-card .sub{font-size:12.5px;margin-bottom:2px}
+  #p-tasks .daily-card .daily-bar{height:8px;margin-bottom:5px}
+  #p-tasks .daily-card .daily-cnt{font-size:11px}
+  #p-tasks .daily-card .btn{height:48px;padding:12px 18px;font-size:14px;margin-top:4px !important}
 
   /* ---- топы ---- */
   #p-tops.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
