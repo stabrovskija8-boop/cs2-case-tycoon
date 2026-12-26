@@ -1556,7 +1556,7 @@ const marketUI = {
 /* сколько всего на рынке по текущим фильтрам — для счётчиков в фильтрах */
 function marketWeaponList() {
   const map = new Map();
-  for (const it of G.itemList) map.set(it.w, (map.get(it.w) || 0) + 1);
+  for (const it of G.itemList) { if (it.nm) continue; map.set(it.w, (map.get(it.w) || 0) + 1); }
   return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
 }
 
@@ -1582,7 +1582,7 @@ function renderMarket() {
 
   const rarCount = {};
   const catCount = {};
-  let all = G.itemList;
+  let all = G.itemList.filter(i => !i.nm);
   all.forEach(i => { rarCount[i.r] = (rarCount[i.r] || 0) + 1; catCount[i.c] = (catCount[i.c] || 0) + 1; });
 
   const weapons = marketWeaponList();
@@ -1856,6 +1856,7 @@ function filterMarketItems() {
   const maxP = parseFloat(String(marketUI.maxP).replace(/[^\d.]/g, '')) || 0;
   const w = marketUI.wear;
   let list = G.itemList.filter(it => {
+    if (it.nm) return false;
     if (marketUI.rarity !== 'all' && it.r !== marketUI.rarity) return false;
     if (marketUI.cat !== 'all' && it.c !== marketUI.cat) return false;
     if (marketUI.weapon !== 'all' && it.w !== marketUI.weapon) return false;
@@ -3814,8 +3815,9 @@ function renderItemModal(resetQty) {
   const own = G.state.inv[curKey] || 0;
   const ownAll = variants.reduce((a, e) => a + e.count, 0);
   const pinfo = window.GamePatterns ? GamePatterns.info(it, s.wear, s.flt, s.pat, s.phase) : null;
-  const m = GameMarket.marketGet(it.id);
-  const tr = GameMarket.marketTrend(it.id);
+  const noMkt = !!it.nm;
+  const m = noMkt ? null : GameMarket.marketGet(it.id);
+  const tr = noMkt ? 0 : GameMarket.marketTrend(it.id);
   const casesWith = (G.itemCases.get(it.id) || []).slice(0, 3);
   const market = s.wear ? true : false;
   const canWear = it.c !== 'gloves' || true;
@@ -3862,19 +3864,22 @@ function renderItemModal(resetQty) {
               ${pinfo && pinfo.label ? `<span class="pill" style="color:var(--acc);border-color:rgba(255,176,32,.4)">${pinfo.label} · ×${pinfo.patternMult.toFixed(2)}</span>` : ''}
             </div>
           </div>
-          <div class="chart-box" style="margin-top:14px">
+          <div class="chart-box" style="margin-top:14px${noMkt ? ';display:none' : ''}">
             <div class="chart-title"><span>Динамика цены · 80 тиков</span><span id="im-trend" class="${tr >= 0 ? 'up' : 'down'}" style="color:${tr >= 0 ? 'var(--green)' : 'var(--red)'}">${tr >= 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(1)}%</span></div>
             <svg class="chart-svg" id="im-chart" preserveAspectRatio="none"></svg>
             <div class="chart-tip" id="im-tip"></div>
           </div>
+          ${noMkt ? '<div class="chart-box" style="margin-top:14px"><div class="chart-title"><span>Торговля на рынке</span></div><div class="op-hint">Не участвует в торговле на рынке — предмет нельзя купить или продать.</div></div>' : ''}
         </div>
         <div class="id-right">
           <div class="price-box">
             <div class="price-big">${fmt(price)} <small>₽ · ${wearOf(s.wear).short}${s.st ? ' ST' : ''}${s.pat != null || s.flt != null ? ' · паттерн' : ''}</small></div>
-            <div class="price-chg ${tr >= 0 ? 'up' : 'down'}">${tr >= 0 ? '+' : ''}${tr.toFixed(1)}% за последние тики</div>
+            ${noMkt
+              ? '<div class="price-chg" style="color:var(--muted2)">Не участвует в торговле на рынке</div>'
+              : `<div class="price-chg ${tr >= 0 ? 'up' : 'down'}">${tr >= 0 ? '+' : ''}${tr.toFixed(1)}% за последние тики</div>`}
             <div class="price-grid">
-              <div class="price-cell"><div class="l">Купить</div><div class="v" style="color:var(--acc)">${fmt(buyP)} ₽</div></div>
-              <div class="price-cell"><div class="l">Продать${s.pat != null || s.flt != null ? ' (копия)' : ''}</div><div class="v" style="color:var(--green)">${fmt(sellP)} ₽</div></div>
+              <div class="price-cell"${noMkt ? ' style="display:none"' : ''}><div class="l">Купить</div><div class="v" style="color:var(--acc)">${fmt(buyP)} ₽</div></div>
+              <div class="price-cell"${noMkt ? ' style="display:none"' : ''}><div class="l">Продать${s.pat != null || s.flt != null ? ' (копия)' : ''}</div><div class="v" style="color:var(--green)">${fmt(sellP)} ₽</div></div>
               <div class="price-cell"><div class="l">У тебя</div><div class="v">${ownAll} шт.</div></div>
               <div class="price-cell"><div class="l">В кейсах</div><div class="v">${(G.itemCases.get(it.id) || []).length}</div></div>
             </div>
@@ -3897,7 +3902,7 @@ function renderItemModal(resetQty) {
             </div>
           </div>` : ''}
 
-          <div class="trade-row">
+          <div class="trade-row"${noMkt ? ' style="display:none"' : ''}>
             <div class="trade-col">
               <h5>Купить</h5>
               <div class="qty-line">
@@ -3937,7 +3942,7 @@ function renderItemModal(resetQty) {
           </div>
 
           ${variants.length ? `<div>
-            <div class="chart-title" style="margin-bottom:4px"><span>Твои копии</span><span style="color:var(--muted2);font-weight:700">нажми, чтобы выбрать копию для продажи</span></div>
+            <div class="chart-title" style="margin-bottom:4px"><span>Твои копии</span><span style="color:var(--muted2);font-weight:700">${noMkt ? 'в инвентаре' : 'нажми, чтобы выбрать копию для продажи'}</span></div>
             <div class="own-list">
               ${variants.map(v => `<button class="own-row ${v.k === curKey ? 'sel' : ''}" data-var="${encodeURIComponent(v.k)}">
                 <span class="wtag">${wearOf(v.wear).short}</span>
@@ -4063,7 +4068,7 @@ function renderItemModal(resetQty) {
 function refreshTradeUI() {
   const s = itemModalState;
   const it = G.items.get(s.id);
-  if (!it) return;
+  if (!it || it.nm) return;
   /* покупка базового износа без фазы/паттерна */
   const buyP = buyPriceEx(it, s.wear, s.st, null);
   /* продажа — по выбранной конкретной копии */
@@ -4122,6 +4127,7 @@ function refreshTradeUI() {
 function drawItemChart() {
   const s = itemModalState;
   const it = G.items.get(s.id);
+  if (!it || it.nm) return;
   const m = GameMarket.marketGet(it.id);
   const svg = document.querySelector('#im-chart');
   if (!svg) return;

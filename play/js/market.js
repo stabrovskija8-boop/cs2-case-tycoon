@@ -155,6 +155,7 @@ function waitText(sec) {
 function placeSell(id, wear, st, phase, count, price, pat, flt) {
   const it = G.items.get(id);
   if (!it) return false;
+  if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя выставить на рынок', 'bad'); return false; }
   const k = invKey(id, wear, st, phase, pat, flt);
   const have = G.state.inv[k] || 0;
   count = Math.min(count || 1, have);
@@ -179,6 +180,7 @@ function placeSell(id, wear, st, phase, count, price, pat, flt) {
 function placeBuy(id, wear, st, phase, count, price) {
   const it = G.items.get(id);
   if (!it) return false;
+  if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя купить на рынке', 'bad'); return false; }
   const ref = marketBuyPrice(id, wear, st, phase);
   const p = Math.max(1, Math.round(price || ref));
   if (p >= ref) return doBuy(id, wear, st, phase, count);
@@ -222,6 +224,13 @@ function processOrders() {
     const o = list[i];
     const it = G.items.get(o.id);
     if (!it) { list.splice(i, 1); continue; }
+    if (it.nm) {
+      if (o.kind === 'sell') { for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt); }
+      else { setMoney(G.state.money + o.price * o.count); }
+      list.splice(i, 1);
+      saveGame();
+      continue;
+    }
 
     const ref = orderRef(o.kind, o.id, o.wear, o.st, o.phase, o.pat, o.flt);
     if (Math.random() > fillChance(o.kind, o.price, ref)) continue;
@@ -259,6 +268,7 @@ function processOrders() {
 function doBuy(id, wear, st, phase, count = 1) {
   const it = G.items.get(id);
   if (!it) return false;
+  if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя купить на рынке', 'bad'); return false; }
   // цена растёт по мере покупки: каждая следующая копия дороже
   let total = 0, unitAtStart = 0;
   const m0 = marketGet(id);
@@ -290,6 +300,7 @@ function doBuy(id, wear, st, phase, count = 1) {
 function doSell(id, wear, st, phase, count = 1, price = 0, pat, flt) {
   const it = G.items.get(id);
   if (!it) return false;
+  if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя продать на рынке', 'bad'); return false; }
   const k = invKey(id, wear, st, phase, pat, flt);
   const have = G.state.inv[k] || 0;
   count = Math.min(count, have);
