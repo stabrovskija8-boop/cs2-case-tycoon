@@ -11,6 +11,8 @@
     /* --- магазин / предметы --- */
     box: '<path d="M3 8.5 12 4l9 4.5v7L12 20 3 15.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/>',
     gift: '<path d="M4 11h16v9H4z"/><path d="M3 7.6h18V11H3zM12 7.6V20"/><path d="M12 7.6S11 3.6 8.8 3.6a2.2 2.2 0 0 0 0 4.4M12 7.6s1-4 3.2-4a2.2 2.2 0 0 1 0 4.4"/>',
+    snow: '<path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M4.2 10.2l.9 3.4-3.1 1.4M19.8 13.8l-.9-3.4 3.1-1.4M19.8 10.2l-.9 3.4 3.1 1.4M4.2 13.8l.9-3.4-3.1-1.4"/>',
+    tree: '<path d="M12 3 7 10h3l-3 5h4v6h2v-6h4l-3-5h3z"/><path d="M12 3v18"/>',
     toolbox: '<rect x="3" y="8" width="18" height="11" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
     factory: '<path d="M3 20V9l5 3V9l5 3V9l5 3v8z"/><path d="M3 20h18M7 16h1.5M12 16h1.5M17 16h1.5"/>',
     knife: '<path d="M4 20l6-6"/><path d="M9 13 18 4l2 2-9 9z"/><path d="M13 9l2 2"/>',
@@ -112,7 +114,8 @@
     '💀': 'skull', '🗺': 'map', '🥁': 'drum', '🖼️': 'picture', '✅': 'check',
     '🐺': 'wolf', '🐱': 'cat', '👻': 'ghost', '🦊': 'fox', '🥷': 'ninja', '👾': 'alien',
     '🤯': 'spark', '💥': 'spark',
-    '✕️': 'cross', '🎁': 'box', '📥️': 'inbox',
+    '✕️': 'cross', '🎁': 'gift', '📥️': 'inbox',
+    '❄': 'snow', '❄️': 'snow', '🌨': 'snow', '🌨️': 'snow', '🎄': 'tree',
     /* цветные квадраты — просто цветная плашка */
     '🟫': 'square', '⬜': 'square', '⬛': 'square', '🟡': 'square', '🟩': 'square',
     '🟦': 'square', '🟥': 'square', '🟪': 'square', '🔲': 'square', '🔳': 'square',
