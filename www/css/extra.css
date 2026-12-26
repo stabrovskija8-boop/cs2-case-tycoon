@@ -2420,6 +2420,17 @@ body.is-browser .tb-logo{font-style:normal}
 .notif-empty-ic svg{width:20px;height:20px;fill:currentColor}
 .notif-empty b{font-size:12.5px;color:#e8edf5}
 .notif-empty span{font-size:10.5px;line-height:1.5;font-weight:600;max-width:340px}
+.promo-tab-top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:stretch;margin-bottom:14px}
+.promo-tab-top .notif-code-card{max-width:none}
+.promo-tab-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.promo-tab-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:12px 8px;border-radius:12px;background:#0e1219;border:1px solid var(--line2)}
+.promo-tab-stat b{font-size:22px;font-weight:900;color:var(--acc);line-height:1}
+.promo-tab-stat span{font-size:9.5px;font-weight:700;color:var(--muted2);line-height:1.3;text-transform:uppercase;letter-spacing:.4px}
+.promo-tab-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start}
+.promo-tab-col{min-width:0;display:flex;flex-direction:column;gap:8px}
+@media (max-width:1000px){
+  .promo-tab-top,.promo-tab-cols{grid-template-columns:1fr}
+}
 
 /* админка: конструктор промокодов */
 .dev-promo-opts{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap;margin-top:9px}
@@ -2455,6 +2466,13 @@ body.is-browser .tb-logo{font-style:normal}
 .dev-st.revoked{color:#ff8fa1;background:rgba(255,96,121,.1);border:1px solid rgba(255,96,121,.3)}
 .dev-st.personal{color:#ffd27d;background:rgba(255,176,32,.1);border:1px solid rgba(255,176,32,.3)}
 .dev-st.notify{color:#8fb6ff;background:rgba(94,161,255,.1);border:1px solid rgba(94,161,255,.28)}
+.dev-st.kind{color:#c9b6ff;background:rgba(160,120,255,.1);border:1px solid rgba(160,120,255,.28)}
+.dev-promo-uses-line{flex:1 1 100%;font-size:10px;font-weight:700;color:var(--muted);line-height:1.4}
+.dev-promo-uses-line b{color:#fff;font-weight:900}
+.dev-promo-redeems{flex:1 1 100%;display:flex;flex-direction:column;gap:3px;padding:5px 7px;border-radius:7px;background:rgba(47,209,107,.05);border:1px solid rgba(47,209,107,.16)}
+.dev-promo-redeem{font-size:9.5px;font-weight:700;color:var(--muted);line-height:1.35}
+.dev-promo-redeem b{color:#8fe9ae;font-weight:900;font-family:ui-monospace,Consolas,monospace;letter-spacing:.3px}
+#p-admin .dev-promo-opt .select:disabled{opacity:.55;cursor:not-allowed}
 
 @media (max-width:760px){
   .dev-promo-grid{grid-template-columns:1fr}
@@ -2503,7 +2521,23 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .admin-banner b{font-size:12px}
 #p-admin .admin-banner span{font-size:10.5px;line-height:1.35}
 #p-admin .admin-banner > div{min-width:180px}
-#p-admin .admin-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-items:start}
+#p-admin .admin-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:dense;gap:10px;align-items:stretch}
+#p-admin .admin-grid > .set-card{min-width:0;display:flex;flex-direction:column;margin:0}
+#p-admin #dev-codes-card{grid-column:span 4;order:1}
+#p-admin #dev-promo-card{grid-column:span 8;order:2}
+#p-admin #dev-players-card{grid-column:span 12;order:3}
+#p-admin .adm-c-chances{grid-column:span 6;order:4}
+#p-admin .adm-c-give{grid-column:span 6;order:5}
+#p-admin .adm-c-money{grid-column:span 3;order:6}
+#p-admin .adm-c-level{grid-column:span 3;order:7}
+#p-admin .adm-c-profile{grid-column:span 3;order:8}
+#p-admin .adm-c-import{grid-column:span 3;order:9}
+#p-admin .adm-c-cases{grid-column:span 3;order:10}
+#p-admin .adm-c-cont{grid-column:span 3;order:11}
+#p-admin .adm-c-agents{grid-column:span 3;order:12}
+#p-admin .adm-c-music{grid-column:span 3;order:13}
+#p-admin .adm-c-stk{grid-column:span 6;order:14}
+#p-admin .adm-c-service{grid-column:span 6;order:15}
 #p-admin .set-card{padding:11px 13px;border-radius:11px}
 #p-admin .set-card h3{font-size:12.5px;margin-bottom:9px;gap:7px}
 #p-admin .set-card h3 svg{width:16px;height:16px}
@@ -2537,6 +2571,8 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .adm-import{height:64px;padding:6px 9px;font-size:10px}
 #p-admin .admin-lock-err{min-height:14px;margin-top:5px}
 #p-admin .dev-sub{margin:9px 0 5px;padding-top:8px;font-size:9.5px}
+#p-admin .dev-sub .btn{padding:4px 9px;font-size:9.5px;border-radius:7px}
+#p-admin .dev-codes-meta{font-size:9.5px;margin-bottom:6px}
 #p-admin .dev-code-item,#p-admin .dev-promo-item{padding:6px 8px;border-radius:8px}
 #p-admin .dev-codes,#p-admin .dev-promos,#p-admin .dev-players{gap:5px}
 #p-admin .dev-player-head{padding:7px 9px;gap:8px}
@@ -2550,7 +2586,67 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-promo-preview{margin-top:7px;padding:7px 9px}
 #p-admin .dev-idpick-btn{height:32px;padding:0 8px;font-size:10px;border-radius:7px}
 #p-admin .admin-lock{padding:22px 20px}
+/* компактные внутренности dev-карточек */
+#p-admin .dev-card .adm-mini{margin-bottom:8px !important;line-height:1.45}
+#p-admin .dev-code-in{height:32px;padding:0 8px;font-size:12px}
+#p-admin #dev-codes-card .dev-code-in{flex:0 1 200px}
+#p-admin #dev-codes-card .dev-idpick{flex:1 1 190px;max-width:340px}
+#p-admin #dev-codes-card .dev-codes{flex:1;min-height:120px;max-height:300px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin #dev-codes-card .dev-code-val{font-size:11.5px;letter-spacing:1.2px}
+#p-admin #dev-codes-card .dev-code-item{gap:6px}
+#p-admin #dev-promo-card .dev-code-in{flex:0 1 230px}
+#p-admin #dev-promo-card .dev-idpick{flex:1 1 280px;max-width:420px}
+#p-admin #dev-promo-card #dev-promo-note{flex:1 1 300px;max-width:520px}
+#p-admin .dev-promo-opt{min-width:140px}
+#p-admin .dev-promo-opt .select{min-width:0;width:100%}
+#p-admin .dev-promo-chk{padding-bottom:5px}
+#p-admin #dev-promo-uses-wrap{min-width:110px;max-width:150px}
+#p-admin .dev-promo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#p-admin .dev-promo-grid .dev-ctl-box{padding:8px}
+#p-admin .dev-promo-grid .dev-ctl-t{font-size:9.5px}
+#p-admin .dev-promo-grid .dev-promo-field .admin-input,
+#p-admin .dev-promo-grid .dev-promo-pair .select{height:29px;padding:5px 7px;font-size:10.5px}
+#p-admin .dev-promo-grid .dev-promo-pair .dev-promo-qty{height:29px;flex:0 0 52px;width:52px;font-size:10.5px}
+#p-admin .dev-promo-grid .dev-give-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:150px}
+#p-admin .dev-promo-grid .dev-give-item{padding:3px 5px;gap:5px}
+#p-admin .dev-promo-grid .dev-give-item img{width:34px;height:26px;flex:0 0 34px}
+#p-admin .dev-promo-grid .dev-give-item span{font-size:8.5px}
+#p-admin .dev-promo-grid .dev-give-foot .select{min-width:120px;flex:1 1 120px;height:29px;padding:5px 7px;font-size:10px}
+#p-admin .dev-promo-grid .dev-ctl-qty{height:29px;padding:5px 6px;font-size:10.5px}
+#p-admin .dev-promo-grid .dev-ctl-note{font-size:9px}
+#p-admin #dev-promos-list{max-height:180px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin .dev-promo-item{gap:6px}
+#p-admin .dev-promo-item-main{min-width:160px;gap:5px}
+#p-admin .dev-promo-item-main .dev-code-val{font-size:11.5px;letter-spacing:1.2px}
+#p-admin .dev-promo-meta{font-size:9px}
+#p-admin .dev-promo-item-act{gap:4px}
+#p-admin .dev-promo-item-act .btn{padding:4px 8px;font-size:9.5px}
+#p-admin .dev-pl-cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
+#p-admin .dev-pl-col{min-width:0;display:flex;flex-direction:column}
+#p-admin #dev-players-list{max-height:340px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin .dev-pl-cmds .dev-sub{margin:0 0 6px;padding-top:0;border-top:0}
+#p-admin #dev-cmds-list{max-height:340px}
+#p-admin .adm-c-money .admin-row .admin-input,
+#p-admin .adm-c-level .admin-row .admin-input{min-width:60px}
+@media (max-width:1300px){
+  #p-admin .dev-promo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:1150px){
+  #p-admin .admin-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  #p-admin #dev-codes-card,#p-admin #dev-promo-card,#p-admin #dev-players-card,
+  #p-admin .adm-c-chances,#p-admin .adm-c-give,#p-admin .adm-c-stk,#p-admin .adm-c-service{grid-column:span 6}
+  #p-admin .adm-c-money,#p-admin .adm-c-level,#p-admin .adm-c-profile,#p-admin .adm-c-import,
+  #p-admin .adm-c-cases,#p-admin .adm-c-cont,#p-admin .adm-c-agents,#p-admin .adm-c-music{grid-column:span 3}
+  #p-admin .dev-pl-cols{grid-template-columns:1fr}
+  #p-admin #dev-codes-card .dev-codes{max-height:220px}
+}
 @media (max-width:760px){
   #p-admin .admin-grid{grid-template-columns:1fr}
+  #p-admin .admin-grid > .set-card{grid-column:1/-1 !important}
+  #p-admin .dev-promo-grid{grid-template-columns:1fr}
   #p-admin .dev-idpick{min-width:0;flex:1 1 100%}
+  #p-admin #dev-promo-card .dev-idpick,#p-admin #dev-codes-card .dev-idpick{max-width:none}
+  #p-admin #dev-promo-card #dev-promo-note{max-width:none}
+  #p-admin .dev-promo-opt{flex:1 1 140px}
+  #p-admin .dev-promo-grid .dev-give-list{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 }
