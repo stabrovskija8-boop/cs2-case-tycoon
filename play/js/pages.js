@@ -21,6 +21,7 @@ const TITLES = {
   tasks: ['Задания', 'Выполняй и получай награды'],
   battlepass: ['Батл-пасс', '140 уровней наград: бесплатный и премиум-трек Gold Pass'],
   advent: ['Новогодний календарь', 'Адвент-календарь: 31 окошко с подарками — забирай по дню'],
+  secret: ['Тайное', 'Секретная галерея новогодних работ игроков'],
   notif: ['Уведомления', 'Промокоды и подарки от администратора'],
   promos: ['Промокоды', 'Ввод кода и история получения'],
   tops: ['Топы', 'Лучшие игроки сервера — по кейсам, деньгам и дропам'],
@@ -188,6 +189,52 @@ const NY_BP_SKINS = {
 const NY_BP_CASES = {
   121: { kind: 'case', case: 'crate-ny2027', label: 'Кейс «Новогодний рейд»' },
 };
+
+/* секретная галерея «Тайное»: новогодние работы игроков из интернета.
+   Свои работы: положи картинку в assets/img/secret/ и добавь запись сюда
+   (mine: true — пометка «работа автора игры»). */
+const NY_SECRET_ART = [
+  {
+    img: 'secret/ny-art-1.jpg', title: 'HAPPY NEW YEAR | Showcase', author: 'SFL ®',
+    kind: 'Карта CS2 для витрины скинов', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3631784239',
+    note: 'Новогодняя карта-витрина: можно выставить любимые скины и стикеры на фоне салюта.',
+  },
+  {
+    img: 'secret/ny-art-2.jpg', title: 'de_dust2_christmas', author: 'Slimi.lt',
+    kind: 'Зимняя карта CS2', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3620630831',
+    note: 'Классическая Dust II в снегу, с ёлками, гирляндами и праздничной атмосферой.',
+  },
+  {
+    img: 'secret/ny-art-3.jpg', title: 'de_mirage_christmas', author: 'Slimi.lt',
+    kind: 'Зимняя карта CS2', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3620635379',
+    note: 'Mirage в новогоднем оформлении: снежные крыши, огни и зимнее настроение.',
+  },
+  {
+    img: 'secret/ny-art-4.jpg', title: 'Nuke Christmas | DIMASERVER', author: 'Lion Doge',
+    kind: 'Зимняя карта CS2', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3856526934',
+    note: 'Nuke, украшенная к празднику: гирлянды, подарки и новогодний декор.',
+  },
+  {
+    img: 'secret/ny-art-5.jpg', title: 'Lake Christmas', author: 'Washed and co.',
+    kind: 'Зимняя карта CS2', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3376496698',
+    note: 'Заснеженное озеро и праздничная деревня для новогодних матчей.',
+  },
+  {
+    img: 'secret/ny-art-6.jpg', title: 'Kawaii Christmas CT (Paper)', author: 'Taxipfahrer',
+    kind: 'Стикер сообщества', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3363400785',
+    note: 'Милый спецназовец в колпаке Санты — работа для зимней коллекции стикеров.',
+  },
+  {
+    img: 'secret/ny-art-7.jpg', title: 'Christmas Stickers', author: 'ReDeaM',
+    kind: 'Коллекция стикеров', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3364549669',
+    note: 'Подборка рождественских стикеров от художников сообщества.',
+  },
+  {
+    img: 'secret/ny-art-8.jpg', title: 'Merry Christmas (меню)', author: 'MXNSTRIX',
+    kind: 'Новогоднее меню CS2', link: 'https://steamcommunity.com/sharedfiles/filedetails/?id=2682877173',
+    note: 'Праздничная новогодняя заставка для главного меню игры.',
+  },
+];
 
 /* ---------- профиль и шапка ---------- */
 const ACH = () => window.GameAch;
@@ -1513,12 +1560,11 @@ function showCaseContents(caseId) {
         ${groups[r].ids.map(id => {
           const it = G.items.get(id);
           if (!it) return '';
-          return `<div class="skin-tile" style="--c:${rr.color}" data-item="${id}"${it.au ? ` title="Работа игрока ${adminEsc(it.au)}"` : ''}>
-            ${it.au ? '<span style="position:absolute;top:6px;left:6px;font-size:8px;font-weight:900;letter-spacing:.4px;text-transform:uppercase;padding:2px 5px;border-radius:4px;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.42);color:#ffd166">работа игрока</span>' : ''}
+          return `<div class="skin-tile" style="--c:${rr.color}" data-item="${id}">
             <img src="${itemImg(it)}" alt="" decoding="async">
             <div class="w">${it.w}</div>
-            <div class="s">${it.s}${it.au ? ` · <span style="color:#ffd166">${adminEsc(it.au)}</span>` : ''}</div>
-            <div class="p">${fmt(priceOfEx(it, 'FT', false, null))} ₽</div>
+            <div class="s">${it.s}</div>
+            ${it.nm ? '' : `<div class="p">${fmt(priceOfEx(it, 'FT', false, null))} ₽</div>`}
           </div>`;
         }).join('')}
       </div>
@@ -3828,11 +3874,6 @@ function renderItemModal(resetQty) {
   const casesWith = (G.itemCases.get(it.id) || []).slice(0, 3);
   const market = s.wear ? true : false;
   const canWear = it.c !== 'gloves' || true;
-  const au = it.au ? String(it.au) : '';
-  const auSrc = it.src && /^https?:\/\//i.test(String(it.src)) ? String(it.src) : '';
-  const auBadge = au
-    ? `<span class="pill" style="color:#ffd166;border-color:rgba(255,209,102,.45);background:rgba(255,209,102,.08)"${auSrc ? ' title="Открыть работу на Steam Workshop"' : ''}>Работа игрока: ${auSrc ? `<a href="${adminEsc(auSrc)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">${adminEsc(au)}</a>` : adminEsc(au)}</span>`
-    : '';
 
   const wearAllowed = G.data.wear.filter(w => {
     const fmin = it.fmin != null ? it.fmin : 0;
@@ -3869,7 +3910,6 @@ function renderItemModal(resetQty) {
             <div class="id-skin">${it.s || 'Vanilla'}</div>
             <div class="id-badges">
               ${rarityBadge(it.r)}
-              ${auBadge}
               <span class="pill">${wearOf(s.wear).ru}</span>
               ${it.fmin != null ? `<span class="pill">Float ${it.fmin.toFixed(2)}–${it.fmax.toFixed(2)}</span>` : ''}
               ${s.pat != null ? `<span class="pill">Шаблон #${s.pat}</span>` : ''}
@@ -3886,7 +3926,9 @@ function renderItemModal(resetQty) {
         </div>
         <div class="id-right">
           <div class="price-box">
-            <div class="price-big">${fmt(price)} <small>₽ · ${wearOf(s.wear).short}${s.st ? ' ST' : ''}${s.pat != null || s.flt != null ? ' · паттерн' : ''}</small></div>
+            ${noMkt
+              ? '<div class="price-big" style="font-size:15px">Цена пока не определена</div>'
+              : `<div class="price-big">${fmt(price)} <small>₽ · ${wearOf(s.wear).short}${s.st ? ' ST' : ''}${s.pat != null || s.flt != null ? ' · паттерн' : ''}</small></div>`}
             ${noMkt
               ? '<div class="price-chg" style="color:var(--muted2)">Не участвует в торговле на рынке</div>'
               : `<div class="price-chg ${tr >= 0 ? 'up' : 'down'}">${tr >= 0 ? '+' : ''}${tr.toFixed(1)}% за последние тики</div>`}
@@ -12097,9 +12139,81 @@ function initNY() {
   if (side) {
     side.onclick = () => { try { Audio2.click(); } catch (e) {} go('advent'); };
   }
+  /* тайное: 5 быстрых кликов по снежинке в заголовке открывают секретную галерею */
+  const star = document.querySelector('#tb-ny');
+  if (star) {
+    star.style.cursor = 'pointer';
+    star.onclick = () => {
+      const now = Date.now();
+      if (now - (window.__nyStarAt || 0) > 2500) window.__nyStarN = 0;
+      window.__nyStarAt = now;
+      window.__nyStarN = (window.__nyStarN || 0) + 1;
+      if (window.__nyStarN >= 5) {
+        window.__nyStarN = 0;
+        try { Audio2.chime(); } catch (e) {}
+        go('secret');
+        try { toast('Тайное открыто', 'Новогодние работы игроков', 'gold'); } catch (e) {}
+      }
+    };
+  }
   if (!window.__nyTimer) {
     window.__nyTimer = setInterval(nyTick, 20000);
   }
+}
+
+/* =========================================================
+   ТАЙНОЕ: секретная галерея новогодних работ игроков
+   ========================================================= */
+function secretArtCard(a, i) {
+  if (!a) return '';
+  return `<article class="secret-card ${a.mine ? 'mine' : ''}" style="--i:${i}">
+    <div class="secret-card-img"><img src="assets/img/${adminEsc(a.img || '')}" alt="${adminEsc(a.title || '')}" loading="lazy" decoding="async"></div>
+    <div class="secret-card-body">
+      <div class="secret-card-top">
+        <span class="secret-kind">${adminEsc(a.kind || 'Работа игрока')}</span>
+        ${a.mine ? '<span class="secret-mine">от автора игры</span>' : ''}
+      </div>
+      <b class="secret-title">${adminEsc(a.title || 'Без названия')}</b>
+      <span class="secret-author">Автор: ${adminEsc(a.author || 'неизвестен')}</span>
+      <p class="secret-note">${adminEsc(a.note || '')}</p>
+      ${a.link ? `<button class="btn ghost small secret-link" data-secret-link="${adminEsc(a.link)}">Скопировать ссылку на работу</button>` : ''}
+    </div>
+  </article>`;
+}
+
+function renderSecret() {
+  const box = document.querySelector('#p-secret');
+  if (!box) return;
+  const list = (typeof NY_SECRET_ART !== 'undefined' && Array.isArray(NY_SECRET_ART)) ? NY_SECRET_ART : [];
+  const works = list.filter(a => a && !a.mine);
+  const mine = list.filter(a => a && a.mine);
+  box.innerHTML = `
+    <div class="secret-wrap">
+      <div class="secret-hero">
+        <div class="secret-hero-glow"></div>
+        <div class="secret-snow" aria-hidden="true">❄ ❅ ❆ ❄ ❅ ❆ ❄ ❅</div>
+        <div class="secret-cap">Тайное · только для своих</div>
+        <h2>Новогодние работы игроков</h2>
+        <p>Секретная галерея праздничного творчества сообщества: зимние карты, стикеры и заставки, которые игроки сделали к Новому году. Все работы — из открытых источников, авторы и ссылки указаны на карточках.</p>
+        <div class="secret-stats">
+          <span><b>${works.length}</b> ${plural(works.length, 'работа', 'работы', 'работ')} сообщества</span>
+          <span><b>${mine.length}</b> ${plural(mine.length, 'работа', 'работы', 'работ')} автора игры</span>
+        </div>
+      </div>
+      <div class="secret-grid">
+        ${works.map(secretArtCard).join('')}
+        ${mine.map((a, i) => secretArtCard(a, i)).join('')}
+        <article class="secret-card secret-soon">
+          <div class="secret-soon-ic">❄</div>
+          <b class="secret-title">Здесь появятся работы автора игры</b>
+          <p class="secret-note">Свои новогодние работы присылай — они займут это место в галерее.</p>
+        </article>
+      </div>
+      <div class="secret-foot">Нажми на снежинку в заголовке окна 5 раз в новогодний сезон — и снова попадёшь сюда.</div>
+    </div>`;
+  box.querySelectorAll('[data-secret-link]').forEach(b => b.onclick = () => {
+    try { copyToClipboard(b.dataset.secretLink || '', 'Ссылка на работу скопирована'); } catch (e) {}
+  });
 }
 
 /* =========================================================
@@ -12142,6 +12256,7 @@ const PAGE_RENDERERS = {
   tasks: renderTasks,
   battlepass: renderBattlepass,
   advent: renderAdvent,
+  secret: renderSecret,
   notif: renderNotifications,
   promos: renderPromos,
   tops: renderTops,
@@ -12157,7 +12272,7 @@ window.GamePages = {
   go, renderHome, renderCases, renderKeys, renderMarket, renderSkins, renderStickers,
   renderCapsules, renderAgents, renderMusic, renderMisc,
   renderInventory, renderUpgrade, renderContracts, renderWheel, renderTasks,
-  renderBattlepass, renderAdvent, renderNotifications, renderPromos,
+  renderBattlepass, renderAdvent, renderSecret, renderNotifications, renderPromos,
   renderTops, renderRating, renderAch, renderMedals, renderProfilePage,
   renderSettings, renderAdmin,
   initNY, nyTick, nyClaimAdvent, nyClaimAllAdvent, isNY, nyAdventToday, caseDiscount, casePriceNow,
