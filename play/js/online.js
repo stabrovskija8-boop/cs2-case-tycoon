@@ -182,6 +182,60 @@ window.GameOnline = (() => {
     return { arr, total, val: Math.max(0, Math.round(val || 0)) };
   }
 
+  /* остальное имущество для панели разработчика: [вид, id, кол-во]
+     case — кейсы, key — ключи, cont — контейнеры, agent — агенты,
+     music — музыка, sticker — наклейки, misc — коллекционное */
+  const EXTRA_KINDS = ['case', 'key', 'cont', 'agent', 'music', 'sticker', 'misc'];
+  const EXTRA_MAX = 300;
+  function extraEntityExists(kind, id) {
+    try {
+      if (kind === 'case' || kind === 'key') return !!(G.cases && G.cases.get(id));
+      if (kind === 'cont') return typeof containerById === 'function' && !!containerById(id);
+      if (kind === 'agent') return !!(G.agentMap && G.agentMap.get(id));
+      if (kind === 'music') return !!(G.musicMap && G.musicMap.get(id));
+      if (kind === 'sticker') return !!(G.stickerMap && G.stickerMap.get(id));
+      if (kind === 'misc') return !!(G.miscMap && G.miscMap.get(id));
+    } catch (e) {}
+    return false;
+  }
+  function inventoryExtra() {
+    const s = G.state || {};
+    const out = [];
+    const pushMap = (kind, obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      for (const id in obj) {
+        const n = Math.round(Number(obj[id]) || 0);
+        if (n <= 0) continue;
+        if (!/^[a-z0-9_-]{3,40}$/i.test(id)) continue;
+        if (!extraEntityExists(kind, id)) continue;
+        out.push([kind, id, Math.min(99999, n)]);
+      }
+    };
+    pushMap('case', s.caseStock);
+    pushMap('key', s.keyStock);
+    pushMap('cont', s.capsuleStock);
+    pushMap('agent', s.agentsOwned);
+    pushMap('music', s.musicOwned);
+    pushMap('sticker', s.stickerInv);
+    pushMap('misc', s.miscInv);
+    return out.slice(0, EXTRA_MAX);
+  }
+  function normExtra(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const row of raw) {
+      if (!Array.isArray(row) || row.length < 3) continue;
+      const kind = String(row[0] || '');
+      if (!EXTRA_KINDS.includes(kind)) continue;
+      const id = String(row[1] || '');
+      if (!/^[a-z0-9_-]{3,40}$/i.test(id)) continue;
+      const n = Math.max(1, Math.min(99999, Math.round(Number(row[2]) || 1)));
+      out.push([kind, id, n]);
+      if (out.length >= EXTRA_MAX) break;
+    }
+    return out;
+  }
+
   /* оформление профиля для общего рейтинга: аватар (в т.ч. своя картинка),
      рамка, обои, звание, медали и пара достижений. Своя картинка ужимается
      до 96px, чтобы событие оставалось компактным для релеев. */
@@ -262,6 +316,8 @@ window.GameOnline = (() => {
     const bestDrop = bi ? (bi.w + (bi.s ? ' | ' + bi.s : '')) : '';
     let ic = { arr: [], total: 0, val: 0 };
     try { ic = inventoryCompact(); } catch (e) {}
+    let ex = [];
+    try { ex = inventoryExtra(); } catch (e) {}
     return {
       v: 1,
       id: s.playerId,
@@ -273,6 +329,7 @@ window.GameOnline = (() => {
       inv: ic.arr,
       invN: ic.total,
       invV: ic.val,
+      xinv: ex,
       pub: getPub(),
       pf: buildProfileSnap(),
       at: Date.now(),
@@ -318,6 +375,7 @@ window.GameOnline = (() => {
       inv: normInv(x.inv),
       invN: Math.max(0, Math.round(Number(x.invN) || 0)),
       invV: Math.max(0, Math.round(Number(x.invV) || 0)),
+      xinv: normExtra(x.xinv),
       pub: /^[0-9a-f]{64}$/.test(String(x.pub || '').toLowerCase()) ? String(x.pub).toLowerCase() : '',
       pf: normProfile(x.pf),
       at: Number(x.at) || 0,
@@ -1059,25 +1117,33 @@ window.GameOnline = (() => {
       body.amount = amount;
     } else if (op === 'item') {
       const act = String(payload.act || '');
+      const kind = String(payload.kind || 'skin');
       const itemId = String(payload.itemId || '');
       if (act !== 'give' && act !== 'take') return { ok: false, error: 'Неверное действие с предметом' };
       if (!/^[a-z0-9_-]{3,40}$/i.test(itemId)) return { ok: false, error: 'Не выбран предмет' };
-      if (!G || !G.items || !G.items.get(itemId)) return { ok: false, error: 'Такого предмета нет в игре' };
+      if (kind === 'skin') {
+        if (!G || !G.items || !G.items.get(itemId)) return { ok: false, error: 'Такого предмета нет в игре' };
+      } else if (!EXTRA_KINDS.includes(kind) || !extraEntityExists(kind, itemId)) {
+        return { ok: false, error: 'Такого предмета нет в игре' };
+      }
       const qty = Math.max(1, Math.min(999, Math.round(Number(payload.qty) || 1)));
-      const wear = payload.wear ? String(payload.wear).slice(0, 3).toUpperCase() : null;
-      const phase = payload.phase ? String(payload.phase).slice(0, 24) : null;
-      const patN = payload.pat == null || payload.pat === '' ? null : Number(payload.pat);
-      const pat = patN != null && isFinite(patN) ? Math.max(0, Math.min(999, Math.round(patN))) : null;
-      const fltN = payload.flt == null || payload.flt === '' ? null : Number(payload.flt);
-      const flt = fltN != null && isFinite(fltN) ? Math.max(0, Math.min(1, fltN)) : null;
+      body.kind = kind;
       body.act = act;
       body.itemId = itemId;
       body.qty = qty;
-      body.wear = wear;
-      body.st = !!payload.st;
-      body.phase = phase;
-      body.pat = pat;
-      body.flt = flt;
+      if (kind === 'skin') {
+        const wear = payload.wear ? String(payload.wear).slice(0, 3).toUpperCase() : null;
+        const phase = payload.phase ? String(payload.phase).slice(0, 24) : null;
+        const patN = payload.pat == null || payload.pat === '' ? null : Number(payload.pat);
+        const pat = patN != null && isFinite(patN) ? Math.max(0, Math.min(999, Math.round(patN))) : null;
+        const fltN = payload.flt == null || payload.flt === '' ? null : Number(payload.flt);
+        const flt = fltN != null && isFinite(fltN) ? Math.max(0, Math.min(1, fltN)) : null;
+        body.wear = wear;
+        body.st = !!payload.st;
+        body.phase = phase;
+        body.pat = pat;
+        body.flt = flt;
+      }
     } else if (op === 'chances') {
       if (payload.reset) {
         body.reset = true;

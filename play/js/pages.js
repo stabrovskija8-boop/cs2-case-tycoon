@@ -3674,20 +3674,55 @@ function showMiscDetail(id) {
 /* =========================================================
    ИНВЕНТАРЬ
    ========================================================= */
-const invUI = { tab: 'items', rarity: 'all', cat: 'all', sort: 'value', q: '' };
+const invUI = { tab: 'items', rarity: 'all', cat: 'all', sort: 'value', q: '', favOnly: false };
+
+/* продать все обычные скины по базовой цене (без комиссии рынка);
+   избранные и предметы без рыночной цены (nm) не трогаем */
+function sellAllAtBase() {
+  const entries = invEntries().filter(e => !e.it.nm && !isFavKey(e.k));
+  const skippedFav = invEntries().filter(e => isFavKey(e.k)).reduce((a, e) => a + e.count, 0);
+  const skippedNm = invEntries().filter(e => e.it.nm).reduce((a, e) => a + e.count, 0);
+  let total = 0, cnt = 0;
+  for (const e of entries) {
+    const unit = priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
+    const n = e.count;
+    if (!removeItem(e.k, n)) continue;
+    total += unit * n;
+    cnt += n;
+    G.state.stats.sold = (G.state.stats.sold || 0) + n;
+    if (unit > (G.state.stats.bestSell || 0)) G.state.stats.bestSell = unit;
+    try { incTask('sell', n); } catch (err) {}
+  }
+  if (!cnt) {
+    toast('Нечего продавать', skippedFav || skippedNm ? 'Избранные и предметы без цены не продаются' : 'Инвентарь пуст', 'bad');
+    return;
+  }
+  addMoney(total);
+  saveGame();
+  try { if (window.GameAch) window.GameAch.sync(); } catch (err) {}
+  updateHeaderStats(); updateNavBadges();
+  if (currentPage === 'inventory') renderInventory();
+  if (currentPage === 'home') renderHome();
+  const skip = [];
+  if (skippedFav) skip.push(`избранных: ${skippedFav}`);
+  if (skippedNm) skip.push(`без цены: ${skippedNm}`);
+  toast('Продано всё по базовой цене', `${cnt} шт. · +${fmtMoney(total)}${skip.length ? ' · не тронуто ' + skip.join(', ') : ''}`, 'good');
+}
 
 function renderInventory() {
   const box = document.querySelector('#p-inventory');
   const entries = invEntries();
   const casesCnt = Object.values(G.state.caseStock).reduce((a, b) => a + b, 0);
+  const favCnt = entries.filter(e => isFavKey(e.k)).reduce((a, e) => a + e.count, 0);
 
   let list = entries.filter(e => {
+    if (invUI.favOnly && !isFavKey(e.k)) return false;
     if (invUI.rarity !== 'all' && e.it.r !== invUI.rarity) return false;
     if (invUI.cat !== 'all' && e.it.c !== invUI.cat) return false;
     if (invUI.q && !nameHay(e.it).includes(invUI.q.toLowerCase())) return false;
     return true;
   });
-  const val = e => priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
+  const val = e => e.it.nm ? 0 : priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
   const sorters = {
     value: (a, b) => val(b) * b.count - val(a) * a.count,
     'value-asc': (a, b) => val(a) * a.count - val(b) * b.count,
@@ -3719,7 +3754,8 @@ function renderInventory() {
           <option value="rarity">По редкости</option>
           <option value="name">По названию</option>
           <option value="count">По количеству</option>
-        </select>` : ''}
+        </select>
+        <button class="btn green small" id="i-sell-all" title="Продать все скины по их базовой цене. Избранные и предметы без цены не продаются.">Продать всё по базовой цене</button>` : ''}
       <div class="inv-summary">
         <div class="inv-stat"><div class="l">Предметов</div><div class="v">${invCount()}</div></div>
         <div class="inv-stat"><div class="l">Стоимость</div><div class="v">${fmtMoney(invValue())}</div></div>
@@ -3728,6 +3764,7 @@ function renderInventory() {
     ${invUI.tab === 'items' ? `
       <div class="chips" id="i-rar">
         <div class="chip ${invUI.rarity === 'all' ? 'on' : ''}" data-r="all">Все</div>
+        <div class="chip ${invUI.favOnly ? 'on' : ''}" id="i-fav-chip" style="${invUI.favOnly ? '' : 'color:#ffb020'}">★ Избранное ${favCnt ? `<b style="opacity:.6">${favCnt}</b>` : ''}</div>
         ${RAR_LIST.map(r => {
           const rr = rarityOf(r);
           const n = entries.filter(e => e.it.r === r).reduce((a, b) => a + b.count, 0);
@@ -3738,16 +3775,17 @@ function renderInventory() {
         ${list.map(e => {
           const rr = rarityOf(e.it.r);
           const we = wearOf(e.wear);
-          return `<div class="inv-card" style="--c:${rr.color}" data-k="${encodeURIComponent(e.k)}">
+          const fav = isFavKey(e.k);
+          return `<div class="inv-card${fav ? ' is-fav' : ''}" style="--c:${rr.color}" data-k="${encodeURIComponent(e.k)}">
             ${e.st ? '<div class="st-tag">ST</div>' : ''}
             ${e.count > 1 ? `<div class="qty">×${e.count}</div>` : ''}
             <img src="${itemImg(e.it)}" alt="" decoding="async">
             <div class="w">${e.it.w}</div>
             <div class="s">${e.it.s}${e.phase ? ' · ' + e.phase : ''}</div>
             <div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>
-            <div class="foot"><div class="p">${fmt(val(e))} ₽</div><div class="wtag">${we.short}</div></div>
+            <div class="foot"><div class="p"${e.it.nm ? ' style="color:var(--muted2)" title="Цена пока не определена"' : ''}>${e.it.nm ? '—' : fmt(val(e)) + ' ₽'}</div><div class="foot-r"><button class="fav-btn${fav ? ' on' : ''}" data-fav="${encodeURIComponent(e.k)}" title="${fav ? 'Убрать из избранного' : 'В избранное'}">${fav ? '★' : '☆'}</button><div class="wtag">${we.short}</div></div></div>
           </div>`;
-        }).join('') || `<div class="empty-state">Пока пусто. Открой кейс или купи скин на рынке</div>`}
+        }).join('') || `<div class="empty-state">${invUI.favOnly ? 'В избранном пока пусто — нажми ☆ на карточке скина' : 'Пока пусто. Открой кейс или купи скин на рынке'}</div>`}
       </div>` : ''}
     ${invUI.tab === 'cases' ? `
       <div class="inv-grid">
@@ -3811,7 +3849,27 @@ function renderInventory() {
   if (iq) iq.oninput = () => { invUI.q = iq.value; const v = iq.value; renderInventory(); const n = document.querySelector('#i-q'); n.focus(); n.setSelectionRange(v.length, v.length); };
   const is = document.querySelector('#i-sort');
   if (is) { is.value = invUI.sort; is.onchange = () => { invUI.sort = is.value; renderInventory(); }; }
-  box.querySelectorAll('#i-rar .chip').forEach(b => b.onclick = () => { invUI.rarity = b.dataset.r; renderInventory(); });
+  box.querySelectorAll('#i-rar .chip[data-r]').forEach(b => b.onclick = () => { invUI.rarity = b.dataset.r; renderInventory(); });
+  const favChip = box.querySelector('#i-fav-chip');
+  if (favChip) favChip.onclick = () => { invUI.favOnly = !invUI.favOnly; renderInventory(); };
+  box.querySelectorAll('[data-fav]').forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    const k = decodeURIComponent(b.dataset.fav);
+    const on = !isFavKey(k);
+    setFavKey(k, on);
+    try { Audio2.click(); } catch (e) {}
+    toast(on ? 'Добавлено в избранное' : 'Убрано из избранного', on ? 'Предмет защищён от продажи' : '', on ? 'gold' : 'info');
+    renderInventory();
+  });
+  const sellAllBtn = box.querySelector('#i-sell-all');
+  if (sellAllBtn) sellAllBtn.onclick = () => {
+    const list = invEntries().filter(e => !e.it.nm && !isFavKey(e.k));
+    const cnt = list.reduce((a, e) => a + e.count, 0);
+    if (!cnt) { toast('Нечего продавать', 'Избранные и предметы без цены не продаются', 'bad'); return; }
+    const total = list.reduce((a, e) => a + priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt) * e.count, 0);
+    if (!confirm(`Продать всё по базовой цене?\n\nПредметов: ${cnt}\nСумма: ${fmtMoney(total)}\n\nИзбранные предметы и предметы без цены останутся в инвентаре.`)) return;
+    sellAllAtBase();
+  };
   box.querySelectorAll('[data-k]').forEach(card => {
     card.onclick = () => {
       const k = decodeURIComponent(card.dataset.k);
@@ -3866,6 +3924,7 @@ function renderItemModal(resetQty) {
   const variants = ownedVariants(it.id);
   const curKey = invKey(it.id, s.wear, s.st, s.phase, s.pat, s.flt);
   const own = G.state.inv[curKey] || 0;
+  const isFav = isFavKey(curKey);
   const ownAll = variants.reduce((a, e) => a + e.count, 0);
   const pinfo = window.GamePatterns ? GamePatterns.info(it, s.wear, s.flt, s.pat, s.phase) : null;
   const noMkt = !!it.nm;
@@ -3938,6 +3997,7 @@ function renderItemModal(resetQty) {
               <div class="price-cell"><div class="l">У тебя</div><div class="v">${ownAll} шт.</div></div>
               <div class="price-cell"><div class="l">В кейсах</div><div class="v">${(G.itemCases.get(it.id) || []).length}</div></div>
             </div>
+            ${own ? `<button class="btn ghost full small" id="im-fav" style="margin-top:8px">${isFav ? '★ Убрать из избранного' : '☆ В избранное'}</button>` : ''}
           </div>
 
           <div>
@@ -3992,9 +4052,10 @@ function renderItemModal(resetQty) {
                 <div class="op-hint" id="im-sp-hint"></div>
               </div>
               <div class="total-line">Итого: <b style="color:var(--green)">${fmtMoney((s.sellPrice || sellP) * Math.min(s.sellQty, own))}</b></div>
-              <button class="btn green full" id="im-sell" ${own ? '' : 'disabled'}>${!own ? 'Нет в наличии' : (s.sellPrice && s.sellPrice > sellP ? 'Выставить лот' : 'Продать')}</button>
+              <button class="btn green full" id="im-sell" ${own && !isFav ? '' : 'disabled'}>${!own ? 'Нет в наличии' : isFav ? 'В избранном' : (s.sellPrice && s.sellPrice > sellP ? 'Выставить лот' : 'Продать')}</button>
             </div>
           </div>
+          ${isFav && !noMkt ? '<div class="op-hint wait" style="margin-top:6px">★ Предмет в избранном — продажа недоступна. Убери из избранного, чтобы продать.</div>' : ''}
 
           ${variants.length ? `<div>
             <div class="chart-title" style="margin-bottom:4px"><span>Твои копии</span><span style="color:var(--muted2);font-weight:700">${noMkt ? 'в инвентаре' : 'нажми, чтобы выбрать копию для продажи'}</span></div>
@@ -4005,7 +4066,7 @@ function renderItemModal(resetQty) {
                 ${v.phase ? `<span class="wtag">${v.phase}</span>` : ''}
                 <span class="pat-line">${patBadge(v.it, v.wear, v.flt, v.pat, v.phase)}</span>
                 <span style="color:var(--muted2)">×${v.count}</span>
-                <span class="p">${fmt(priceOfEx(v.it, v.wear, v.st, v.phase, v.pat, v.flt))} ₽</span>
+                <span class="p"${v.it.nm ? ' style="color:var(--muted2)" title="Цена пока не определена"' : ''}>${v.it.nm ? '—' : fmt(priceOfEx(v.it, v.wear, v.st, v.phase, v.pat, v.flt)) + ' ₽'}</span>
               </button>`).join('')}
             </div>
           </div>` : ''}
@@ -4022,6 +4083,17 @@ function renderItemModal(resetQty) {
   `;
 
   document.querySelector('#im-close').onclick = () => closeOverlay('ov-item');
+  const favBtn = document.querySelector('#im-fav');
+  if (favBtn) favBtn.onclick = () => {
+    const k = invKey(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
+      itemModalState.pat, itemModalState.flt);
+    const on = !isFavKey(k);
+    setFavKey(k, on);
+    try { Audio2.click(); } catch (e) {}
+    toast(on ? 'Добавлено в избранное' : 'Убрано из избранного', on ? 'Предмет защищён от продажи' : '', on ? 'gold' : 'info');
+    renderItemModal(false);
+    if (currentPage === 'inventory') renderInventory();
+  };
   document.querySelectorAll('#im-wears button').forEach(b => b.onclick = () => {
     itemModalState.wear = b.dataset.w;
     itemModalState.phase = null;
@@ -4097,6 +4169,7 @@ function renderItemModal(resetQty) {
     const k = invKey(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
       itemModalState.pat, itemModalState.flt);
     const have = G.state.inv[k] || 0;
+    if (isFavKey(k)) { toast('Предмет в избранном', 'Убери его из избранного, чтобы продать', 'bad'); return; }
     if (!have) { toast('Нет такого варианта', 'Выбери износ, StatTrak™ или конкретную копию в списке «Твои копии»', 'bad'); }
     else if (GameMarket.placeSell(it.id, itemModalState.wear, itemModalState.st, itemModalState.phase,
       Math.min(itemModalState.sellQty, have), itemModalState.sellPrice || sellP,
@@ -4160,7 +4233,10 @@ function refreshTradeUI() {
   /* продажа: дороже рынка = лот висит, пока не купят */
   const sellHint = document.querySelector('#im-sp-hint');
   const sellBtn = document.querySelector('#im-sell');
-  if (sellHint && own) {
+  if (sellHint && own && isFavKey(curKey)) {
+    sellHint.className = 'op-hint wait';
+    sellHint.textContent = '★ Предмет в избранном — продажа недоступна';
+  } else if (sellHint && own) {
     if (sp > sellP) {
       const sec = GameMarket.waitSeconds('sell', sp, sellP);
       sellHint.className = 'op-hint wait';
@@ -4176,7 +4252,11 @@ function refreshTradeUI() {
     sellHint.className = 'op-hint';
     sellHint.textContent = '';
   }
-  if (sellBtn && own) sellBtn.textContent = sp > sellP ? 'Выставить лот' : 'Продать';
+  if (sellBtn) {
+    if (!own) { sellBtn.disabled = true; sellBtn.textContent = 'Нет в наличии'; }
+    else if (isFavKey(curKey)) { sellBtn.disabled = true; sellBtn.textContent = 'В избранном'; }
+    else { sellBtn.disabled = false; sellBtn.textContent = sp > sellP ? 'Выставить лот' : 'Продать'; }
+  }
 }
 
 function drawItemChart() {
@@ -8945,6 +9025,50 @@ function syncBlockScreen() {
   document.body.classList.add('is-blocked');
 }
 
+/* описание не-скинового имущества (кейсы, ключи, контейнеры, агенты, музыка, наклейки, коллекционное) */
+function devExtraInfo(kind, id) {
+  id = String(id || '');
+  try {
+    if (kind === 'case' || kind === 'key') {
+      const c = G.cases.get(id); if (!c) return null;
+      if (kind === 'case') return { kind, id, name: c.nru || id, img: c.img, price: c.price || 0 };
+      return { kind, id, name: 'Ключ · ' + String(c.nru || id).replace(/^Кейс /, ''), img: c.keyImg || c.img, price: c.keyPrice || 0 };
+    }
+    if (kind === 'cont') {
+      const c = typeof containerById === 'function' ? containerById(id) : null; if (!c) return null;
+      return { kind, id, name: c.n || id, img: c.img, price: c.p || 0 };
+    }
+    if (kind === 'agent') {
+      const a = G.agentMap.get(id); if (!a) return null;
+      return { kind, id, name: a.n || id, img: a.img, price: a.p || 0 };
+    }
+    if (kind === 'music') {
+      const m = G.musicMap.get(id); if (!m) return null;
+      return { kind, id, name: m.n || id, img: m.img, price: m.p || 0 };
+    }
+    if (kind === 'sticker') {
+      const st = G.stickerMap.get(id); if (!st) return null;
+      return { kind, id, name: st.n || id, img: st.img, price: st.p || 0 };
+    }
+    if (kind === 'misc') {
+      const it = G.miscMap.get(id); if (!it) return null;
+      return { kind, id, name: it.n || id, img: it.img, price: it.p || 0 };
+    }
+  } catch (e) {}
+  return null;
+}
+function devExtraStock(kind) {
+  const s = G.state;
+  if (kind === 'case') return s.caseStock || (s.caseStock = {});
+  if (kind === 'key') return s.keyStock || (s.keyStock = {});
+  if (kind === 'cont') return s.capsuleStock || (s.capsuleStock = {});
+  if (kind === 'agent') return s.agentsOwned || (s.agentsOwned = {});
+  if (kind === 'music') return s.musicOwned || (s.musicOwned = {});
+  if (kind === 'sticker') return s.stickerInv || (s.stickerInv = {});
+  if (kind === 'misc') return s.miscInv || (s.miscInv = {});
+  return null;
+}
+
 /* ---------- команды администратора игрокам (деньги, предметы, шансы, блокировка) ----------
    Команда подписывается ключом разработчика и публикуется в релеи Nostr
    (kind 30080). Клиент игрока проверяет подпись и применяет команды,
@@ -8972,6 +9096,30 @@ function applyAdminCommand(cmd) {
   }
   if (op === 'item') {
     const act = String(d.act || '');
+    const kind = String(d.kind || 'skin');
+    if (kind !== 'skin') {
+      const info = devExtraInfo(kind, d.itemId);
+      const stock = devExtraStock(kind);
+      if (!info || !stock) return { skip: true };
+      const qty = Math.max(1, Math.min(999, Math.round(Number(d.qty) || 1)));
+      if (act === 'give') {
+        stock[info.id] = (stock[info.id] || 0) + qty;
+        return { ok: true, msg: 'Выдано: ' + info.name + (qty > 1 ? ' ×' + qty : '') };
+      }
+      if (act === 'take') {
+        const have = Math.round(Number(stock[info.id]) || 0);
+        if (!(have > 0)) return { skip: true };
+        const take = Math.min(qty, have);
+        stock[info.id] = have - take;
+        if (stock[info.id] <= 0) delete stock[info.id];
+        if (kind === 'case' && s.caseFree && (s.caseFree[info.id] || 0) > (stock[info.id] || 0)) {
+          s.caseFree[info.id] = stock[info.id] || 0;
+          if (!(s.caseFree[info.id] > 0)) delete s.caseFree[info.id];
+        }
+        return { ok: true, msg: 'Забрано: ' + info.name + ' ×' + take };
+      }
+      return { skip: true };
+    }
     const it = G.items.get(String(d.itemId || ''));
     if (!it) return { skip: true };
     if (act === 'give') {
@@ -9110,8 +9258,10 @@ function devCmdText(c) {
     return (Number(d.amount) < 0 ? 'Забрать ' : 'Выдать ') + fmtMoney(amount);
   }
   if (op === 'item') {
-    const it = d.itemId && G.items.get(d.itemId);
-    const nm = it ? (it.w + ' | ' + it.s) : String(d.itemId || 'предмет');
+    const kind = String(d.kind || 'skin');
+    const info = kind !== 'skin' ? devExtraInfo(kind, d.itemId) : null;
+    const it = kind === 'skin' && d.itemId && G.items.get(d.itemId);
+    const nm = info ? info.name : (it ? (it.w + ' | ' + it.s) : String(d.itemId || 'предмет'));
     const qty = Math.max(1, Math.round(Number(d.qty) || 1));
     return (d.act === 'take' ? 'Забрать: ' : 'Выдать: ') + nm + (qty > 1 ? ' ×' + qty : '');
   }
@@ -10210,7 +10360,8 @@ async function loadDevGrants(force) {
 
 function devInvHtml(p) {
   const rows = Array.isArray(p.inv) ? p.inv : [];
-  if (!rows.length) {
+  const extraRows = Array.isArray(p.xinv) ? p.xinv : [];
+  if (!rows.length && !extraRows.length) {
     return `<div class="muted dev-empty">Инвентарь пуст или игрок ещё не публиковал его (нужна версия 3.7+).</div>`;
   }
   const totalN = Math.max(rows.length, Math.round(Number(p.invN) || rows.length));
@@ -10227,7 +10378,7 @@ function devInvHtml(p) {
     const flt = row[5] == null ? null : Number(row[5]);
     const n = Math.max(1, Math.round(Number(row[6]) || 1));
     let price = 0;
-    try { price = priceOf(it, wear || null, st, phase, pat, flt) * n; } catch (e) { price = (it.p || 0) * n; }
+    if (!it.nm) { try { price = priceOf(it, wear || null, st, phase, pat, flt) * n; } catch (e) { price = (it.p || 0) * n; } }
     const rr = rarityOf(it.r);
     const badge = (pat != null || flt != null || phase) ? patBadge(it, wear || null, flt, pat, phase) : '';
     return `<div class="dev-inv-row" style="--rc:${rr.color}">
@@ -10237,19 +10388,45 @@ function devInvHtml(p) {
         <span class="dev-inv-meta">${adminEsc(rr.ru)} · ${adminEsc(wear || '—')}${st ? ' · StatTrak™' : ''}${n > 1 ? ` · ×${n}` : ''}${phase ? ' · ' + adminEsc(phase) : ''}</span>
         ${badge ? `<span class="pat-line">${badge}</span>` : ''}
       </span>
-      <span class="dev-inv-price">${fmtMoney(price)}</span>
+      <span class="dev-inv-price"${it.nm ? ' title="Цена пока не определена"' : ''}>${it.nm ? '—' : fmtMoney(price)}</span>
       <span class="dev-inv-act">
         <button class="dev-take-btn" data-take-idx="${idx}" title="Забрать 1 шт. у игрока">−1</button>
         <button class="dev-take-btn" data-take-all="${idx}" title="Забрать все ${n} шт.">−всё</button>
       </span>
     </div>`;
   }).join('');
+  let extraN = 0, extraV = 0;
+  const extraParts = extraRows.map(row => {
+    if (!Array.isArray(row) || row.length < 3) return '';
+    const kind = String(row[0] || '');
+    const id = String(row[1] || '');
+    const n = Math.max(1, Math.round(Number(row[2]) || 1));
+    const info = devExtraInfo(kind, id);
+    if (!info) return '';
+    extraN += n; extraV += (info.price || 0) * n;
+    return `<div class="dev-inv-row" style="--rc:#5ea1ff">
+      <span class="dev-inv-img"><img src="assets/img/${adminEsc(info.img)}" alt="" loading="lazy" decoding="async"></span>
+      <span class="dev-inv-info">
+        <b>${adminEsc(info.name)}</b>
+        <span class="dev-inv-meta">${adminEsc(DEV_EXTRA_LABELS[kind] || kind)}${n > 1 ? ` · ×${n}` : ''}</span>
+      </span>
+      <span class="dev-inv-price">${info.price ? fmtMoney(info.price * n) : '—'}</span>
+      <span class="dev-inv-act">
+        <button class="dev-take-btn" data-x-take="1" data-x-kind="${adminEsc(kind)}" data-x-id="${adminEsc(id)}" title="Забрать 1 шт. у игрока">−1</button>
+        <button class="dev-take-btn" data-x-take="all" data-x-kind="${adminEsc(kind)}" data-x-id="${adminEsc(id)}" title="Забрать все ${n} шт.">−всё</button>
+      </span>
+    </div>`;
+  }).join('');
   const more = rows.length > shown.length
     ? `<button class="btn ghost small dev-inv-more" id="dev-inv-more">Показать ещё (${Math.min(rows.length, shown.length + 60)} из ${rows.length})</button>`
     : '';
-  return `<div class="dev-inv-head">Инвентарь · ${fmt(totalN)} предм. · ${fmtMoney(p.invV || 0)}${totalN > rows.length ? ` · в снапшоте ${rows.length}` : ''} <span class="dev-inv-hint">«−1» / «−всё» — забрать предмет командой</span></div>
-    <div class="dev-inv-list">${parts || '<div class="muted dev-empty">Не удалось распознать предметы.</div>'}</div>${more}`;
+  const totalAll = totalN + extraN;
+  const valAll = Math.max(0, Math.round(Number(p.invV) || 0)) + extraV;
+  return `<div class="dev-inv-head">Инвентарь · ${fmt(totalAll)} предм. · ${fmtMoney(valAll)}${totalN > rows.length ? ` · в снапшоте ${rows.length}` : ''} <span class="dev-inv-hint">«−1» / «−всё» — забрать предмет командой</span></div>
+    <div class="dev-inv-list">${parts || (extraParts ? '' : '<div class="muted dev-empty">Не удалось распознать предметы.</div>')}${extraParts ? `<div class="dev-inv-sub">Кейсы, ключи, контейнеры, агенты, музыка, наклейки, коллекционное${extraN ? ` · ${fmt(extraN)} шт.` : ''}</div>${extraParts}` : ''}</div>${more}`;
 }
+
+const DEV_EXTRA_LABELS = { case: 'Кейс', key: 'Ключ', cont: 'Контейнер', agent: 'Агент', music: 'Музыка', sticker: 'Наклейка', misc: 'Коллекционное' };
 
 /* ---------- панель управления игроком (только dev) ---------- */
 function devCtlHtml(p) {
@@ -10309,8 +10486,38 @@ function devCtlHtml(p) {
         </div>
         <div class="dev-ctl-note dev-give-sel">${picked ? `Выбрано: <b>${adminEsc(picked.w)} | ${adminEsc(picked.s)}</b>` : 'Предмет не выбран'}</div>
       </div>
+      <div class="dev-ctl-box dev-ctl-wide">
+        <div class="dev-ctl-t">Кейсы, ключи, контейнеры, агенты, музыка, наклейки <span>выдать или забрать</span></div>
+        <div class="admin-row">
+          <select class="select" data-ctl-other-kind style="width:150px">${devOtherKindsHtml()}</select>
+          <select class="select" data-ctl-other-id style="flex:1;min-width:180px">${devOtherListHtml('case')}</select>
+          <input class="admin-input dev-ctl-qty" type="number" min="1" max="999" step="1" value="1" data-ctl-other-qty title="Количество">
+          <button class="btn green small" data-cmd-other="give">Выдать</button>
+          <button class="btn red small" data-cmd-other="take">Забрать</button>
+        </div>
+        <div class="dev-ctl-note">Команда применяется у игрока при синхронизации; забрать можно не больше, чем у него есть.</div>
+      </div>
     </div>
   </div>`;
+}
+
+const DEV_OTHER_KINDS = [
+  ['case', 'Кейсы'], ['key', 'Ключи'], ['cont', 'Контейнеры'], ['agent', 'Агенты'],
+  ['music', 'Музыка'], ['sticker', 'Наклейки'], ['misc', 'Коллекционное'],
+];
+function devOtherKindsHtml() {
+  return DEV_OTHER_KINDS.map(([k, label]) => `<option value="${k}">${adminEsc(label)}</option>`).join('');
+}
+function devOtherListHtml(kind) {
+  const opt = (id, name) => `<option value="${adminEsc(id)}">${adminEsc(name)}</option>`;
+  if (kind === 'case') return (G.caseList || []).map(c => opt(c.id, c.nru || c.id)).join('');
+  if (kind === 'key') return (G.caseList || []).map(c => opt(c.id, 'Ключ · ' + String(c.nru || c.id).replace(/^Кейс /, ''))).join('');
+  if (kind === 'cont') return (G.containers || []).map(c => opt(c.id, c.n || c.id)).join('');
+  if (kind === 'agent') return (G.agents || []).map(a => opt(a.id, a.n || a.id)).join('');
+  if (kind === 'music') return (G.music || []).map(m => opt(m.id, m.n || m.id)).join('');
+  if (kind === 'sticker') return (G.stickers || []).map(st => opt(st.id, st.n || st.id)).join('');
+  if (kind === 'misc') return (G.miscMap ? [...G.miscMap.values()] : []).map(it => opt(it.id, it.n || it.id)).join('');
+  return '';
 }
 
 function renderDevGiveList(pid, q) {
@@ -10486,6 +10693,21 @@ function renderDevPlayersList() {
     try { await takeFromRow(wrap.dataset.plId, +b.dataset.takeAll, true); } catch (e) {} finally { b.disabled = false; }
   });
 
+  /* забрать кейс/ключ/контейнер/агента/музыку/наклейку/коллекционное */
+  list.querySelectorAll('[data-x-take]').forEach(b => b.onclick = async () => {
+    const wrap = b.closest('.dev-player');
+    if (!wrap || b.disabled) return;
+    const kind = b.dataset.xKind, id = b.dataset.xId;
+    const info = devExtraInfo(kind, id);
+    if (!info) { toast('Предмет не распознан', '', 'bad'); return; }
+    const all = b.dataset.xTake === 'all';
+    b.disabled = true;
+    try {
+      await devSendCommand(wrap.dataset.plId, 'item', { act: 'take', kind, itemId: id, qty: all ? 999 : 1 },
+        (all ? 'Забрать всё: ' : 'Забрать: ') + info.name);
+    } catch (e) {} finally { if (b.isConnected) b.disabled = false; }
+  });
+
   /* панель управления: деньги, шансы, предметы */
   list.querySelectorAll('.dev-ctl').forEach(panel => {
     const wrap = panel.closest('.dev-player');
@@ -10584,6 +10806,19 @@ function renderDevPlayersList() {
       const wear = wearSel ? wearSel.value : '';
       const payload = { act, itemId: it.id, qty, wear: wear || null, st: !!(stChk && stChk.checked) };
       run(b, 'item', payload, (act === 'give' ? 'Выдать: ' : 'Забрать: ') + it.w + ' | ' + it.s);
+    });
+    const otherKind = panel.querySelector('[data-ctl-other-kind]');
+    const otherSel = panel.querySelector('[data-ctl-other-id]');
+    const otherQty = panel.querySelector('[data-ctl-other-qty]');
+    if (otherKind && otherSel) otherKind.onchange = () => { otherSel.innerHTML = devOtherListHtml(otherKind.value); };
+    panel.querySelectorAll('[data-cmd-other]').forEach(b => b.onclick = () => {
+      const kind = otherKind ? otherKind.value : '';
+      const id = otherSel ? otherSel.value : '';
+      if (!kind || !id) { toast('Выбери предмет', '', 'bad'); return; }
+      const qty = Math.max(1, Math.min(999, Math.round(Number(otherQty && otherQty.value) || 1)));
+      const info = devExtraInfo(kind, id);
+      const act = b.dataset.cmdOther;
+      run(b, 'item', { act, kind, itemId: id, qty }, (act === 'give' ? 'Выдать: ' : 'Забрать: ') + (info ? info.name : id));
     });
     renderDevGiveList(pid, gs.q || '');
   });
