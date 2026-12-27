@@ -2245,7 +2245,7 @@ body.is-browser .tb-logo{font-style:normal}
 .dev-st.used{color:var(--muted);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09)}
 
 .dev-players{display:flex;flex-direction:column;gap:8px}
-.dev-player{background:#0e1219;border:1px solid var(--line2);border-radius:11px;overflow:hidden}
+.dev-player{background:#0e1219;border:1px solid var(--line2);border-radius:11px;overflow:hidden;flex:0 0 auto}
 .dev-player.open{border-color:rgba(94,161,255,.4)}
 .dev-player-head{display:flex;align-items:center;gap:10px;padding:9px 11px;flex-wrap:wrap}
 .dev-player-rank{
