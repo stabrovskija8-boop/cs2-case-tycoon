@@ -1,0 +1,481 @@
+/* =========================================================
+   CS2 CASE TYCOON — МОБИЛЬНАЯ ВЕРСИЯ (телефоны)
+   Подключается после style.css и extra.css.
+   Все правила работают только при html.mob (класс ставит скрипт в <head>:
+   ширина <= 600px или сенсорный экран с короткой стороной <= 500px;
+   на ПК можно принудительно включить через ?mobile=1 и выключить через ?mobile=0).
+   Версия для ПК не меняется.
+   ========================================================= */
+
+/* ---------- 1. База ---------- */
+html.mob{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html.mob,html.mob body{height:100%;overscroll-behavior:none}
+html.mob body{
+  position:fixed;inset:0;width:100%;height:var(--m-vh,100dvh);overflow:hidden;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  zoom:1 !important; /* масштаб интерфейса 90–125% на телефоне не нужен */
+}
+html.mob *{-webkit-tap-highlight-color:transparent}
+html.mob img{-webkit-touch-callout:none}
+html.mob input,html.mob select,html.mob textarea{-webkit-user-select:text;user-select:text;font-size:16px}
+html.mob .btn:hover:not(:disabled){transform:none}
+html.mob .btn:active:not(:disabled){transform:scale(.97);filter:brightness(1.07)}
+
+/* ---------- 2. Каркас: без окна Windows, без бокового меню на месте ---------- */
+html.mob .titlebar{display:none}
+html.mob .app{height:var(--m-vh,100dvh);width:100%}
+html.mob .main{width:100%;flex:1 1 auto;min-width:0}
+
+/* ---------- 3. Верхняя панель ---------- */
+.m-menu-btn{display:none}
+html.mob .m-menu-btn{
+  display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:11px;
+  background:#151a23;border:1px solid var(--line2);color:#e3e9f3;
+}
+html.mob .m-menu-btn svg{width:20px;height:20px}
+html.mob .m-menu-btn:active{background:#1e2633}
+html.mob .topbar{
+  height:calc(52px + env(safe-area-inset-top,0px));flex:0 0 auto;
+  padding:env(safe-area-inset-top,0px) 10px 0 8px;gap:8px;
+  background:rgba(13,15,20,.96);backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+html.mob .topbar .page-title{flex:1;min-width:0}
+html.mob .topbar .page-title h1{font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mob .topbar .page-title p{display:none}
+html.mob .top-right{gap:6px;flex:0 0 auto}
+html.mob .top-quick,html.mob .stat-pill{display:none !important}
+html.mob .balance-pill{padding:7px 10px;font-size:13px;border-radius:10px;max-width:44vw;gap:5px}
+html.mob .balance-pill #balance{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.mob .balance-pill svg{width:15px;height:15px;flex:0 0 15px}
+
+/* ---------- 4. Контент ---------- */
+html.mob .content{
+  padding:12px 12px calc(80px + env(safe-area-inset-bottom,0px));
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:auto;
+  touch-action:pan-y;
+}
+html.mob .content::-webkit-scrollbar{width:0;height:0}
+html.mob .page{animation:none}
+
+/* ---------- 5. Боковое меню = выдвижная шторка ---------- */
+.m-drawer-x{display:none}
+html.mob .sidebar{
+  position:fixed;top:0;left:0;width:min(324px,87vw);height:var(--m-vh,100dvh);
+  flex:none;z-index:300;gap:8px;
+  padding:calc(12px + env(safe-area-inset-top,0px)) 10px calc(12px + env(safe-area-inset-bottom,0px));
+  background:#0b0e14;border-right:1px solid var(--line2);
+  box-shadow:24px 0 60px rgba(0,0,0,.65);
+  transform:translateX(-106%);transition:transform .26s cubic-bezier(.2,.8,.3,1);
+  pointer-events:none;will-change:transform;
+}
+html.mob.m-drawer-open .sidebar{transform:none;pointer-events:auto}
+html.mob .m-drawer-x{
+  display:grid;place-items:center;position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:10px;
+  width:34px;height:34px;border-radius:10px;background:#171c26;border:1px solid var(--line2);color:#b8c2d4;z-index:5;
+}
+html.mob .m-drawer-x svg{width:16px;height:16px}
+html.mob .sidebar .side-profile{padding-right:46px}
+html.mob .sidebar .nav-item span{display:inline}
+html.mob .sidebar .prof-info{display:block}
+html.mob .sidebar .nav-badge{display:inline-block}
+html.mob .sidebar .nav-badge:empty{display:none}
+html.mob .sidebar .nav-item{justify-content:flex-start;padding:10px 11px;font-size:13px;gap:10px}
+html.mob .sidebar .nav-item svg{width:18px;height:18px;flex:0 0 18px}
+html.mob .sidebar .nav-group-head{padding:10px 11px;font-size:13px}
+html.mob .sidebar .nav-sub .nav-item{padding:8px 10px;font-size:12.5px}
+html.mob .sidebar .nav-sub .nav-item svg{width:15px;height:15px;flex:0 0 15px}
+html.mob .sidebar .nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+html.mob .sidebar .ny-side{flex:0 0 auto}
+
+html.mob .m-backdrop{
+  display:block;position:fixed;left:0;top:0;width:100%;height:var(--m-vh,100dvh);z-index:290;
+  background:rgba(4,6,10,.64);opacity:0;pointer-events:none;transition:opacity .2s;
+}
+html.mob.m-drawer-open .m-backdrop{opacity:1;pointer-events:auto}
+html.mob.m-drawer-open .content{overflow:hidden !important}
+
+/* ---------- 6. Нижние вкладки ---------- */
+.m-tabs{display:none}
+html.mob .m-tabs{
+  display:flex;position:fixed;left:0;right:0;bottom:0;z-index:70;
+  height:calc(58px + env(safe-area-inset-bottom,0px));padding:0 4px env(safe-area-inset-bottom,0px);
+  background:rgba(10,12,17,.97);border-top:1px solid var(--line2);
+  box-shadow:0 -10px 28px rgba(0,0,0,.5);
+}
+html.mob .m-tab{
+  flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  padding:6px 2px 5px;border-radius:10px;position:relative;
+  color:#7f8a9f;font-size:10px;font-weight:800;letter-spacing:.1px;transition:color .15s;
+}
+html.mob .m-tab svg{width:22px;height:22px;fill:currentColor;display:block}
+html.mob .m-tab span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mob .m-tab.on{color:var(--acc)}
+html.mob .m-tab.on::before{
+  content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:26px;height:3px;
+  border-radius:0 0 4px 4px;background:var(--acc);box-shadow:0 0 10px rgba(255,176,32,.6);
+}
+html.mob .m-tab:active{background:rgba(255,255,255,.05)}
+html.mob .m-tab-badge{
+  position:absolute;top:4px;left:calc(50% + 5px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;
+  background:#2a3342;color:#e6ecf6;font-size:9.5px;font-weight:900;line-height:1;
+  display:flex;align-items:center;justify-content:center;border:1px solid rgba(0,0,0,.45);
+}
+html.mob .m-tab-badge:empty{display:none}
+html.mob .m-tab-dot{
+  display:none;position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;
+  background:var(--acc);box-shadow:0 0 0 2px rgba(10,12,17,.95);
+}
+html.mob .m-tab.has-dot .m-tab-dot{display:block}
+
+/* ---------- 7. Тосты, плеер, гирлянда, тур ---------- */
+html.mob .toasts{
+  top:calc(58px + env(safe-area-inset-top,0px));left:10px;right:10px;align-items:center;gap:6px;
+}
+html.mob .toast{
+  min-width:0;max-width:none;width:100%;padding:9px 12px;font-size:12px;border-radius:10px;
+  animation:m-toast .22s ease;
+}
+@keyframes m-toast{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+html.mob .toast small{font-size:10px}
+
+html.mob .mu-bar{
+  width:calc(100vw - 16px);height:56px;bottom:calc(-80px - env(safe-area-inset-bottom,0px));
+  border-radius:13px;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:65;gap:10px;padding:0 10px;
+}
+html.mob .mu-bar.on{bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+html.mob .mub-art{width:38px;height:38px}
+html.mob .mub-btn{width:36px;height:36px}
+
+html.mob .ny-garland{top:0;height:14px}
+html.mob .ny-garland i{width:5px;height:7px}
+html.mob .ny-snow{z-index:40}
+
+html.mob .adm-tour{
+  bottom:calc(66px + env(safe-area-inset-bottom,0px));width:calc(100vw - 16px);max-width:none;
+  padding:12px 13px 11px;border-radius:14px;
+}
+html.mob .adm-tour-title{font-size:14px}
+html.mob .adm-tour-text{font-size:12px;margin-bottom:10px}
+html.mob .adm-tour-btns .btn{padding:9px 14px;font-size:12px;min-height:40px}
+html.mob .adm-tour-catch{z-index:45}
+html.mob .adm-tour{z-index:60}
+html.mob body.game-tour-on .m-tabs{filter:brightness(.5)}
+html.mob .game-tour-target{z-index:25}
+
+/* ---------- 8. Оверлеи и модалки = нижние шторки ---------- */
+html.mob .overlay{
+  top:0;left:0;right:0;bottom:auto;height:var(--m-vh,100dvh);
+  align-items:flex-end;justify-content:center;padding:0;
+  background:rgba(3,5,9,.82);backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+@keyframes m-sheet{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+html.mob .overlay > *{animation:m-sheet .24s cubic-bezier(.2,1.05,.35,1)}
+html.mob .panel-modal,html.mob .panel-modal.wide{
+  width:100vw;max-width:100vw;max-height:calc(var(--m-vh,100dvh) * .92);height:auto;
+  border-radius:20px 20px 0 0;border-left:0;border-right:0;border-bottom:0;
+  animation:m-sheet .24s cubic-bezier(.2,1.05,.35,1);
+}
+html.mob .small-modal,html.mob .small-modal.wide{
+  width:100vw;max-width:100vw;max-height:calc(var(--m-vh,100dvh) * .92);overflow-y:auto;
+  border-radius:20px 20px 0 0;padding:20px 16px calc(18px + env(safe-area-inset-bottom,0px));
+  animation:m-sheet .24s cubic-bezier(.2,1.05,.35,1);
+}
+html.mob .small-modal h3{font-size:18px}
+html.mob .pm-head{padding:14px 14px 12px;gap:10px}
+html.mob .pm-case{gap:10px;min-width:0}
+html.mob .pm-case img{width:46px;height:46px}
+html.mob .pm-case h2{font-size:16px}
+html.mob .pm-case p{font-size:11px}
+html.mob .pm-body{padding:14px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+html.mob .pm-foot{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));gap:10px}
+html.mob .pm-odds{width:100%}
+html.mob .pm-btns{width:100%;margin-left:0}
+html.mob .pm-btns .btn{flex:1;min-height:44px;padding:11px 12px}
+html.mob .icon-btn{width:40px;height:40px;flex:0 0 40px}
+
+/* открытие кейса — на весь экран */
+html.mob #ov-open{align-items:stretch;background:#0a0c11}
+html.mob .open-screen{
+  width:100%;height:100%;max-height:none;padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));
+  background:radial-gradient(600px 300px at 50% 0,rgba(255,150,20,.08),transparent 70%),var(--bg);
+  animation:none;
+}
+html.mob .open-head{margin-bottom:2px;align-items:center}
+html.mob .open-eyebrow{font-size:9.5px;margin-bottom:3px}
+html.mob .open-head h2{font-size:19px;line-height:1.2}
+html.mob .rate-row{gap:5px;margin:8px 0 10px;font-size:9.5px}
+html.mob .rate-pill{padding:4px 7px;gap:5px}
+html.mob .reels{flex:1 1 auto;min-height:0;gap:8px;overscroll-behavior:contain}
+html.mob .reels > .reel{flex:0 0 auto;margin-top:auto;margin-bottom:auto}
+html.mob .reel.single{height:172px}
+html.mob .reel-fade-l,html.mob .reel-fade-r{width:44px}
+html.mob .open-result{gap:7px;margin-top:10px}
+html.mob .open-result.show{max-height:46%;overflow-y:auto;padding-bottom:4px}
+html.mob .res-card{width:calc(50% - 4px);padding:8px 6px}
+html.mob .open-actions{flex-wrap:wrap;gap:8px;margin-top:12px}
+html.mob .open-actions .pill{width:100%;justify-content:center;font-size:12px !important}
+html.mob .open-actions .btn{flex:1;min-height:44px;padding:11px 10px}
+
+/* карточка предмета на рынке/в инвентаре */
+html.mob .item-detail{gap:12px}
+html.mob .id-visual{padding:14px}
+html.mob .id-visual img{height:140px}
+html.mob .id-weapon{font-size:16px}
+html.mob .id-skin{font-size:12.5px}
+html.mob .price-box{padding:13px}
+html.mob .price-big{font-size:24px}
+html.mob .trade-row{flex-direction:column}
+html.mob .chart-box{padding:10px}
+
+/* профиль игрока */
+html.mob .player-modal{max-height:calc(var(--m-vh,100dvh) * .92)}
+html.mob .player-hero{padding:18px 16px 14px;gap:12px}
+html.mob .player-stats{padding:12px 16px 0;grid-template-columns:repeat(2,1fr)}
+html.mob .player-best,html.mob .player-sec-t{padding-left:16px;padding-right:16px}
+html.mob .player-items{padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));grid-template-columns:1fr}
+
+/* ежедневный кейс и подарок адвента */
+html.mob .small-modal.daily{padding-top:22px}
+html.mob .daily-img{height:104px}
+
+/* ---------- 9. Общие мелочи ---------- */
+html.mob .section-title{margin-bottom:10px;gap:8px}
+html.mob .section-title h2{font-size:15px}
+html.mob .section-title .hint{font-size:10.5px}
+html.mob .card{border-radius:13px}
+html.mob .search{min-width:0}
+html.mob .search input{min-width:0}
+html.mob .toolbar{gap:8px;margin-bottom:12px}
+html.mob .chip{padding:8px 12px;font-size:12px}
+html.mob .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+html.mob .seg::-webkit-scrollbar{display:none}
+html.mob .seg button{white-space:nowrap;padding:9px 13px;font-size:12px}
+html.mob .empty-state{padding:40px 14px}
+
+/* таблицы/ряды, которые на телефоне должны прокручиваться, а не ломать ширину */
+html.mob .toolbar .select{flex:1 1 140px;min-width:0}
+html.mob .toolbar .search{flex:1 1 100%}
+html.mob .toolbar .pill{flex:0 0 auto}
+
+/* ---------- 10. Главная ---------- */
+html.mob .hero{padding:20px 16px 22px;min-height:0;border-radius:16px;margin-bottom:12px}
+html.mob .hero h2{font-size:27px;letter-spacing:-.6px;margin-bottom:10px}
+html.mob .hero p{font-size:12.5px;line-height:1.5;margin-bottom:16px}
+html.mob .hero-tag{font-size:9px;padding:5px 10px;margin-bottom:12px}
+html.mob .hero-img{opacity:.22;right:-20px;width:200px;height:200px}
+html.mob .hero-btns .btn{flex:1;min-height:44px}
+html.mob .ny-home-strip{flex-wrap:wrap;gap:8px;padding:12px}
+html.mob .ny-home-strip .nys-t{flex:1 1 100%;min-width:0}
+html.mob .ny-home-strip .nys-t span{font-size:10.5px}
+html.mob .ny-home-strip .btn{flex:1 1 calc(50% - 4px);min-height:40px;padding:9px 10px;font-size:11.5px}
+html.mob .quick-grid{grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+html.mob .quick{padding:11px 6px}
+html.mob .quick b{font-size:12.5px}
+html.mob .quick span{font-size:10.5px;line-height:1.35}
+html.mob .home-cols{gap:12px}
+
+/* ---------- 11. Рынок ---------- */
+html.mob .market-layout{gap:12px;grid-template-columns:minmax(0,1fr)}
+html.mob .market-layout > *{min-width:0}
+html.mob .filters{position:static;display:block;min-width:0;max-width:100%;padding:12px;border-radius:13px}
+html.mob .f-head{margin-bottom:0;gap:8px}
+html.mob .f-head h3{font-size:14px;margin-right:auto}
+html.mob .f-reset{padding:7px 11px;font-size:11.5px;min-height:34px;border-radius:9px}
+html.mob .m-f-toggle{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:7px 12px;
+  background:rgba(255,176,32,.13);border:1px solid rgba(255,176,32,.42);color:#ffcf6b;
+  border-radius:9px;font-size:11.5px;font-weight:900;letter-spacing:.2px;white-space:nowrap;
+}
+html.mob .m-f-toggle:active{background:rgba(255,176,32,.22)}
+html.mob .filters:not(.m-collapsed) .f-head{margin-bottom:14px}
+html.mob .filters.m-collapsed .f-group{display:none}
+html.mob .filters.m-collapsed .f-group.m-f-search{display:block;margin:10px 0 0}
+html.mob .filters.m-collapsed .f-group.m-f-search h4{display:none}
+html.mob .f-group{margin-bottom:14px;min-width:0;flex:none}
+html.mob .f-group h4{margin-bottom:7px;font-size:10px}
+html.mob .f-select{height:42px;font-size:16px;padding:0 10px}
+html.mob .f-inp{height:42px;font-size:16px;padding:0 10px}
+html.mob .f-chips{gap:6px}
+html.mob .f-chip{padding:7px 10px;font-size:11.5px;min-height:34px}
+html.mob .f-item{padding:8px 9px;font-size:12.5px;min-height:36px}
+html.mob .f-item .cnt{font-size:10.5px}
+html.mob .f-toggle{padding:10px 0;font-size:13px;min-height:42px}
+html.mob .f-sw{width:34px;height:19px}
+html.mob .f-sw::after{width:15px;height:15px;top:2px;left:2px}
+html.mob .f-toggle.on .f-sw::after{left:17px}
+html.mob .market-layout .toolbar .select{flex:1 1 120px}
+html.mob .mkt-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html.mob .mkt-card{padding:9px;border-radius:12px}
+html.mob .mkt-img{height:80px;margin-bottom:6px}
+html.mob .mkt-img img{height:80px;max-height:80px}
+html.mob .mkt-w{font-size:11.5px}
+html.mob .mkt-s{font-size:10.5px;margin-bottom:6px}
+html.mob .mkt-price{font-size:12.5px}
+
+/* ---------- 12. Инвентарь / коллекции ---------- */
+html.mob .inv-head{gap:8px;margin-bottom:12px}
+html.mob .inv-summary{gap:8px}
+html.mob .inv-stat{padding:7px 12px}
+html.mob .inv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+html.mob .inv-card{padding:9px}
+html.mob .inv-card img{height:76px}
+html.mob .inv-card .w{font-size:11.5px}
+html.mob .inv-card .s{font-size:10px}
+html.mob .inv-card .p{font-size:11.5px}
+html.mob .chips{gap:6px}
+html.mob .chip{padding:8px 12px;font-size:12px}
+
+/* ---------- 13. Кейсы / ключи ---------- */
+html.mob .key-shop{flex-direction:column;align-items:stretch;gap:10px;padding:12px}
+html.mob .key-shop .ks-r{gap:7px}
+html.mob .key-shop .select{flex:1 1 100%;width:100%;max-width:none;min-width:0;height:42px}
+html.mob .key-shop .ks-r .btn{flex:1 1 0;min-height:38px;justify-content:center;padding-left:6px;padding-right:6px}
+html.mob .donat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.mob .donat-grid .case-card{padding:10px}
+html.mob .donat-grid .case-img,html.mob .donat-grid .case-img img{height:112px}
+html.mob .key-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+html.mob .kc-case{min-width:0;max-width:100%;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mob .case-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html.mob .case-card{padding:10px;border-radius:13px}
+html.mob .case-buy-row{gap:5px;flex-wrap:wrap}
+html.mob .case-buy-row .btn{flex:1 1 auto;min-width:0;min-height:38px;padding-left:6px;padding-right:6px;white-space:nowrap}
+html.mob .donat-grid .case-buy-row{gap:5px}
+html.mob .donat-grid .case-buy-row .btn{min-height:36px;padding:7px 6px;font-size:11.5px;justify-content:center}
+
+/* ---------- 14. Фортуна / задания / адвент / настройки ---------- */
+html.mob .adv-hero{grid-template-columns:minmax(0,1fr);gap:14px;padding:16px 14px 14px;border-radius:15px}
+html.mob .adv-hero h2{font-size:23px}
+html.mob .adv-hero p{font-size:12px}
+html.mob .adv-hero-r{align-items:stretch;min-width:0;gap:10px}
+html.mob .adv-count{flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px}
+html.mob .adv-count b{font-size:18px}
+html.mob .adv-all{width:100%;min-height:44px}
+html.mob .adv-hero-glow{right:-100px;top:-120px}
+html.mob .adv-grid{gap:7px}
+html.mob .adv-cell{padding:6px 3px 7px;border-radius:11px}
+html.mob .pfm-vrow{gap:6px}
+html.mob .pfm-vrow input{flex:1 1 40px;min-width:0;max-width:none;width:100%}
+html.mob .pfm-now{flex-wrap:wrap}
+html.mob .pfm-now .pfm-off{margin-left:auto}
+
+html.mob #set-scale{flex-wrap:wrap;overflow:visible}
+html.mob .settings-grid{grid-template-columns:minmax(0,1fr)}
+html.mob .set-card{padding:15px 14px;border-radius:13px}
+html.mob .set-row{gap:10px}
+html.mob .set-row .lbl{font-size:13px}
+html.mob .set-row .dsc{font-size:11px}
+html.mob .seg.small{flex-wrap:wrap;overflow:visible}
+html.mob .seg.small button{padding:7px 10px;font-size:12px;min-height:34px}
+
+/* контракты: кнопка удаления слота всегда видна (на телефоне нет hover) */
+html.mob .con-slot .rm{opacity:1}
+
+/* карточки не «залипают» в hover после тапа */
+html.mob .case-card:hover,html.mob .mkt-card:hover,html.mob .inv-card:hover{transform:none}
+
+/* ---------- 15. Мелкие экраны (360px и уже) ---------- */
+@media (max-width:374px){
+  html.mob .content{padding-left:9px;padding-right:9px}
+  html.mob .hero h2{font-size:24px}
+  html.mob .quick-grid{gap:6px}
+  html.mob .quick{padding:10px 4px}
+  html.mob .quick b{font-size:12.5px}
+  html.mob .quick span{font-size:10.5px}
+  html.mob .adv-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  html.mob .case-grid,html.mob .key-grid,html.mob .mkt-grid,html.mob .inv-grid{gap:8px}
+  html.mob .donat-grid .case-buy-row .btn{font-size:10.5px;padding:7px 4px}
+  html.mob .balance-pill{padding:6px 8px;font-size:12px}
+  html.mob .m-tab{font-size:9.5px}
+}
+
+/* ---------- 16. Ландшафт (телефон повёрнут горизонтально) ---------- */
+@media (orientation:landscape) and (max-height:500px){
+  /* верхняя панель — ниже */
+  html.mob .topbar{
+    height:calc(40px + env(safe-area-inset-top,0px));
+    padding:env(safe-area-inset-top,0px) max(10px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px));
+  }
+  html.mob .m-menu-btn{width:34px;height:34px;flex-basis:34px;border-radius:9px}
+  html.mob .m-menu-btn svg{width:18px;height:18px}
+  html.mob .topbar .page-title h1{font-size:15px}
+  html.mob .balance-pill{padding:5px 9px;font-size:12px;border-radius:9px}
+  html.mob .toasts{
+    top:calc(46px + env(safe-area-inset-top,0px));left:50%;right:auto;transform:translateX(-50%);
+    width:min(460px,calc(100vw - 20px));
+  }
+
+  /* контент — учёт «челки» по бокам */
+  html.mob .content{
+    padding:8px max(12px,env(safe-area-inset-right,0px)) calc(58px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));
+  }
+
+  /* нижние вкладки — компактная полоса по центру */
+  html.mob .m-tabs{
+    height:calc(44px + env(safe-area-inset-bottom,0px));justify-content:center;
+    padding:0 max(6px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(6px,env(safe-area-inset-left,0px));
+  }
+  html.mob .m-tab{flex:0 1 118px;gap:1px;padding:4px 4px 3px;font-size:9.5px}
+  html.mob .m-tab svg{width:18px;height:18px}
+  html.mob .m-tab-badge{top:1px;min-width:15px;height:15px;padding:0 4px;font-size:9px}
+  html.mob .m-tab-dot{top:4px}
+  html.mob .m-tab.on::before{width:22px;height:2px}
+  html.mob .mu-bar{height:44px;width:min(460px,calc(100vw - 16px))}
+  html.mob .mu-bar.on{bottom:calc(50px + env(safe-area-inset-bottom,0px))}
+  html.mob .mub-art{width:32px;height:32px}
+  html.mob .mub-btn{width:32px;height:32px}
+  html.mob .adm-tour{bottom:calc(50px + env(safe-area-inset-bottom,0px));width:min(460px,calc(100vw - 16px))}
+
+  /* сетки — больше колонок на широком экране */
+  html.mob .case-grid,html.mob .key-grid,html.mob .mkt-grid,html.mob .inv-grid,html.mob .donat-grid{
+    grid-template-columns:repeat(auto-fill,minmax(165px,1fr));
+  }
+  html.mob .quick-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  html.mob .adv-grid{grid-template-columns:repeat(8,minmax(0,1fr))}
+
+  /* главная */
+  html.mob .hero{padding:16px 18px 18px;margin-bottom:10px}
+  html.mob .hero h2{font-size:25px;margin-bottom:8px}
+  html.mob .hero p{font-size:12px;margin-bottom:12px;max-width:68%}
+  html.mob .hero-tag{margin-bottom:10px}
+  html.mob .hero-img{width:210px;height:210px;right:8px;opacity:.34}
+  html.mob .hero-btns .btn{flex:0 1 210px;min-height:42px}
+  html.mob .ny-home-strip{flex-wrap:nowrap}
+  html.mob .ny-home-strip .nys-t{flex:1 1 auto}
+  html.mob .ny-home-strip .btn{flex:0 1 auto}
+
+  /* адвент — снова две колонки */
+  html.mob .adv-hero{grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 18px}
+  html.mob .adv-hero h2{font-size:24px}
+  html.mob .adv-hero-r{min-width:220px;align-items:flex-end;gap:8px}
+  html.mob .adv-count{flex-direction:column;align-items:flex-end;justify-content:flex-start;gap:2px}
+  html.mob .adv-all{width:auto}
+
+  /* модалки — по центру экрана, а не на всю ширину */
+  html.mob .overlay{padding:8px;align-items:center}
+  html.mob #ov-open{padding:0}
+  html.mob .panel-modal,html.mob .panel-modal.wide{
+    width:min(640px,calc(100vw - 24px));max-width:640px;
+    max-height:calc(var(--m-vh,100dvh) - 16px);
+    border-radius:18px;border:1px solid var(--line2);
+  }
+  html.mob .small-modal,html.mob .small-modal.wide{
+    width:min(460px,calc(100vw - 24px));max-width:460px;
+    max-height:calc(var(--m-vh,100dvh) - 16px);
+    border-radius:18px;padding:16px 16px 16px;
+  }
+  html.mob .pm-foot{padding-bottom:12px}
+  html.mob .player-modal{max-height:calc(var(--m-vh,100dvh) - 16px)}
+  html.mob .player-items{padding-bottom:14px}
+
+  /* карточка предмета — снова в две колонки */
+  html.mob .item-detail{grid-template-columns:minmax(0,.92fr) minmax(0,1fr);gap:14px;align-items:start}
+  html.mob .id-visual{padding:14px 12px}
+  html.mob .id-visual img{height:150px}
+  html.mob .id-right{gap:12px;min-width:0}
+  html.mob .chart-svg{height:120px}
+
+  /* результаты открытия — до 4 в ряд */
+  html.mob .open-result.show{max-height:40%}
+  html.mob .res-card{width:auto;flex:1 1 calc(25% - 8px);min-width:150px;max-width:240px}
+  html.mob .open-actions .pill{width:auto}
+}
