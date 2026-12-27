@@ -4,7 +4,7 @@
 'use strict';
 
 (async function boot() {
-  const { initCore, G, $, $$, toast, saveGame, Audio2, Ambient } = window.GameCore;
+  const { initCore, G, $, $$, toast, saveGame, Audio2, Ambient, MusicPlayer } = window.GameCore;
 
   await initCore();
 
@@ -32,25 +32,34 @@
     }
   } catch (e) {}
 
-  // фоновая музыка
+  // фоновая музыка и плеер наборов
   Ambient.sync();
-  // возобновляем после первого клика/клавиши (политика автоплея). Если браузер
-  // всё ещё не дал запустить звук — пробуем снова на следующем действии игрока
-  const kickAmbient = () => {
-    try { Ambient.sync(); } catch (e) {}
-    const d = Ambient.debug ? Ambient.debug() : null;
-    if (!d || d.bgPaused === false || !d.bg) {
-      document.removeEventListener('pointerdown', kickAmbient);
-      document.removeEventListener('keydown', kickAmbient);
-    }
-  };
-  document.addEventListener('pointerdown', kickAmbient);
-  document.addEventListener('keydown', kickAmbient);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) Ambient.sync(); });
+  // прослушивание набора приглушает фон, чтобы два трека не накладывались
+  try {
+    MusicPlayer.onUpdate(() => {
+      try { Ambient.setDuck(MusicPlayer.isActive()); } catch (e) {}
+    });
+  } catch (e) {}
 
-  // таймер мини-плеера музыкальных наборов
+  // возобновляем звук после любого действия игрока (политика автоплея, возврат
+  // из свёрнутого приложения): фон и плеер наборов сами проверят, играют ли они
+  const kickAudio = () => {
+    try { Ambient.sync(); } catch (e) {}
+    try { MusicPlayer.ensurePlaying(); } catch (e) {}
+  };
+  ['pointerdown', 'keydown', 'click', 'touchend'].forEach(ev =>
+    document.addEventListener(ev, kickAudio, { capture: true, passive: true }));
+
+  // вернулись на вкладку, разблокировали экран или приложение снова активно — возвращаем музыку
+  const wakeAudio = () => { if (!document.hidden) kickAudio(); };
+  document.addEventListener('visibilitychange', wakeAudio);
+  window.addEventListener('focus', wakeAudio);
+  window.addEventListener('pageshow', wakeAudio);
+
+  // таймер мини-плеера музыкальных наборов (и сторож плеера: трек не должен замолкать)
   setInterval(() => {
     if (document.hidden) return;
+    try { MusicPlayer.ensurePlaying(); } catch (e) {}
     P.musicBarTick();
   }, 300);
 

@@ -2988,6 +2988,11 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 body.ny .tb-ny{display:block}
 .tb-ny svg{width:100%;height:100%;display:block}
 @keyframes nySpin{to{transform:rotate(360deg)}}
+/* новогодний логотип в заголовке окна: шапка Санты, снежинка и тёплое свечение */
+body.ny .tb-hat{display:block}
+body.ny .tb-mark img{box-shadow:0 0 0 1px rgba(160,205,255,.35),0 0 12px rgba(255,196,84,.55)}
+body.ny .tb-logo .tb-name{color:#eef5ff;text-shadow:0 0 10px rgba(255,180,60,.35)}
+body.ny .tb-logo .tb-name span{color:#ffd166;text-shadow:0 0 10px rgba(255,190,80,.6)}
 body.ny .titlebar{background:linear-gradient(90deg,#070b12,#0a1422 45%,#0b1020)}
 body.ny .topbar{box-shadow:inset 0 -1px 0 rgba(110,180,255,.14)}
 

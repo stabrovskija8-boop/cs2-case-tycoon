@@ -111,12 +111,14 @@ code{
 .top-in{display:flex;align-items:center;gap:20px;height:68px}
 .logo{display:inline-flex;align-items:center;gap:10px;min-width:0;font-weight:900;font-size:14.5px;letter-spacing:1.4px;font-style:italic;white-space:nowrap}
 .logo-mark{
-  width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;
-  background:linear-gradient(160deg,rgba(255,176,32,.22),rgba(255,122,26,.06));
-  border:1px solid rgba(255,176,32,.38);
-  box-shadow:0 0 22px rgba(255,176,32,.18) inset;
+  position:relative;width:36px;height:36px;flex:0 0 36px;display:block;border-radius:10px;
+  box-shadow:0 2px 10px rgba(0,0,0,.45);transition:box-shadow .25s,transform .15s;
 }
-.logo-mark svg{width:19px;height:19px;fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.logo:hover .logo-mark{transform:translateY(-1px)}
+.logo-mark img{width:100%;height:100%;display:block;border-radius:10px}
+.logo-hat{display:none;position:absolute;top:-9px;right:-7px;width:22px;height:17px;pointer-events:none;transform:rotate(12deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.logo-hat svg{display:block;width:100%;height:100%;overflow:visible}
+.logo-snow{display:none;position:absolute;left:-4px;bottom:-1px;font-size:12px;line-height:1;font-style:normal;pointer-events:none;color:#cfe8ff;text-shadow:0 0 8px rgba(140,200,255,.95),0 0 14px rgba(140,200,255,.6);animation:nyLogoFlake 3.4s ease-in-out infinite}
 .logo-txt span{color:var(--acc)}
 .nav{display:flex;gap:2px;margin-left:auto;min-width:0}
 .nav a{
@@ -769,7 +771,8 @@ body.lb-open{overflow:hidden}
   .top .wrap{width:calc(100% - 24px)}
   .logo{font-size:12.5px;letter-spacing:1px;gap:8px}
   .logo-mark{width:30px;height:30px;flex-basis:30px;border-radius:9px}
-  .logo-mark svg{width:17px;height:17px}
+  .logo-hat{width:19px;height:14px;top:-8px;right:-6px}
+  .logo-snow{font-size:10px}
   .top-play{display:none}
   .mnav{max-height:calc(100vh - 60px)}
   .section{padding:62px 0}
@@ -901,6 +904,12 @@ body.ny .hero{
     radial-gradient(620px 300px at 88% 8%,rgba(167,139,250,.10),transparent 70%);
 }
 body.ny .orb.o2{opacity:.72}
+/* новогодний логотип: шапка Санты, снежинка и тёплое свечение вокруг кейса */
+body.ny .logo-hat,body.ny .logo-snow{display:block}
+body.ny .logo-mark{box-shadow:0 0 0 1px rgba(160,205,255,.35),0 0 16px rgba(255,196,84,.55),0 2px 10px rgba(0,0,0,.45)}
+body.ny .logo-txt{color:#eef5ff;text-shadow:0 0 12px rgba(255,180,60,.3)}
+body.ny .logo-txt span{color:#ffd166;text-shadow:0 0 10px rgba(255,190,80,.6)}
+@keyframes nyLogoFlake{0%,100%{transform:translateY(0) rotate(0);opacity:.75}50%{transform:translateY(-3px) rotate(22deg);opacity:1}}
 .ny-badge{
   display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:99px;
   background:linear-gradient(90deg,rgba(94,161,255,.14),rgba(167,139,250,.12));

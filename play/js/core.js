@@ -902,6 +902,8 @@ const MusicPlayer = (() => {
 
   function pump() {
     if (!st.playing || !ctx) return;
+    /* после сворачивания/блокировки экрана не догоняем пропущенные такты пачкой */
+    if (st.nextLoopAt < ctx.currentTime - 0.35) st.nextLoopAt = ctx.currentTime + 0.05;
     while (st.nextLoopAt < ctx.currentTime + 2.2) {
       scheduleLoop(st.plan, st.nextLoopAt);
       st.nextLoopAt += st.plan.loopLen;
@@ -1030,6 +1032,14 @@ const MusicPlayer = (() => {
         a.addEventListener('timeupdate', () => {
           if (isFinite(a.duration) && a.duration > 0) realDur = a.duration;
         });
+        /* страховка: если loop не сработал (мобильные браузеры/WebView), трек
+           запускается заново с начала, а не замолкает навсегда */
+        a.addEventListener('ended', () => {
+          if (audioEl !== a || !st.playing) return;
+          try { a.currentTime = 0; } catch (e) {}
+          const p = a.play();
+          if (p && p.catch) p.catch(() => {});
+        });
         a.addEventListener('error', () => {
           // файла нет или формат не поддержан — набор откатывается на синтез
           realOk.set(kit.id, false);
@@ -1053,8 +1063,26 @@ const MusicPlayer = (() => {
     if (audioEl) audioEl.volume = musicVolume();
   }
 
+  /* сторож плеера: если трек должен играть, а он на паузе/закончился
+     (блокировка экрана, сворачивание, сбой loop) — продолжаем воспроизведение */
+  function ensurePlaying() {
+    if (!st.playing) return;
+    if (audioEl && audioEl.dataset.mode === 'mp3') {
+      if (audioEl.paused || audioEl.ended) {
+        try { if (audioEl.ended) audioEl.currentTime = 0; } catch (e) {}
+        const p = audioEl.play();
+        if (p && p.catch) p.catch(() => {});
+      }
+      return;
+    }
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      pump();
+    }
+  }
+
   return {
-    play, stop, toggle, elapsed, trackInfo,
+    play, stop, toggle, elapsed, trackInfo, ensurePlaying,
     isPlaying: id => st.playing && st.id === id,
     isActive: () => st.playing,
     onUpdate: fn => { subs.push(fn); },
@@ -1152,6 +1180,9 @@ const Ambient = (() => {
     if (!ctx || !plan || !isOn()) return;
     const beat = 60 / plan.tempo;
     const barLen = beat * 4;
+    /* если вкладка/экран были свёрнуты и таймеры «проспали», не пытаемся
+       доиграть пропущенные такты разом — просто продолжаем с текущего места */
+    if (nextAt < ctx.currentTime - 0.35) nextAt = ctx.currentTime + 0.06;
 
     while (nextAt < ctx.currentTime + 3) {
       const t = nextAt;
@@ -1171,7 +1202,10 @@ const Ambient = (() => {
   /* ---------- фоновая музыка «диском» ----------
      Можно выбрать любой музыкальный набор из тех, что есть у игрока, и он
      будет тихо играть на всех страницах (настоящий mp3 набора). */
-  let bgEl = null, bgId = null, bgFail = new Set();
+  let bgEl = null, bgId = null, bgFail = new Set(), ducked = false, watch = null;
+
+  /* громкость фонового диска: тихо под игру; при прослушивании другого набора — ещё тише */
+  function bgVol() { return Math.min(1, vol() * 0.75 * (ducked ? 0.22 : 1)); }
 
   function bgKit() {
     const s = G.state && G.state.settings;
@@ -1194,16 +1228,27 @@ const Ambient = (() => {
     }
   }
 
+  /* страховка для фонового трека: если loop не сработал (мобильные браузеры и
+     WebView умеют «терять» конец трека) — запускаем заново с начала */
+  function replayBg() {
+    if (!bgEl || !bgId) return;
+    try { if (bgEl.ended || bgEl.currentTime >= (bgEl.duration || 0) - 0.05) bgEl.currentTime = 0; } catch (e) {}
+    const p = bgEl.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+
   function startBg(kit) {
     if (!kit || !kit.audio) return;
-    if (bgId === kit.id && bgEl && !bgEl.paused) {
-      bgEl.volume = Math.min(1, vol() * 0.75);
+    if (bgId === kit.id && bgEl) {
+      bgEl.volume = bgVol();
+      if (bgEl.paused || bgEl.ended) replayBg();
       return;
     }
     if (!bgEl) {
       const a = new Audio();
       a.loop = true;
       a.preload = 'auto';
+      a.addEventListener('ended', () => { if (bgEl === a && bgId) replayBg(); });
       a.addEventListener('error', () => {
         const failed = bgId;
         if (failed) bgFail.add(failed);
@@ -1216,12 +1261,29 @@ const Ambient = (() => {
     }
     bgEl.src = 'assets/sounds/music/' + kit.audio;
     bgEl.loop = true;
-    bgEl.volume = Math.min(1, vol() * 0.75);
+    bgEl.volume = bgVol();
     bgId = kit.id;
     const p = bgEl.play();
     /* отказ обычно из-за политики автоплея — не запоминаем как «битый файл»,
        просто попробуем ещё раз при следующем клике игрока */
     if (p && p.catch) p.catch(() => {});
+    startWatch();
+  }
+
+  /* сторож фоновой музыки: раз в секунду проверяет, что трек всё ещё играет.
+     Возвращает звук после блокировки экрана, сворачивания приложения и т.п. */
+  function startWatch() {
+    if (watch) return;
+    watch = setInterval(() => {
+      const s = G.state && G.state.settings;
+      if (!s) return;
+      const bg = bgKit();
+      if (bg) {
+        if (bgEl && (bgEl.paused || bgEl.ended)) replayBg();
+      } else if (isOn() && ctx && ctx.state === 'suspended' && timer) {
+        ctx.resume().catch(() => {});
+      }
+    }, 1000);
   }
 
   function stopBg() {
@@ -1249,7 +1311,8 @@ const Ambient = (() => {
     if (bg) { stopSynth(); startBg(bg); }
     else { stopBg(); if (isOn()) { if (!timer) start(); } else stopSynth(); }
     if (master && ctx && timer) master.gain.setTargetAtTime(vol(), ctx.currentTime, 0.15);
-    if (bgEl) bgEl.volume = Math.min(1, vol() * 0.75);
+    if (bgEl) bgEl.volume = bgVol();
+    if (bg) startWatch();
   }
 
   function setVolume() {
@@ -1261,6 +1324,11 @@ const Ambient = (() => {
     resetPlan() { plan = newPlan(); },
     /* фоновая музыка: что играет сейчас */
     bgId: () => bgId,
+    bgPlaying: () => !!(bgId && bgEl && !bgEl.paused && !bgEl.ended),
+    bgTime: () => (bgEl ? (bgEl.currentTime || 0) : 0),
+    bgDur: () => (bgEl && isFinite(bgEl.duration) && bgEl.duration > 0 ? bgEl.duration : 0),
+    /* приглушить фон, пока в разделе «Музыка» слушают другой набор */
+    setDuck: on => { ducked = !!on; if (bgEl) bgEl.volume = bgVol(); },
     bgName: () => {
       const kit = bgId && G.musicMap ? G.musicMap.get(bgId) : null;
       return kit ? kit.n : null;
