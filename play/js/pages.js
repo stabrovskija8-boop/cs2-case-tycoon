@@ -1865,6 +1865,7 @@ function marketOrdersHtml() {
     const rr = rarityOf(it.r);
     const ref = GameMarket.orderRef(o.kind, o.id, o.wear, o.st, o.phase, o.pat, o.flt);
     const sec = GameMarket.waitSeconds(o.kind, o.price, ref);
+    const never = !isFinite(sec);
     const isSell = o.kind === 'sell';
     const oit = it;
     return `<div class="ord-row" style="--c:${rr.color}" data-ord-open="${o.oid}">
@@ -1882,7 +1883,7 @@ function marketOrdersHtml() {
       </div>
       <div class="ord-right">
         <div class="ord-price">${fmt(o.price)} ₽</div>
-        <div class="ord-wait">ждать ${GameMarket.waitText(sec)}</div>
+        <div class="ord-wait">${never ? 'не купят: цена далеко от рынка' : 'ждать ' + GameMarket.waitText(sec)}</div>
       </div>
       <button class="ord-x" data-ord-x="${o.oid}" title="Снять">${ISVG('cross')}</button>
     </div>`;
@@ -4348,7 +4349,11 @@ function refreshTradeUI() {
       const sec = GameMarket.waitSeconds('buy', bp, buyP);
       const tot = bp * s.buyQty;
       buyHint.className = 'op-hint wait';
-      buyHint.innerHTML = `Ниже рынка на ${fmtMoney(buyP - bp)} (${Math.round((1 - bp / buyP) * 100)}%). Исполнение: <b>${GameMarket.waitText(sec)}</b> на штуку. Деньги заморозятся: ${fmtMoney(tot)}`;
+      if (!isFinite(sec)) {
+        buyHint.innerHTML = `Слишком дёшево (−${Math.round((1 - bp / buyP) * 100)}% от рынка). Такую заявку <b>не исполнят</b>, пока цена не станет ближе к рынку. Деньги заморозятся: ${fmtMoney(tot)}`;
+      } else {
+        buyHint.innerHTML = `Ниже рынка на ${fmtMoney(buyP - bp)} (${Math.round((1 - bp / buyP) * 100)}%). Исполнение: <b>${GameMarket.waitText(sec)}</b> на штуку. Деньги заморозятся: ${fmtMoney(tot)}`;
+      }
     } else if (bp > buyP) {
       buyHint.className = 'op-hint ok';
       buyHint.textContent = 'Дороже рынка не переплачиваем — купим по рыночной цене сразу';
@@ -4369,7 +4374,11 @@ function refreshTradeUI() {
     if (sp > sellP) {
       const sec = GameMarket.waitSeconds('sell', sp, sellP);
       sellHint.className = 'op-hint wait';
-      sellHint.innerHTML = `Выше рынка на ${fmtMoney(sp - sellP)} (+${Math.round((sp / sellP - 1) * 100)}%). Ждать покупателя: <b>${GameMarket.waitText(sec)}</b> за штуку. Заберёшь ${fmtMoney(sp * Math.min(s.sellQty, own))}`;
+      if (!isFinite(sec)) {
+        sellHint.innerHTML = `Слишком дорого (+${Math.round((sp / sellP - 1) * 100)}% к рынку). Такой лот <b>не купят</b>, пока цена не станет ближе к рынку.`;
+      } else {
+        sellHint.innerHTML = `Выше рынка на ${fmtMoney(sp - sellP)} (+${Math.round((sp / sellP - 1) * 100)}%). Ждать покупателя: <b>${GameMarket.waitText(sec)}</b> за штуку. Заберёшь ${fmtMoney(sp * Math.min(s.sellQty, own))}`;
+      }
     } else if (sp < sellP) {
       sellHint.className = 'op-hint wait';
       sellHint.textContent = 'Дешевле рынка — уйдёт мгновенно, но потеряешь в цене';
@@ -7164,21 +7173,7 @@ const topsUI = {
   at: 0, source: '', error: '', req: 0, lastTry: 0,
 };
 
-/* боты-соперники: детерминированные, чтобы таблица не «прыгала» при каждом заходе */
-const TOP_BOTS = [
-  { n: 's1mple_fan', av: 'S', opened: 2841, money: 48200000, best: 'AWP | Драконий огонь', lvl: 84 },
-  { n: 'NiKo_2024', av: 'N', opened: 1977, money: 31400000, best: 'AK-47 | Огненный змей', lvl: 71 },
-  { n: 'Zeus_Major', av: 'Z', opened: 1654, money: 27800000, best: '★ Керамбит | Градиент', lvl: 66 },
-  { n: 'drop_hunter', av: 'D', opened: 1520, money: 19400000, best: 'M4A4 | Азимов', lvl: 62 },
-  { n: 'Katyusha', av: 'K', opened: 1388, money: 16100000, best: '★ Бабочка | Убийство', lvl: 58 },
-  { n: 'cheap_skins', av: 'C', opened: 1204, money: 8900000, best: 'AWP | Азимов', lvl: 54 },
-  { n: 'frag_master', av: 'F', opened: 1043, money: 12400000, best: 'USP-S | Убийство подтверждено', lvl: 49 },
-  { n: 'no_scope_69', av: 'N', opened: 912, money: 6100000, best: 'AK-47 | Красная линия', lvl: 44 },
-  { n: 'eco_round', av: 'E', opened: 760, money: 4300000, best: 'Glock-18 | Фадеев', lvl: 38 },
-  { n: 'silver_hero', av: 'S', opened: 588, money: 2900000, best: 'AWP | Мятежник', lvl: 31 },
-  { n: 'boom_headshot', av: 'B', opened: 421, money: 2100000, best: 'Desert Eagle | Кодовый красный', lvl: 26 },
-  { n: 'just_playing', av: 'J', opened: 267, money: 1150000, best: 'M4A1-S | Игра в прятки', lvl: 19 },
-];
+/* В топах только реальные игроки из общего рейтинга (Nostr) — без ботов. */
 
 function topRows(kind) {
   const key = kind === 'money' ? 'money' : kind === 'level' ? 'lvl' : 'opened';
@@ -7225,20 +7220,7 @@ function topRows(kind) {
   real.sort((a, b) => (b[key] || 0) - (a[key] || 0) || (b.at || 0) - (a.at || 0));
   const myRank = real.findIndex(r => r.me) + 1;
   const realN = real.length;
-
-  /* боты только для заполнения, когда реальных игроков мало; они всегда ниже */
-  const MIN_ROWS = 10;
-  let bots = [];
-  if (real.length < MIN_ROWS) {
-    const need = MIN_ROWS - real.length;
-    const used = new Set(real.map(r => r.n));
-    bots = TOP_BOTS.filter(b => !used.has(b.n)).slice(0, need).map(b => ({
-      id: '', real: false, bot: true, me: false, friend: false, at: 0,
-      n: b.n, av: b.av, opened: b.opened, money: b.money, lvl: b.lvl, best: b.best,
-    }));
-    bots.sort((a, b) => (b[key] || 0) - (a[key] || 0));
-  }
-  return { real, bots, rows: real.concat(bots), myRank, realN };
+  return { real, bots: [], rows: real, myRank, realN };
 }
 
 /* игрок сменил ник: сразу обновляем свой снапшот в кэше/релеях и таблицы */
@@ -7683,7 +7665,7 @@ function renderTops() {
   if (!box) return;
   const O = window.GameOnline;
   const kind = topsUI.tab;
-  const { real, bots, rows, myRank, realN } = topRows(kind);
+  const { real, rows, myRank, realN } = topRows(kind);
   const myOpened = G.state.stats.opened;
 
   if (O && !topsUI.loaded && !topsUI.busy) {
@@ -7745,13 +7727,13 @@ function renderTops() {
       ${rows.map((r, i) => {
         const val = valOf(r);
         const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
-        const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', r.bot ? 'bot' : '', medal].filter(Boolean).join(' ');
-        const sub = r.bot ? `бот · ур. ${r.lvl}` : `${r.id ? 'ID ' + escRating(r.id) + ' · ' : ''}ур. ${r.lvl}${r.at ? ' · ' + ratingTime(r.at) : ''}`;
-        return `<div class="tops-row ${cls}${r.real ? ' has-prof' : ''}"${r.real ? ` data-prof-id="${escRating(r.id)}" title="Открыть профиль"` : ''}>
+        const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', medal].filter(Boolean).join(' ');
+        const sub = `${r.id ? 'ID ' + escRating(r.id) + ' · ' : ''}ур. ${r.lvl}${r.at ? ' · ' + ratingTime(r.at) : ''}`;
+        return `<div class="tops-row ${cls} has-prof" data-prof-id="${escRating(r.id)}" title="Открыть профиль">
           <div class="tr-rank">${i + 1}</div>
           <div class="tr-player">
-            ${r.bot ? `<div class="tr-av" style="--a:${avatarHue(r.n)}">${escRating(r.av || 'И')}</div>` : pfRowAvaHtml({ id: r.id, pf: r.pf || {} }, r.n, !!r.me, 'tr-av')}
-            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.bot ? ' <span class="tr-bot-tag">бот</span>' : ''}</div>
+            ${pfRowAvaHtml({ id: r.id, pf: r.pf || {} }, r.n, !!r.me, 'tr-av')}
+            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
             <div class="tr-lvl">${sub}</div>
           </div>
           <div class="tr-val">${unitOf(kind)(val)}</div>
@@ -7762,8 +7744,8 @@ function renderTops() {
 
     <div class="tops-note">
       ${realN <= 1
-        ? `<b>В таблице пока только ты.</b> Пусть друг откроет «Рейтинг» (или «Топы») — его результат подписывается и уходит в релеи Nostr, после этого он появится здесь. Боты ниже — только для заполнения.`
-        : `<b>Реальных игроков: ${realN}.</b> Это результаты из общего рейтинга Nostr (обновляются автоматически). Боты добавляются только для заполнения и всегда стоят ниже реальных игроков.`}
+        ? `<b>В таблице пока только ты.</b> Пусть друг откроет «Рейтинг» (или «Топы») — его результат подписывается и уходит в релеи Nostr, после этого он появится здесь.`
+        : `<b>Реальных игроков: ${realN}.</b> Это результаты из общего рейтинга Nostr (обновляются автоматически). В таблице только реальные игроки.`}
     </div>
   `;
 
@@ -9711,7 +9693,8 @@ function promoCardHtml() {
             </div>
             <div class="dev-give-list" id="dev-promo-give-list"></div>
             <div class="dev-give-foot">
-              <select class="select" id="dev-promo-item-wear" title="Износ предмета">${wearOpts}</select>
+              <span class="dev-give-lab">Качество (износ)</span>
+              <select class="select" id="dev-promo-item-wear" title="Качество (износ) предмета">${wearOpts}</select>
               <label class="adm-chk"><input type="checkbox" id="dev-promo-item-st" ${d.itemSt ? 'checked' : ''}> StatTrak™</label>
               <input class="admin-input dev-ctl-qty" id="dev-promo-item-qty" type="number" min="1" max="999" step="1" value="${Math.max(1, Math.min(999, Math.round(Number(d.itemQty) || 1)))}" title="Количество предметов">
               <button class="btn ghost small" id="dev-promo-item-clear" title="Убрать предмет из промокода">Убрать предмет</button>
@@ -10560,7 +10543,7 @@ const DEV_EXTRA_LABELS = { case: 'Кейс', key: 'Ключ', cont: 'Конте�
 /* ---------- панель управления игроком (только dev) ---------- */
 function devCtlHtml(p) {
   const id = adminEsc(p.id);
-  const st = devUI.givePick[p.id] || (devUI.givePick[p.id] = { itemId: '', q: '', wear: '', st: false, qty: 1 });
+  const st = devUI.givePick[p.id] || (devUI.givePick[p.id] = { itemId: '', q: '', wear: 'FT', st: false, qty: 1 });
   const ch = ADMIN_RARITIES.map(([r, name]) => {
     const rr = rarityOf(r);
     const base = adminFmtW(adminChanceVal(r));
@@ -10598,13 +10581,14 @@ function devCtlHtml(p) {
         <div class="dev-ctl-note">«Как у меня» подставляет твои текущие шансы и удачу; «100% редкий» — вес особо редкого 100, остальные 0.</div>
       </div>
       <div class="dev-ctl-box dev-ctl-wide">
-        <div class="dev-ctl-t">Предмет <span>клик по предмету — выбрать; для «Забрать» «Любой износ» = без фильтра</span></div>
+        <div class="dev-ctl-t">Предмет <span>клик по предмету — выбрать; качество (износ) — в списке ниже; для «Забрать» «Любой износ» = без фильтра</span></div>
         <div class="admin-row">
           <input class="admin-input" type="text" placeholder="Поиск: AK-47, Karambit, Printstream…" value="${adminEsc(st.q || '')}" data-ctl-item-q>
         </div>
         <div class="dev-give-list" id="dev-give-list-${id}"></div>
         <div class="dev-give-foot">
-          <select class="select" data-ctl-wear>
+          <span class="dev-give-lab">Качество (износ)</span>
+          <select class="select" data-ctl-wear title="Качество (износ) предмета">
             <option value="" ${st.wear ? '' : 'selected'}>Любой износ (для изъятия)</option>
             ${G.data.wear.map(w => `<option value="${w.code}" ${st.wear === w.code ? 'selected' : ''}>${w.short} · ${w.ru}</option>`).join('')}
           </select>
@@ -10843,7 +10827,7 @@ function renderDevPlayersList() {
     const pid = wrap ? wrap.dataset.plId : '';
     const p = plById(pid);
     if (!p) return;
-    const gs = devUI.givePick[pid] || (devUI.givePick[pid] = { itemId: '', q: '', wear: '', st: false, qty: 1 });
+    const gs = devUI.givePick[pid] || (devUI.givePick[pid] = { itemId: '', q: '', wear: 'FT', st: false, qty: 1 });
     const moneyIn = panel.querySelector('[data-ctl-money]');
     const qIn = panel.querySelector('[data-ctl-item-q]');
     const wearSel = panel.querySelector('[data-ctl-wear]');
@@ -10933,6 +10917,7 @@ function renderDevPlayersList() {
       const qty = Math.max(1, Math.min(99, Math.round(Number(qtyIn && qtyIn.value) || 1)));
       gs.qty = qty;
       const wear = wearSel ? wearSel.value : '';
+      if (act === 'give' && !wear) { toast('Выбери качество (износ)', 'Например, FN · Прямо с завода', 'bad'); if (wearSel) wearSel.focus(); return; }
       const payload = { act, itemId: it.id, qty, wear: wear || null, st: !!(stChk && stChk.checked) };
       run(b, 'item', payload, (act === 'give' ? 'Выдать: ' : 'Забрать: ') + it.w + ' | ' + it.s);
     });
@@ -12009,6 +11994,8 @@ function bindAdmin() {
   // выдача предметов
   const gq = document.querySelector('#adm-give-q');
   gq.oninput = () => renderAdminGiveList(gq.value);
+  const gwear = document.querySelector('#adm-give-wear');
+  if (gwear) gwear.onchange = () => renderAdminGiveList(gq.value);
   // наклейки
   const sq = document.querySelector('#adm-stk-q');
   sq.oninput = () => renderAdminStickerList(sq.value);
