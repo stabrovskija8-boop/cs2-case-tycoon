@@ -147,6 +147,9 @@
 
     const menuBtn = $('#m-menu');
     if (menuBtn) menuBtn.addEventListener('click', openDrawer);
+    /* логотип в шапке — на главную (как иконка приложения) */
+    const logoBtn = $('#m-logo');
+    if (logoBtn) logoBtn.addEventListener('click', () => goTab('home'));
     const bd = $('#m-backdrop');
     if (bd) bd.addEventListener('click', closeDrawer);
     const dx = $('#m-drawer-x');

@@ -3211,6 +3211,50 @@ function showAgentDetail(id) {
    ========================================================= */
 const muUI = { q: '', st: 'all', sort: 'price-desc', page: 1 };
 
+/* ---------- музыка фоном (мобильная версия) ----------
+   На телефоне «Слушать» в разделе «Музыка» ставит набор на фон: он тихо звучит
+   на всех страницах, зацикливается и запоминается между запусками.
+   Не купленный набор можно просто послушать — как и раньше, плеером с мини-панелью. */
+function isMobMusic() { return document.documentElement.classList.contains('mob'); }
+
+function bgMusicSelected(m) {
+  const s = G.state && G.state.settings;
+  return !!(m && s && s.bg === m.id && musicHave(m.id));
+}
+
+function setBgMusic(id, on) {
+  const s = G.state.settings;
+  if (on) {
+    if (!(s.ambientVol > 0)) { s.ambientVol = 30; s.ambient = true; }
+    s.bg = id;
+    s.nyBgAuto = true;
+    if (isNY()) { if (id === NY_MUSIC_ID) delete s.nyBgOff; else s.nyBgOff = true; }
+    try { window.GameCore.Ambient.setBg(id); } catch (e) {}
+  } else {
+    s.bg = '';
+    s.nyBgAuto = false;
+    if (isNY()) s.nyBgOff = true;
+    try { window.GameCore.Ambient.setBg(''); } catch (e) {}
+  }
+  saveGame();
+}
+
+/* нажали ▶/⏸ на наборе: включить/выключить его как фоновую музыку */
+function toggleBgMusic(m) {
+  const on = bgMusicSelected(m) && Ambient.bgPlaying();
+  if (on) { setBgMusic('', false); return false; }
+  setBgMusic(m.id, true);
+  if (m.id === NY_MUSIC_ID && isNY()) {
+    G.state.stats.nyMusic = 1;
+    try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+  }
+  return true;
+}
+
+function musicShortName(m) {
+  return (m.n || '').replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
+}
+
 function renderMusic() {
   const box = document.querySelector('#p-music');
   if (!G.music.length) {
@@ -3255,13 +3299,15 @@ function renderMusic() {
       ${shown.map(m => {
         const have = G.state.musicOwned[m.id] || 0;
         const freeNow = m.id === NY_MUSIC_ID && isNY();
-        const playing = MusicPlayer.isPlaying(m.id);
-        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${freeNow ? 'free-now' : ''} ${playing ? 'playing' : ''}" data-mu="${m.id}">
+        /* на телефоне купленный (или бесплатный новогодний) набор включается фоном */
+        const bgMode = isMobMusic() && musicHave(m.id);
+        const playing = bgMode ? bgMusicSelected(m) : MusicPlayer.isPlaying(m.id);
+        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${freeNow ? 'free-now' : ''} ${playing ? 'playing' : ''} ${playing && bgMode ? 'bg-on' : ''}" data-mu="${m.id}">
           ${m.ny ? `<div class="music-ny">${NY_GIFT_SVG}${freeNow ? (have ? 'Новый год' : 'Бесплатно в Новый год') : 'Новый год'}</div>` : ''}
           ${have ? `<div class="case-have">×${have}</div>` : ''}
           <div class="music-img">
             <img src="assets/img/${m.img}" alt="" decoding="async">
-            <button class="mu-play" data-mu-play="${m.id}" title="${playing ? 'Остановить' : 'Слушать'}">
+            <button class="mu-play" data-mu-play="${m.id}" title="${playing ? (bgMode ? 'Остановить фон' : 'Остановить') : (bgMode ? 'Включить фоном' : 'Слушать')}">
               ${playing ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
                         : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>'}
             </button>
@@ -3272,7 +3318,7 @@ function renderMusic() {
           <div class="agent-foot">
             <div class="case-price">${freeNow && !have ? '<span class="ny-free">Бесплатно</span>' : fmt(m.p) + ' ₽'}</div>
             ${freeNow
-              ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : 'Слушать'}</button>`
+              ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : (isMobMusic() ? 'Фоном' : 'Слушать')}</button>`
               : `<button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>`}
           </div>
         </div>`;
@@ -3303,16 +3349,28 @@ function renderMusic() {
     const id = b.dataset.muPlay;
     const kit = G.musicMap.get(id);
     if (!kit) return;
+    const name = musicShortName(kit);
+    Audio2.click();
+    if (isMobMusic() && musicHave(kit.id)) {
+      /* телефон: ▶ ставит набор фоном — звучит на всех страницах и само зацикливается */
+      const on = toggleBgMusic(kit);
+      renderMusic();
+      musicBarSync();
+      toast(on ? 'Играет фоном' : 'Фон выключен', on ? `${name} · на всех страницах` : name, on ? 'good' : '');
+      return;
+    }
     const on = MusicPlayer.toggle(kit);
     if (on && kit.id === NY_MUSIC_ID && isNY()) {
       G.state.stats.nyMusic = 1;
       saveGame();
       try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
     }
-    Audio2.click();
     renderMusic();
     musicBarSync();
-    if (on) toast('Диск играет', kit.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''), 'good');
+    if (on) {
+      toast(isMobMusic() ? 'Прослушивание' : 'Диск играет',
+        isMobMusic() ? `${name} · купи набор, чтобы он звучал фоном` : name, 'good');
+    }
   });
 }
 
@@ -3343,7 +3401,8 @@ function showMusicDetail(id) {
   if (!m) return;
   const have = G.state.musicOwned[id] || 0;
   const freeNow = id === NY_MUSIC_ID && isNY();
-  const playing = MusicPlayer.isPlaying(id);
+  const bgMode = isMobMusic() && musicHave(id);
+  const playing = bgMode ? bgMusicSelected(m) : MusicPlayer.isPlaying(id);
   document.querySelector('#pack-modal').innerHTML = `
     <div class="pm-head">
       <div class="pm-case"><img src="assets/img/${m.img}" style="height:44px"><div><h2>${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</h2><p>${m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</p></div></div>
@@ -3380,14 +3439,22 @@ function showMusicDetail(id) {
   document.querySelector('#mu-do-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyMusicFlow(id), 120); };
   const playBtn = document.querySelector('#mu-play-detail');
   if (playBtn) playBtn.onclick = () => {
-    const on = MusicPlayer.toggle(m);
-    if (on && id === NY_MUSIC_ID && isNY()) {
-      G.state.stats.nyMusic = 1;
-      saveGame();
-      try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
-    }
     Audio2.click();
-    musicBarSync();
+    let on;
+    if (bgMode) {
+      on = toggleBgMusic(m);
+      renderMusic();
+      musicBarSync();
+      toast(on ? 'Играет фоном' : 'Фон выключен', on ? `${musicShortName(m)} · на всех страницах` : musicShortName(m), on ? 'good' : '');
+    } else {
+      on = MusicPlayer.toggle(m);
+      if (on && id === NY_MUSIC_ID && isNY()) {
+        G.state.stats.nyMusic = 1;
+        saveGame();
+        try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+      }
+      musicBarSync();
+    }
     renderMusicDetailInfo(m);
     playBtn.innerHTML = on
       ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
@@ -3414,9 +3481,28 @@ function musicTrackLine(m) {
   return `Тема диска · <b style="color:#fff">${p.scaleName}</b> · ${Math.round(p.tempo)} BPM`;
 }
 
+function musicTrackTitle(m) {
+  const tr = (window.GameTracks || {})[m.audio];
+  return tr ? tr.title : (m.audio || '').replace(/^km-\d+-|\.mp3$/g, '');
+}
+
 function renderMusicDetailInfo(m) {
   const el2 = document.querySelector('#mu-track-info');
   if (!el2) return;
+  /* телефон: у купленных и новогоднего набора ▶ включает музыку фоном */
+  if (isMobMusic() && musicHave(m.id)) {
+    if (bgMusicSelected(m)) {
+      const tr = (window.GameTracks || {})[m.audio];
+      el2.innerHTML = `Звучит фоном на всех страницах · <b style="color:#fff">${musicTrackTitle(m)}</b>${tr ? ' · ' + tr.feel : ''}`;
+      el2.style.opacity = 1;
+    } else {
+      el2.innerHTML = MusicPlayer.hasRealTrack(m)
+        ? 'Нажми ▶ — набор зазвучит фоном на всех страницах (настоящий трек)'
+        : 'Нажми ▶ — набор зазвучит фоном на всех страницах';
+      el2.style.opacity = .7;
+    }
+    return;
+  }
   const info = MusicPlayer.trackInfo();
   if (info && info.id === m.id) {
     el2.innerHTML = musicTrackLine(m);
@@ -3427,38 +3513,81 @@ function renderMusicDetailInfo(m) {
   }
 }
 
-/* ----- нижняя панель проигрывания ----- */
+/* ----- нижняя панель проигрывания -----
+   На телефоне она показывает и фоновую музыку (её можно остановить крестиком-стопом),
+   на ПК — только плеер наборов, как раньше. */
+function musicNow() {
+  const info = MusicPlayer.trackInfo();
+  if (info) {
+    return { id: info.id, kit: info.kit, real: info.real, plan: info.plan, len: info.len, time: MusicPlayer.elapsed(), bg: false };
+  }
+  if (isMobMusic() && Ambient.bgPlaying && Ambient.bgPlaying()) {
+    const id = Ambient.bgId();
+    const kit = id && G.musicMap ? G.musicMap.get(id) : null;
+    if (kit) return { id, kit, real: true, plan: null, len: Ambient.bgDur() || 0, time: Ambient.bgTime() || 0, bg: true };
+  }
+  return null;
+}
+
 function musicBarSync() {
   const bar = document.querySelector('#mu-bar');
   if (!bar) return;
-  const info = MusicPlayer.trackInfo();
-  if (!info) { bar.classList.remove('on'); return; }
-  const kit = info.kit;
-  const name = kit.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
+  const now = musicNow();
+  if (!now) {
+    bar.classList.remove('on');
+    bar.dataset.key = '';
+    if (document.body) document.body.classList.remove('has-mu-bar');
+    return;
+  }
+  const kit = now.kit;
+  const name = musicShortName(kit);
+  bar.dataset.key = now.id + '|' + (now.bg ? 'bg' : 'mu');
   bar.classList.add('on');
+  if (document.body) document.body.classList.toggle('has-mu-bar', isMobMusic());
   bar.innerHTML = `
     <div class="mub-art"><img src="assets/img/${kit.img}" alt=""></div>
     <div class="mub-meta">
       <div class="mub-name">${name}</div>
-      <div class="mub-sub">${kit.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'} · ${info.real ? 'настоящий трек' : info.plan.scaleName + ' · ' + Math.round(info.plan.tempo) + ' BPM'}</div>
+      <div class="mub-sub">${now.bg
+        ? 'Фоновая музыка · на всех страницах'
+        : `${kit.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'} · ${now.real ? 'настоящий трек' : now.plan.scaleName + ' · ' + Math.round(now.plan.tempo) + ' BPM'}`}</div>
     </div>
     <div class="mub-prog"><i id="mub-fill"></i></div>
     <button class="mub-btn" id="mub-stop" title="Остановить">
       <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
     </button>`;
   const stop = document.querySelector('#mub-stop');
-  if (stop) stop.onclick = () => { MusicPlayer.stop(); musicBarSync(); renderMusic(); if (document.querySelector('#mu-play-detail')) renderMusicDetailInfo(kit); };
+  if (stop) stop.onclick = () => {
+    if (now.bg) {
+      setBgMusic('', false);
+      toast('Фон выключен', name, '');
+      renderMusic();
+      if (document.querySelector('#p-profile.on')) renderProfilePage();
+      if (document.querySelector('#p-settings.on')) renderSettings();
+      musicBarSync();
+      return;
+    }
+    MusicPlayer.stop();
+    musicBarSync();
+    renderMusic();
+    if (document.querySelector('#mu-play-detail')) renderMusicDetailInfo(kit);
+  };
   const art = bar.querySelector('.mub-art');
   if (art) art.onclick = () => { if (document.querySelector('#p-music.on')) showMusicDetail(kit.id); };
+  const fill = document.querySelector('#mub-fill');
+  if (fill && now.len) fill.style.width = (((now.time % now.len) / now.len) * 100).toFixed(2) + '%';
 }
 
 function musicBarTick() {
+  const bar = document.querySelector('#mu-bar');
+  if (!bar) return;
+  const now = musicNow();
+  const key = now ? now.id + '|' + (now.bg ? 'bg' : 'mu') : '';
+  if ((bar.dataset.key || '') !== key) { musicBarSync(); return; }
+  if (!now) return;
   const fill = document.querySelector('#mub-fill');
   if (!fill) return;
-  const info = MusicPlayer.trackInfo();
-  if (!info) { musicBarSync(); return; }
-  const e = MusicPlayer.elapsed();
-  fill.style.width = (info.len ? ((e % info.len) / info.len) * 100 : 0).toFixed(2) + '%';
+  fill.style.width = (now.len ? ((now.time % now.len) / now.len) * 100 : 0).toFixed(2) + '%';
 }
 
 /* =========================================================
