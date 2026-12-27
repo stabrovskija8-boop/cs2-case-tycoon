@@ -164,9 +164,11 @@ www/                     исходники игры
 data/                    исходные данные для сборки game.json и др.
 site/                    лендинг для GitHub Pages (index.html, style.css, assets/shots)
 site/play/               браузерная версия игры (генерируется build/build_site.js)
+site/dl/                 APK для Android и иконка для лендинга (CS2-Case-Tycoon-v3.7.apk)
 site/assets/shots/       скриншоты игры для лендинга
 dist/                    оболочка exe + WebView2 DLL
 build/                   скрипты сборки данных, ассетов, сайта и релиза
+build/android/           исходники Android-приложения (WebView-обёртка, APK)
 build/make_dev.js        сборка приватной версии разработчика (не публикуется)
 build/dev_secret.json    ключ администратора (в .gitignore, не коммитится)
 CS2 Case Tycoon/         готовая публичная сборка (в .gitignore, собирается package.js)
@@ -216,6 +218,30 @@ node build/make_zip.js
 node build/build_site.js            # сборка + деплой
 node build/build_site.js --no-deploy  # только сборка site/play
 ```
+
+Android-приложение (APK). Исходники — в `build/android/` (Java, без AndroidX: AGP 8.5.2,
+Gradle 8.7, compileSdk/targetSdk 34, minSdk 24). Приложение открывает боевую браузерную
+версию `https://stabrovskija8-boop.github.io/cs2-case-tycoon/play/` в полноэкранном WebView
+(нужен интернет; офлайн показывает страницу «Нет подключения» с кнопкой «Повторить»).
+Готовый файл — `site/dl/CS2-Case-Tycoon-v3.7.apk`, он публикуется вместе с сайтом.
+Сборка (JDK 17, Android SDK: `platforms;android-34`, `build-tools;34.0.0`, Gradle 8.7+):
+
+```bash
+cd build/android
+gradle assembleRelease
+# готовый файл: app/build/outputs/apk/release/app-release.apk
+```
+
+Подпись берётся из `build/android/keystore.properties` (`storeFile`, `storePassword`,
+`keyAlias`, `keyPassword`) и файла keystore рядом; оба в `.gitignore` и в репозиторий не
+попадают (без них собирается debug-подпись). Храни keystore: обновление APK с другой
+подписью Android не установит поверх старого. После сборки скопировать APK в
+`site/dl/CS2-Case-Tycoon-v3.7.apk` и опубликовать сайт (`node build/build_site.js`).
+
+Лендинг сам выбирает кнопку скачивания: скрипт в `<head>` ставит `html.plat-win` /
+`plat-android` / `plat-ios` — на ПК показывается «Скачать для Windows», на Android —
+«Скачать APK», на iPhone/iPad — «Играть в браузере». Проверка на ПК: `?plat=android`
+или `?plat=ios`.
 
 Обновить цены по market.csgo.com (синхронно в `data/` и `www/data/`):
 

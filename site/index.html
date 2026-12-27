@@ -4,16 +4,31 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CS2 Case Tycoon — симулятор открытия кейсов CS2</title>
-<meta name="description" content="CS2 Case Tycoon v3.7 — игра открытия кейсов CS2: 45 кейсов, 2240 скинов, паттерны и float, живой рынок, апгрейд, контракты, общий рейтинг по ID и одноразовые коды доступа. Играй в браузере или скачай для Windows.">
+<meta name="description" content="CS2 Case Tycoon v3.7 — игра открытия кейсов CS2: 45 кейсов, 2240 скинов, паттерны и float, живой рынок, апгрейд, контракты, общий рейтинг по ID и одноразовые коды доступа. Играй в браузере, скачай для Windows или APK для Android.">
 <meta name="theme-color" content="#07090d">
 <meta property="og:title" content="CS2 Case Tycoon — симулятор открытия кейсов CS2">
-<meta property="og:description" content="Открывай кейсы, ловь редкие паттерны и float, торгуй на рынке и поднимайся в общем рейтинге. Бесплатно, в браузере и на Windows.">
+<meta property="og:description" content="Открывай кейсы, ловь редкие паттерны и float, торгуй на рынке и поднимайся в общем рейтинге. Бесплатно, в браузере, на Windows и Android.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://stabrovskija8-boop.github.io/cs2-case-tycoon/">
 <meta property="og:image" content="https://stabrovskija8-boop.github.io/cs2-case-tycoon/assets/shots/home.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
+<script>
+/* выбор версии для скачивания по устройству:
+   компьютер → Windows, Android-телефон/планшет → APK, iPhone/iPad → браузер.
+   Класс на <html>: plat-win (по умолчанию), plat-android, plat-ios.
+   Проверка на ПК: ?plat=android или ?plat=ios. */
+(function () {
+  var d = document.documentElement, ua = navigator.userAgent || '';
+  var m = location.search.match(/[?&]plat=(win|android|ios)/);
+  var plat = 'win';
+  if (m) plat = m[1];
+  else if (/Android/i.test(ua)) plat = 'android';
+  else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) plat = 'ios';
+  d.className += (d.className ? ' ' : '') + 'plat-' + plat;
+})();
+</script>
 </head>
 <body>
 
@@ -67,7 +82,8 @@
           <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
           Играть в браузере
         </a>
-        <a class="btn ghost" href="#download">Скачать для Windows</a>
+        <a class="btn ghost dl-win" href="#download">Скачать для Windows</a>
+        <a class="btn ghost dl-and" href="dl/CS2-Case-Tycoon-v3.7.apk" download>Скачать APK</a>
       </div>
     </div>
   </nav>
@@ -92,9 +108,13 @@
             <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
             Играть в браузере
           </a>
-          <a class="btn ghost big" href="#download">
+          <a class="btn ghost big dl-win" href="#download">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
             Скачать для Windows
+          </a>
+          <a class="btn ghost big dl-and" href="dl/CS2-Case-Tycoon-v3.7.apk" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            Скачать APK
           </a>
         </div>
         <div class="hero-notes">
@@ -631,7 +651,8 @@
 
   <!-- ================= СКАЧАТЬ ================= -->
   <section class="section" id="download">
-    <div class="wrap dl-wrap">
+    <!-- Windows (компьютер) -->
+    <div class="wrap dl-wrap dl-win">
       <div class="dl-copy reveal">
         <div class="eyebrow">Windows-версия</div>
         <h2>Скачать CS2 Case Tycoon v3.7</h2>
@@ -662,6 +683,75 @@
           <span>Портативная сборка · без установки</span>
           <a class="btn primary full" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать архив</a>
           <a class="btn ghost full" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon" target="_blank" rel="noopener">Исходники на GitHub</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Android (телефон и планшет) -->
+    <div class="wrap dl-wrap dl-and">
+      <div class="dl-copy reveal">
+        <div class="eyebrow">Android-версия</div>
+        <h2>Скачать CS2 Case Tycoon для Android</h2>
+        <p>Приложение для телефона (APK, около 170 КБ): иконка на рабочем столе, полноэкранное окно без адресной строки и поворот экрана без перезагрузки. Внутри — та же игра с сайта, поэтому нужен интернет.</p>
+        <div class="dl-actions">
+          <a class="btn primary big" href="dl/CS2-Case-Tycoon-v3.7.apk" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            Скачать APK
+          </a>
+          <a class="btn ghost big" href="play/">Играть в браузере</a>
+        </div>
+        <ul class="checks">
+          <li>Android 7.0 и новее, размер файла около 170 КБ</li>
+          <li>При установке разреши установку из неизвестных источников (или «Установить всё равно»)</li>
+          <li>Нужен интернет: приложение открывает игру с сайта, обновления подтягиваются сами</li>
+          <li>Мобильная раскладка включается автоматически, поворот экрана — без перезагрузки</li>
+          <li>На iPhone и iPad APK не ставится — там игра доступна в браузере</li>
+        </ul>
+      </div>
+      <div class="dl-card reveal" style="--d:.08s">
+        <div class="dl-card-top">
+          <span class="dl-ver">v3.7</span>
+          <span class="dl-os">Android 7.0+ · ~170 КБ</span>
+        </div>
+        <img src="dl/icon.png" alt="CS2 Case Tycoon" width="256" height="256" loading="lazy">
+        <div class="dl-card-body">
+          <b>CS2 Case Tycoon</b>
+          <span>Android-приложение · APK</span>
+          <a class="btn primary full" href="dl/CS2-Case-Tycoon-v3.7.apk" download>Скачать APK</a>
+          <a class="btn ghost full" href="play/">Играть в браузере</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- iPhone и iPad -->
+    <div class="wrap dl-wrap dl-ios">
+      <div class="dl-copy reveal">
+        <div class="eyebrow">iPhone и iPad</div>
+        <h2>На iPhone — играем в браузере</h2>
+        <p>APK устанавливается только на Android. На iPhone и iPad открой игру в Safari или Chrome — она сама включит мобильную версию: вкладки внизу, свайпы, поворот экрана. Чтобы запускать с иконки, добавь сайт на экран «Домой»: «Поделиться» → «На экран „Домой“».</p>
+        <div class="dl-actions">
+          <a class="btn primary big" href="play/">
+            <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Играть в браузере
+          </a>
+        </div>
+        <ul class="checks">
+          <li>Игра открывается в Safari или Chrome, установка не нужна</li>
+          <li>Мобильная раскладка: портрет и ландшафт, нижние вкладки и шторки</li>
+          <li>Прогресс сохраняется в браузере</li>
+          <li>Для компьютера есть версия для Windows, для Android — APK-файл</li>
+        </ul>
+      </div>
+      <div class="dl-card reveal" style="--d:.08s">
+        <div class="dl-card-top">
+          <span class="dl-ver">v3.7</span>
+          <span class="dl-os">iPhone / iPad · браузер</span>
+        </div>
+        <img src="dl/icon.png" alt="CS2 Case Tycoon" width="256" height="256" loading="lazy">
+        <div class="dl-card-body">
+          <b>CS2 Case Tycoon</b>
+          <span>Браузерная версия · без установки</span>
+          <a class="btn primary full" href="play/">Играть в браузере</a>
         </div>
       </div>
     </div>
@@ -762,7 +852,7 @@
         </details>
         <details>
           <summary>Можно ли играть с телефона?</summary>
-          <p>Да, браузерная версия открывается на смартфоне и планшете в современном браузере, а этот сайт адаптирован под экраны от 360 px. Windows-версия рассчитана на компьютер.</p>
+          <p>Да. На телефоне игра сама включает мобильную версию: нижние вкладки, шторки, портрет и ландшафт. Для Android есть приложение (APK) с иконкой на рабочем столе — ему нужен интернет, потому что оно открывает игру с сайта. На iPhone и iPad игра открывается в браузере. Windows-версия рассчитана на компьютер.</p>
         </details>
         <details>
           <summary>Честный ли апгрейд и контракты?</summary>
@@ -785,9 +875,13 @@
             <svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
             Играть в браузере
           </a>
-          <a class="btn ghost big" href="#download">
+          <a class="btn ghost big dl-win" href="#download">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
             Скачать для Windows
+          </a>
+          <a class="btn ghost big dl-and" href="dl/CS2-Case-Tycoon-v3.7.apk" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            Скачать APK
           </a>
         </div>
       </div>
@@ -812,8 +906,10 @@
       <div>
         <b>Игра</b>
         <a href="play/">Играть в браузере</a>
-        <a href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать v3.7</a>
-        <a href="#download">Windows-версия</a>
+        <a class="dl-win" href="https://github.com/stabrovskija8-boop/cs2-case-tycoon/releases/latest" target="_blank" rel="noopener">Скачать v3.7 для Windows</a>
+        <a class="dl-win" href="#download">Windows-версия</a>
+        <a class="dl-and" href="dl/CS2-Case-Tycoon-v3.7.apk" download>Скачать APK для Android</a>
+        <a class="dl-and" href="#download">Android-версия</a>
       </div>
       <div>
         <b>Разделы</b>
@@ -832,7 +928,7 @@
     </div>
   </div>
   <div class="wrap foot-bottom">
-    <span>CS2 Case Tycoon · v3.7 · Windows + Web</span>
+    <span>CS2 Case Tycoon · v3.7 · Windows + Android + Web</span>
     <span>Сделано для коллекционеров. Не связано с Valve Corporation.</span>
   </div>
 </footer>
