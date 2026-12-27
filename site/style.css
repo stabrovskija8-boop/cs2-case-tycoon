@@ -740,7 +740,7 @@ body.lb-open{overflow:hidden}
 @media (max-width:1120px){
   .nav{display:none}
   .burger{display:flex}
-  .top-actions{margin-left:auto}
+  .top-actions,.nav + .top-actions{margin-left:auto}
 }
 @media (max-width:1020px){
   .hero{padding:48px 0 54px}
@@ -766,6 +766,7 @@ body.lb-open{overflow:hidden}
   html{scroll-padding-top:76px}
   .wrap{width:calc(100% - 32px)}
   .top-in{height:60px;gap:10px}
+  .top .wrap{width:calc(100% - 24px)}
   .logo{font-size:12.5px;letter-spacing:1px;gap:8px}
   .logo-mark{width:30px;height:30px;flex-basis:30px;border-radius:9px}
   .logo-mark svg{width:17px;height:17px}
