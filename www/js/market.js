@@ -157,6 +157,7 @@ function placeSell(id, wear, st, phase, count, price, pat, flt) {
   if (!it) return false;
   if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя выставить на рынок', 'bad'); return false; }
   const k = invKey(id, wear, st, phase, pat, flt);
+  if (typeof isFavKey === 'function' && isFavKey(k)) { toast('Предмет в избранном', 'Убери его из избранного, чтобы продать', 'bad'); return false; }
   const have = G.state.inv[k] || 0;
   count = Math.min(count || 1, have);
   if (count <= 0) { toast('Нет предметов', 'Этого варианта нет в инвентаре', 'bad'); return false; }
@@ -302,6 +303,7 @@ function doSell(id, wear, st, phase, count = 1, price = 0, pat, flt) {
   if (!it) return false;
   if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя продать на рынке', 'bad'); return false; }
   const k = invKey(id, wear, st, phase, pat, flt);
+  if (typeof isFavKey === 'function' && isFavKey(k)) { toast('Предмет в избранном', 'Убери его из избранного, чтобы продать', 'bad'); return false; }
   const have = G.state.inv[k] || 0;
   count = Math.min(count, have);
   if (count <= 0) { toast('Нет предметов', '', 'bad'); return false; }

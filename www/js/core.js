@@ -259,6 +259,7 @@ function newState() {
     playerId: genPlayerId(),
     createdAt: Date.now(),  // для медалей «за выслугу»
     inv: {},              // key -> count
+    fav: {},              // key -> 1 (избранные предметы: не продаются и не теряются)
     stickerInv: {},       // stickerId -> count
     miscInv: {},          // граффити/нашивки/брелоки/значки: id -> count
     applied: {},          // key предмета -> [{ id, x, y, rot }]
@@ -399,6 +400,7 @@ function mergeSave(s, defaults) {
   out.floats = s.floats || {};
   out.recent = Array.isArray(s.recent) ? s.recent : [];
   out.inv = s.inv || {};
+  out.fav = s.fav && typeof s.fav === 'object' ? s.fav : {};
   out.stickerInv = s.stickerInv || {};
   out.miscInv = s.miscInv || {};
   out.applied = s.applied || {};
@@ -553,7 +555,18 @@ function invEntries() {
 }
 
 function invValue() {
-  return invEntries().reduce((s, e) => s + priceOf(e.it, e.wear, e.st, e.phase, e.pat, e.flt) * e.count, 0);
+  /* предметы без рыночной цены (nm) не входят в стоимость инвентаря */
+  return invEntries().reduce((s, e) => s + (e.it.nm ? 0 : priceOf(e.it, e.wear, e.st, e.phase, e.pat, e.flt) * e.count), 0);
+}
+
+/* избранные предметы: ключ invKey -> 1 */
+function isFavKey(k) {
+  return !!(G.state.fav && G.state.fav[k]);
+}
+function setFavKey(k, on) {
+  if (!G.state.fav || typeof G.state.fav !== 'object') G.state.fav = {};
+  if (on) G.state.fav[k] = 1; else delete G.state.fav[k];
+  saveGame();
 }
 
 function invCount() {
