@@ -928,3 +928,10 @@ body.ny .orb.o2{opacity:.72}
   .ny-garland i{width:7px;height:10px;margin-left:-3.5px}
   .ny-badge{font-size:10.5px;padding:6px 11px}
 }
+
+/* ---------- выбор версии для скачивания: Windows / Android APK / iPhone ---------- */
+/* класс plat-* ставится скриптом в <head> лендинга; без JS и на ПК показывается версия для Windows */
+html.plat-android .dl-win,html.plat-ios .dl-win{display:none !important}
+html:not(.plat-android) .dl-and{display:none !important}
+html:not(.plat-ios) .dl-ios{display:none !important}
+html.plat-ios .mnav-cta{grid-template-columns:1fr}
