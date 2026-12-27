@@ -109,7 +109,7 @@ function marketSellPrice(id, wear, st, phase, pat, flt) {
    Дороже рынка при продаже (или дешевле при покупке) —
    заявка в стакан: чем жаднее цена, тем дольше её не берут.
    ========================================================= */
-const ORDER = { TICK_MS: 8000 };
+const ORDER = { TICK_MS: 8000, MAX_PREMIUM: 0.5 };
 
 function newOrderId() {
   return 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -134,16 +134,20 @@ function fillChance(kind, price, ref) {
   // насколько цена жаднее рынка
   const premium = kind === 'sell' ? (p / ref - 1) : (ref / p - 1);
   if (premium <= 0.0005) return 1;            // по рынку — мгновенно
+  // слишком далеко от рынка (дороже/дешевле более чем на 50%) — не купят вообще
+  if (premium > ORDER.MAX_PREMIUM) return 0;
   return clamp(0.5 / (1 + Math.pow(premium * 18, 1.5)), 0.002, 1);
 }
 
-/* сколько в среднем ждать одну штуку, в секундах */
+/* сколько в среднем ждать одну штуку, в секундах (Infinity — не купят) */
 function waitSeconds(kind, price, ref) {
   const ch = fillChance(kind, price, ref);
+  if (!ch) return Infinity;
   return Math.round(ORDER.TICK_MS / 1000 / ch);
 }
 
 function waitText(sec) {
+  if (!isFinite(sec)) return 'не купят';
   if (sec <= 12) return 'сразу';
   if (sec < 120) return `≈ ${Math.max(1, Math.round(sec / 10)) * 10} сек`;
   if (sec < 5400) return `≈ ${Math.max(1, Math.round(sec / 60))} мин`;
@@ -173,7 +177,12 @@ function placeSell(id, wear, st, phase, count, price, pat, flt) {
     price: p, count, at: Date.now(),
   });
   saveGame();
-  toast('Лот выставлен', `${it.w}${it.s ? ' | ' + it.s : ''} · ${count} шт. по ${fmtMoney(p)}`, 'gold');
+  const maxOk = Math.round(ref * (1 + ORDER.MAX_PREMIUM));
+  if (!fillChance('sell', p, ref)) {
+    toast('Лот выставлен, но его не купят', `${it.w}${it.s ? ' | ' + it.s : ''} · ${fmtMoney(p)} — слишком дорого. Пока цена не станет ближе к рынку (до ${fmtMoney(maxOk)} ₽), лот покупать не будут.`, 'bad');
+  } else {
+    toast('Лот выставлен', `${it.w}${it.s ? ' | ' + it.s : ''} · ${count} шт. по ${fmtMoney(p)}`, 'gold');
+  }
   return true;
 }
 
@@ -194,7 +203,12 @@ function placeBuy(id, wear, st, phase, count, price) {
     st: !!st, phase: phase || null, price: p, count, at: Date.now(),
   });
   saveGame();
-  toast('Заявка создана', `${it.w}${it.s ? ' | ' + it.s : ''} · ${count} шт. по ${fmtMoney(p)}`, 'gold');
+  const minOk = Math.ceil(ref / (1 + ORDER.MAX_PREMIUM));
+  if (!fillChance('buy', p, ref)) {
+    toast('Заявка создана, но её не исполнят', `${it.w}${it.s ? ' | ' + it.s : ''} · ${fmtMoney(p)} — слишком дёшево. Пока цена не станет ближе к рынку (от ${fmtMoney(minOk)} ₽), заявку исполнять не будут.`, 'bad');
+  } else {
+    toast('Заявка создана', `${it.w}${it.s ? ' | ' + it.s : ''} · ${count} шт. по ${fmtMoney(p)}`, 'gold');
+  }
   return true;
 }
 
@@ -234,7 +248,8 @@ function processOrders() {
     }
 
     const ref = orderRef(o.kind, o.id, o.wear, o.st, o.phase, o.pat, o.flt);
-    if (Math.random() > fillChance(o.kind, o.price, ref)) continue;
+    const ch = fillChance(o.kind, o.price, ref);
+    if (!(ch > 0) || Math.random() > ch) continue;
 
     const m = marketGet(o.id);
     if (o.kind === 'sell') {
@@ -461,5 +476,5 @@ window.GameMarket = {
   doBuy, doSell, marketTick, rollCase, makeDrop, rollWearFor, wearFromFloat, phaseMult,
   pricePressure, MARKET, caseOdds, caseWeights,
   placeSell, placeBuy, cancelOrder, processOrders, myOrders,
-  fillChance, waitSeconds, waitText, orderRef,
+  fillChance, waitSeconds, waitText, orderRef, ORDER,
 };
