@@ -2,8 +2,33 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>CS2 Case Tycoon</title>
+<script>
+/* мобильный режим: телефон определяется по ширине экрана (или ?mobile=1 / ?mobile=0 для проверки на ПК).
+   Класс html.mob включает css/mobile.css и js/mobile.js — обычная версия для ПК не меняется. */
+(function(){
+  var d=document.documentElement;
+  function isMob(){
+    var q=location.search;
+    if(/[?&]mobile=0/.test(q)) return false;
+    if(/[?&]mobile=1/.test(q)) return true;
+    var w=window.innerWidth||d.clientWidth, h=window.innerHeight||d.clientHeight;
+    if(w<=600) return true; /* телефон в портрете (или очень узкое окно) */
+    try{ if(window.matchMedia('(pointer:coarse)').matches && Math.min(w,h)<=500) return true; }catch(e){} /* телефон в ландшафте */
+    return false;
+  }
+  function apply(){ d.classList.toggle('mob', isMob()); }
+  apply();
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', apply);
+  window.__isMobileView = function(){ return d.classList.contains('mob'); };
+})();
+</script>
 <!-- критический CSS: даже если внешние файлы не загрузятся,
      страница не должна показать все разделы сразу -->
 <style>
@@ -16,6 +41,7 @@
 </style>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/extra.css?v=ny7">
+<link rel="stylesheet" href="css/mobile.css?v=m2">
 </head>
 <body>
 <div class="ny-snow" id="ny-snow"></div>
@@ -36,7 +62,8 @@
 </div>
 
 <div class="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
+    <button type="button" class="m-drawer-x" id="m-drawer-x" aria-label="Закрыть меню"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     <div class="side-profile" id="side-prof">
       <div class="avatar" id="side-ava"><span id="lvl-num">1</span></div>
       <div class="prof-info">
@@ -154,6 +181,7 @@
 
   <div class="main">
     <header class="topbar">
+      <button type="button" class="m-menu-btn" id="m-menu" aria-label="Открыть меню"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       <div class="page-title"><h1 id="ptitle">Главная</h1><p id="psub"></p></div>
       <div class="top-right">
         <button class="top-quick top-ny" data-p="advent" title="Новогодний адвент-календарь">
@@ -339,6 +367,16 @@
   <div class="panel-modal wide player-modal" id="player-modal"></div>
 </div>
 
+<!-- Мобильная версия: затемнение под шторкой меню и нижние вкладки -->
+<div class="m-backdrop" id="m-backdrop"></div>
+<nav class="m-tabs" id="m-tabs" aria-label="Основные разделы">
+  <button type="button" class="m-tab" data-p="home"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Главная</span></button>
+  <button type="button" class="m-tab" data-p="cases"><svg viewBox="0 0 24 24"><path d="M20 7h-3V6a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v1H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9V6zm11 13H4V9h16v10z"/></svg><span>Кейсы</span></button>
+  <button type="button" class="m-tab" data-p="market"><svg viewBox="0 0 24 24"><path d="M3.5 18.5l6-6 4 4L22 8l-1.4-1.4-7.1 7.1-4-4L2 17.1z"/><path d="M16 8h6V2h-2v4h-4z" opacity=".55"/></svg><span>Рынок</span></button>
+  <button type="button" class="m-tab" data-p="inventory"><svg viewBox="0 0 24 24"><path d="M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-6 0h-4V4h4v2z"/></svg><span>Инвентарь</span><b class="m-tab-badge" id="m-tab-inv"></b></button>
+  <button type="button" class="m-tab" data-p="__more" id="m-tab-more"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Ещё</span><b class="m-tab-dot"></b></button>
+</nav>
+
 <script src="js/icons.js"></script>
 <script src="js/patterns.js"></script>
 <script src="js/devmode.js"></script>
@@ -352,5 +390,6 @@
 <script src="js/online.js?v=ny7"></script>
 <script src="js/pages.js?v=ny7"></script>
 <script src="js/main.js"></script>
+<script src="js/mobile.js?v=m2"></script>
 </body>
 </html>
