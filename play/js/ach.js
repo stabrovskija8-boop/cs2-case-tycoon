@@ -607,10 +607,19 @@ const Ach = (() => {
 
   function setWall(id) { G.state.profile.wall = id; saveGame(); announceProfile(); }
   function setFrame(id) { G.state.profile.frame = id; saveGame(); announceProfile(); }
+  /* id агента (agent-XXXX) → id аватара: статический (a-skull) или динамический (a-agent-XXXX) */
+  function normAva(id) {
+    if (id && typeof id === 'string' && id.indexOf('agent-') === 0) {
+      const st = AVA_DEFS.find(a => a.agent === id);
+      return st ? st.id : 'a-' + id;
+    }
+    return id;
+  }
   function setAva(id) {
     /* аватар-агент можно надеть только если агент есть в коллекции.
        Список аватаров теперь динамический (a-agent-XXX), поэтому
        ищем по avaList(), а не по статической карте. */
+    id = normAva(id);
     if (id !== 'a-custom') {
       const a = avaList().find(x => x.id === id);
       if (!a) return false;
@@ -695,6 +704,7 @@ const Ach = (() => {
   function wallOf(id) { return wallMap.get(id) || WALL_DEFS[0]; }
   function frameOf(id) { return frameMap.get(id) || FRAME_DEFS[0]; }
   function avaOf(id) {
+    id = normAva(id);
     /* динамические аватары из коллекции: a-agent-XXXX */
     if (id && id.startsWith('a-agent-')) {
       const agId = id.slice(2);

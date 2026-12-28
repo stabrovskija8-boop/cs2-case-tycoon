@@ -3068,6 +3068,8 @@ function renderAgents() {
   };
   list = list.slice().sort(sorters[agUI.sort] || sorters['price-desc']);
   const owned = Object.values(G.state.agentsOwned || {}).reduce((a, b) => a + b, 0);
+  const curAva = window.GameAch && G.state.profile.av ? window.GameAch.avaOf(G.state.profile.av) : null;
+  const wornAgent = curAva && curAva.agent ? curAva.agent : '';
 
   box.innerHTML = `
     <div class="toolbar">
@@ -3091,7 +3093,7 @@ function renderAgents() {
     <div class="agent-grid">
       ${list.map(a => {
         const have = G.state.agentsOwned[a.id] || 0;
-        const worn = G.state.profile.av === a.id;
+        const worn = wornAgent === a.id;
         return `<div class="agent-card ${worn ? 'worn' : ''}" style="--c:${a.col}" data-ag="${a.id}">
           ${have ? `<div class="case-have">×${have}</div>` : ''}
           ${worn ? '<div class="agent-worn-tag">на аватаре</div>' : ''}
@@ -3164,6 +3166,8 @@ function showAgentDetail(id) {
   const a = G.agentMap.get(id);
   if (!a) return;
   const have = G.state.agentsOwned[id] || 0;
+  const curAvaD = window.GameAch && G.state.profile.av ? window.GameAch.avaOf(G.state.profile.av) : null;
+  const wornDetail = !!(curAvaD && curAvaD.agent === id);
   document.querySelector('#pack-modal').innerHTML = `
     <div class="pm-head">
       <div class="pm-case"><img src="assets/img/${a.img}" style="height:52px"><div><h2>${a.n.split(' | ')[0]}</h2><p>${a.n.split(' | ')[1] || ''}</p></div></div>
@@ -3188,7 +3192,7 @@ function showAgentDetail(id) {
       <div class="pm-odds">${have ? 'Агент уже у тебя — можно поставить на аватар' : 'Агент открывает аватар в профиле'}</div>
       <div class="pm-btns">
         <button class="btn ghost" data-close="ov-pack">Закрыть</button>
-        ${have ? `<button class="btn primary" id="ag-do-wear">Надеть аватаром</button>` : ''}
+        ${have ? `<button class="btn primary" id="ag-do-wear">${wornDetail ? 'Надет аватаром' : 'Надеть аватаром'}</button>` : ''}
         <button class="btn ${have ? 'ghost' : 'primary'}" id="ag-do-buy">Купить</button>
       </div>
     </div>`;
@@ -6789,6 +6793,8 @@ function bpGive(reward) {
   if (reward.kind === 'agent') {
     const a = (reward.agentId && G.agentMap && G.agentMap.get(reward.agentId)) || G.agents[(Math.random() * G.agents.length) | 0];
     if (a) s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1;
+    /* агент попадает во вкладку «Агенты» инвентаря — оттуда его можно надеть на аватар */
+    invUI.tab = 'agents';
     return null;
   }
   if (reward.kind === 'music') {
@@ -6827,7 +6833,7 @@ function bpGive(reward) {
     if (roll < 0.68) {
       const ag = (G.agents || []).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.agents || []).length * 0.35)));
       const a = ag[(Math.random() * ag.length) | 0];
-      if (a) { s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1; return 'Агент · ' + String(a.n || '').split('|')[0].trim(); }
+      if (a) { s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1; invUI.tab = 'agents'; return 'Агент · ' + String(a.n || '').split('|')[0].trim(); }
     }
     if (roll < 0.78) {
       const mu = (G.music || []).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.music || []).length * 0.4)));
@@ -6866,15 +6872,18 @@ function bpTierCell(n, p, prem) {
     }
     const claimed = paid ? claimedP : claimedF;
     const can = paid ? (prem && unlocked && !claimed) : (unlocked && !claimed);
-    const img = bpRewardImg(r, i);
+    /* у забранного уровня показываем ту награду, которая реально выпала (мог быть другой план/секрет) */
+    const saved = claimed && G.state.bp && G.state.bp.rewards ? G.state.bp.rewards[(paid ? 'p' : 'f') + n] : null;
+    const rr = saved || r;
+    const img = bpRewardImg(rr, i);
     const locked = paid && !prem;
-    const rc = bpRewardColor(r);
-    const short = bpRewardShort(r);
+    const rc = bpRewardColor(rr);
+    const short = bpRewardShort(rr);
     const art = img
       ? `<img src="${img}" alt="" decoding="async" loading="lazy">`
-      : (r.kind === 'secret' ? '<span class="bp-secret">?</span>' : '<span class="bp-coin">₽</span>');
+      : (rr.kind === 'secret' ? '<span class="bp-secret">?</span>' : '<span class="bp-coin">₽</span>');
     return `<button class="bp-cell ${paid ? 'gold' : 'free'} ${unlocked ? '' : 'locked'} ${claimed ? 'taken' : ''} ${can ? 'can' : ''} ${bpUI.sel === i ? 'sel' : ''}"
-        data-bptier="${n}" ${unlocked ? '' : 'disabled'} title="${adminEsc(r.label)}" style="--rc:${rc}">
+        data-bptier="${n}" ${unlocked ? '' : 'disabled'} title="${adminEsc(rr.label || r.label || '')}" style="--rc:${rc}">
       <span class="bp-cell-art">${art}</span>
       <span class="bp-cell-cap">${adminEsc(short)}</span>
       ${claimed ? `<i class="bp-cell-ok">${ISVG('check')}</i>` : ''}
@@ -6947,6 +6956,12 @@ function renderBattlepass() {
   const selClaimedP = !!s.bp.claimed['p' + selN];
   const selImg = bpRewardImg(selFree, selN - 1);
   const selImgGold = bpRewardImg(sel.premium, selN - 1);
+  /* для забранных наград показываем сохранённую фактическую награду */
+  const bpSaved = (s.bp && s.bp.rewards) || {};
+  const selRewP = selClaimedP && bpSaved['p' + selN] ? bpSaved['p' + selN] : sel.premium;
+  const selRewF = selClaimedF && bpSaved['f' + selN] ? bpSaved['f' + selN] : selFree;
+  const selImgGoldShow = selClaimedP && bpSaved['p' + selN] ? bpRewardImg(selRewP, selN - 1) : selImgGold;
+  const selImgShow = selClaimedF && bpSaved['f' + selN] ? bpRewardImg(selRewF, selN - 1) : selImg;
   const ringPct = clamp((p.tier - 1 + p.into) / BP_TIERS * 100, 0, 100);
 
   const detailImg = (r, img) => img
@@ -7003,8 +7018,8 @@ function renderBattlepass() {
           <div class="bp-detail-rows">
             <div class="bp-drow gold">
               <span class="bp-drow-tag">GOLD</span>
-              <span class="bp-drow-img">${detailImg(sel.premium, selImgGold)}</span>
-              <span class="bp-drow-t">${adminEsc(sel.premium.label)}</span>
+              <span class="bp-drow-img">${detailImg(selRewP, selImgGoldShow)}</span>
+              <span class="bp-drow-t">${adminEsc(selRewP.label || 'Секретная награда')}</span>
               ${selClaimedP ? `<b class="bp-ok">${ISVG('check')}</b>`
                 : (prem && selUnlocked)
                   ? `<button class="bp-take" data-bp="p${selN}">Забрать</button>`
@@ -7013,8 +7028,8 @@ function renderBattlepass() {
             ${selFree ? `
             <div class="bp-drow free">
               <span class="bp-drow-tag">FREE</span>
-              <span class="bp-drow-img">${detailImg(selFree, selImg)}</span>
-              <span class="bp-drow-t">${adminEsc(selFree.label)}</span>
+              <span class="bp-drow-img">${detailImg(selRewF, selImgShow)}</span>
+              <span class="bp-drow-t">${adminEsc(selRewF.label || 'Секретная награда')}</span>
               ${selClaimedF ? `<b class="bp-ok">${ISVG('check')}</b>`
                 : selUnlocked
                   ? `<button class="bp-take" data-bp="f${selN}">Забрать</button>`
@@ -7104,9 +7119,12 @@ function renderBattlepass() {
     if (!reward) return;
     const res = bpGive(reward);
     s.bp.claimed[code] = 1;
+    if (!s.bp.rewards || typeof s.bp.rewards !== 'object') s.bp.rewards = {};
+    s.bp.rewards[code] = res ? { kind: 'secret', label: res } : Object.assign({}, reward);
     saveGame();
     Audio2.chime();
     if (res) toast('Секретная награда', res, 'gold');
+    else if (reward.kind === 'agent') toast('Агент получен', `${reward.label} · Инвентарь → вкладка «Агенты», оттуда можно надеть на аватар`, 'gold');
     else toast('Награда пасса', reward.label, 'gold');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
     if (window.GameAch) window.GameAch.sync();
@@ -7130,7 +7148,8 @@ function renderBattlepass() {
   /* забрать всё */
   const allBtn = document.querySelector('#bp-all');
   if (allBtn) allBtn.onclick = () => {
-    let got = 0, secretNote = '';
+    let got = 0, secretNote = '', agentNote = '';
+    if (!s.bp.rewards || typeof s.bp.rewards !== 'object') s.bp.rewards = {};
     for (let n = 1; n <= bpProgress().tier; n++) {
       for (const paid of [false, true]) {
         if (paid && !s.bp.premium) continue;
@@ -7141,13 +7160,15 @@ function renderBattlepass() {
         if (!reward) continue;
         const extra = bpGive(reward);
         if (extra) secretNote = extra;
+        if (reward.kind === 'agent') agentNote = 'Агенты — в инвентаре, вкладка «Агенты»';
         s.bp.claimed[code] = 1;
+        s.bp.rewards[code] = extra ? { kind: 'secret', label: extra } : Object.assign({}, reward);
         got++;
       }
     }
     if (!got) return;
     saveGame(); Audio2.chime();
-    toast('Награды пасса забраны', secretNote ? `${got} шт. · Секрет: ${secretNote}` : `${got} шт.`, 'gold');
+    toast('Награды пасса забраны', secretNote ? `${got} шт. · Секрет: ${secretNote}${agentNote ? ' · ' + agentNote : ''}` : `${got} шт.${agentNote ? ' · ' + agentNote : ''}`, 'gold');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
     if (window.GameAch) window.GameAch.sync();
   };
@@ -7174,6 +7195,15 @@ const topsUI = {
 };
 
 /* В топах только реальные игроки из общего рейтинга (Nostr) — без ботов. */
+/* служебные аккаунты: показываем с пометкой, но вне рейтинга и без места */
+const TOP_ADMIN_ID = '000001';
+const TOP_TEST_IDS = new Set(['986194', '399536', '468584', '671371']);
+function boardFlags(id) {
+  id = String(id || '');
+  const admin = id === TOP_ADMIN_ID;
+  const test = !admin && TOP_TEST_IDS.has(id);
+  return { admin, test, fair: !admin && !test };
+}
 
 function topRows(kind) {
   const key = kind === 'money' ? 'money' : kind === 'level' ? 'lvl' : 'opened';
@@ -7188,12 +7218,14 @@ function topRows(kind) {
   (topsUI.entries || []).forEach(e => {
     if (!e || !e.id) return;
     const mine = e.id === myId;
+    /* пустые/нереальные профили (ни одного открытого кейса) в таблицу не попадают */
+    if (!mine && (Number(e.opened) || 0) <= 0) return;
     const nm = mine ? String((st.profile && st.profile.name) || e.name || 'Игрок') : String(e.name || 'Игрок');
     const ownPf = mine ? ((ratingMySnap() || {}).pf || e.pf || {}) : (e.pf || {});
     real.push({
       id: String(e.id), real: true, bot: false,
       n: nm, av: nm.slice(0, 1).toUpperCase() || 'И', pf: ownPf,
-      me: e.id === myId, friend: friendSet.has(e.id) && e.id !== myId,
+      me: mine, friend: friendSet.has(e.id) && !mine,
       opened: Math.max(0, Number(e.opened) || 0),
       money: Math.max(0, Number(e.wealth) || 0),
       lvl: Math.max(1, Number(e.level) || 1),
@@ -7217,9 +7249,16 @@ function topRows(kind) {
     });
   }
 
+  real.forEach(r => {
+    const f = boardFlags(r.id);
+    r.admin = f.admin; r.test = f.test; r.fair = f.fair;
+  });
   real.sort((a, b) => (b[key] || 0) - (a[key] || 0) || (b.at || 0) - (a.at || 0));
-  const myRank = real.findIndex(r => r.me) + 1;
-  const realN = real.length;
+  let place = 0;
+  real.forEach(r => { r.place = r.fair ? ++place : 0; });
+  const myRow = real.find(r => r.me);
+  const myRank = myRow && myRow.fair ? myRow.place : 0;
+  const realN = real.filter(r => r.fair).length;
   return { real, bots: [], rows: real, myRank, realN };
 }
 
@@ -7311,12 +7350,19 @@ function ratingRows() {
   const O = window.GameOnline;
   const friends = O ? O.friendsList() : [];
   const myId = G.state.playerId;
-  let rows = (ratingUI.entries || []).slice();
+  /* пустые профили (ни одного открытого кейса) в рейтинг не попадают */
+  let rows = (ratingUI.entries || []).filter(e => e && e.id && (e.id === myId || (Number(e.opened) || 0) > 0)).slice();
   if (ratingUI.friendsOnly) {
     const set = new Set(friends); set.add(myId);
     rows = rows.filter(e => set.has(e.id));
   }
+  rows.forEach(e => {
+    const f = boardFlags(e.id);
+    e.admin = f.admin; e.test = f.test; e.fair = f.fair;
+  });
   rows.sort((a, b) => (b.wealth - a.wealth) || (b.at - a.at));
+  let place = 0;
+  rows.forEach(e => { e.place = e.fair ? ++place : 0; });
   return { rows, friends, myId };
 }
 
@@ -7412,9 +7458,15 @@ function openPlayerProfile(id, entry) {
   const isFriend = !isMe && friends.includes(id);
   let rankPos = 0;
   if (!isMe) {
-    const sorted = (ratingUI.entries || []).slice().sort((a, b) => (b.wealth - a.wealth) || (b.at - a.at));
-    rankPos = sorted.findIndex(x => x.id === id) + 1;
+    const f = boardFlags(id);
+    if (f.fair) {
+      const sorted = (ratingUI.entries || [])
+        .filter(x => x && x.id && (Number(x.opened) || 0) > 0 && boardFlags(x.id).fair)
+        .sort((a, b) => (b.wealth - a.wealth) || (b.at - a.at));
+      rankPos = sorted.findIndex(x => x.id === id) + 1;
+    }
   }
+  const eFlags = boardFlags(id);
 
   const itemHtml = r => {
     const rr = rarityOf(r.it.r);
@@ -7434,7 +7486,7 @@ function openPlayerProfile(id, entry) {
       <div class="player-hero-glow"></div>
       <div class="player-ava" style="background:${av.bg};box-shadow:${frame.css || '0 12px 30px rgba(0,0,0,.5)'}">${av.html}</div>
       <div class="player-hero-info">
-        <div class="player-name">${escRating(name)} <span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
+        <div class="player-name">${escRating(name)} <span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}${eFlags.admin ? ' <span class="rt-special-tag admin">админ · вне рейтинга</span>' : eFlags.test ? ' <span class="rt-special-tag test">тест</span>' : ''}</div>
         ${rk ? `<div class="pf-rank" style="--c:${rk.color}"><span class="pf-rank-ic">${rankGlyph(rk, 'sm')}</span><b>${escRating(rk.name)}</b></div>` : ''}
         <div class="player-sub">Уровень ${Math.max(1, Math.round(Number(e.level) || 1))} · открыто ${fmt(Math.max(0, Number(e.opened) || 0))} кейсов${rankPos ? ` · #${rankPos} в рейтинге` : ''}</div>
         <div class="pf-hero-medals">
@@ -7503,9 +7555,10 @@ function renderRating() {
   }
 
   const { rows, friends } = ratingRows();
-  const myRank = rows.findIndex(r => r.id === myId) + 1;
   const friendSet = new Set(friends);
-  const total = rows.length;
+  const myRow = rows.find(r => r.id === myId);
+  const myRank = myRow && myRow.fair ? myRow.place : 0;
+  const total = rows.filter(r => r.fair).length;
 
   const statusText = ratingUI.busy
     ? 'Синхронизация с релеями…'
@@ -7576,14 +7629,14 @@ function renderRating() {
       ${rows.map((e, i) => {
         const isMe = e.id === myId;
         const isFr = friendSet.has(e.id);
-        const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+        const medal = e.place === 1 ? 'gold' : e.place === 2 ? 'silver' : e.place === 3 ? 'bronze' : '';
         const rowName = isMe ? ((G.state.profile && G.state.profile.name) || e.name || 'Игрок') : (e.name || 'Игрок');
         const nm = escRating(rowName);
-        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal} has-prof" data-prof-id="${escRating(e.id)}" title="Открыть профиль">
-          <div class="rt-rank">${i + 1}</div>
+        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal} ${e.fair ? '' : 'special ' + (e.admin ? 'admin' : 'test')} has-prof" data-prof-id="${escRating(e.id)}" title="Открыть профиль">
+          <div class="rt-rank">${e.place || '—'}</div>
           <div class="rt-player">
             ${pfRowAvaHtml(e, rowName, isMe, 'rt-av')}
-            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
+            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}${e.admin ? ' <span class="rt-special-tag admin">админ · вне рейтинга</span>' : e.test ? ' <span class="rt-special-tag test">тест</span>' : ''}</div>
             <div class="rt-id">${escRating(e.id)}</div>
           </div>
           <div class="rt-val">${fmtMoney(e.wealth)}</div>
@@ -7595,7 +7648,7 @@ function renderRating() {
     </div>
 
     <div class="rating-foot">
-      <div><b>Как это работает:</b> игра подписывает твой результат ключом устройства и отправляет в публичные релеи Nostr (${escRating(relayList)}). Никто не может подделать чужой результат без ключа, а без сети показывается последний кэш.</div>
+      <div><b>Как это работает:</b> игра подписывает твой результат ключом устройства и отправляет в публичные релеи Nostr (${escRating(relayList)}). Никто не может подделать чужой результат без ключа, а без сети показывается последний кэш. Пустые профили скрыты; служебные аккаунты (админ и тестовые) помечены и не занимают места в рейтинге.</div>
       <div class="rating-pub">Ключ подписи: <b>${myPub ? escRating(myPub.slice(0, 16)) + '…' : '—'}</b></div>
     </div>
   `;
@@ -7726,14 +7779,14 @@ function renderTops() {
       ${!topsUI.loaded && topsUI.busy ? `<div class="rating-loading"><div class="rating-spin"></div><span>Запрашиваем игроков у релеев Nostr…</span></div>` : ''}
       ${rows.map((r, i) => {
         const val = valOf(r);
-        const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
-        const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', medal].filter(Boolean).join(' ');
+        const medal = r.place === 1 ? 'gold' : r.place === 2 ? 'silver' : r.place === 3 ? 'bronze' : '';
+        const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', medal, r.fair ? '' : 'special ' + (r.admin ? 'admin' : 'test')].filter(Boolean).join(' ');
         const sub = `${r.id ? 'ID ' + escRating(r.id) + ' · ' : ''}ур. ${r.lvl}${r.at ? ' · ' + ratingTime(r.at) : ''}`;
         return `<div class="tops-row ${cls} has-prof" data-prof-id="${escRating(r.id)}" title="Открыть профиль">
-          <div class="tr-rank">${i + 1}</div>
+          <div class="tr-rank">${r.place || '—'}</div>
           <div class="tr-player">
             ${pfRowAvaHtml({ id: r.id, pf: r.pf || {} }, r.n, !!r.me, 'tr-av')}
-            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}</div>
+            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.admin ? ' <span class="rt-special-tag admin">админ · вне рейтинга</span>' : r.test ? ' <span class="rt-special-tag test">тест</span>' : ''}</div>
             <div class="tr-lvl">${sub}</div>
           </div>
           <div class="tr-val">${unitOf(kind)(val)}</div>
@@ -7745,7 +7798,7 @@ function renderTops() {
     <div class="tops-note">
       ${realN <= 1
         ? `<b>В таблице пока только ты.</b> Пусть друг откроет «Рейтинг» (или «Топы») — его результат подписывается и уходит в релеи Nostr, после этого он появится здесь.`
-        : `<b>Реальных игроков: ${realN}.</b> Это результаты из общего рейтинга Nostr (обновляются автоматически). В таблице только реальные игроки.`}
+        : `<b>Реальных игроков: ${realN}.</b> Это результаты из общего рейтинга Nostr (обновляются автоматически). В таблице только реальные игроки.`}${rows.some(r => !r.fair) ? ' Служебные аккаунты (админ и тестовые) помечены и не занимают места в рейтинге.' : ''}
     </div>
   `;
 
