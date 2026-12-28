@@ -300,15 +300,16 @@ body[data-scale="125"]{zoom:1.25}
   font-size:8.5px;font-weight:900;color:#20160a;background:var(--acc);
   border-radius:4px;padding:1px 5px;margin-left:4px;text-transform:uppercase;letter-spacing:.4px;
 }
-/* служебные аккаунты в топах и рейтинге */
+/* служебные аккаунты в топах и рейтинге — маленькие ненавязчивые метки */
 .rt-special-tag{
-  font-size:8.5px;font-weight:900;border-radius:4px;padding:1px 5px;
-  text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;flex:0 0 auto;
+  font-size:7.5px;font-weight:800;line-height:1.45;border-radius:3px;padding:0 4px;margin-left:4px;
+  text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;flex:0 0 auto;
+  border:1px solid rgba(255,255,255,.1);color:var(--muted2);background:rgba(255,255,255,.035);
 }
-.rt-special-tag.test{color:#0c1a12;background:#7fd89a}
-.rt-special-tag.admin{color:#1a1006;background:#ffb020}
-.tops-row.special,.rt-row.special{background:rgba(255,255,255,.018)}
-.tops-row.special .tr-rank,.rt-row.special .rt-rank{font-size:13px;color:var(--muted2)}
+.rt-special-tag.test{color:#8793a8;border-color:rgba(135,147,168,.28);background:rgba(135,147,168,.07)}
+.rt-special-tag.admin{color:#c9a45c;border-color:rgba(201,164,92,.3);background:rgba(201,164,92,.07)}
+.tops-row.special,.rt-row.special{background:rgba(255,255,255,.015)}
+.tops-row.special .tr-rank,.rt-row.special .rt-rank{font-size:12px;color:var(--muted2)}
 .tr-val{font-size:12.5px;font-weight:900;color:var(--acc)}
 .tr-best{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -2935,10 +2936,10 @@ body.game-tour-on .sidebar,body.game-tour-on .topbar{filter:brightness(.55);tran
 
   /* ---- топы ---- */
   #p-tops.on{min-height:calc(100vh - 184px);display:flex;flex-direction:column}
-  #p-tops .tops-table{flex:1 1 auto;display:flex;flex-direction:column}
+  #p-tops .tops-table{flex:0 0 auto;display:flex;flex-direction:column}
   #p-tops .tops-row.head{flex:0 0 auto}
-  #p-tops .tops-row:not(.head){flex:1 1 auto;min-height:44px}
-  #p-tops .rating-loading{flex:1 1 auto}
+  #p-tops .tops-row:not(.head){flex:0 0 auto;min-height:0}
+  #p-tops .rating-loading{flex:0 0 auto}
   #p-tops .tops-note{margin-top:auto}
 
   /* ---- админка: замок по центру, открытая панель остаётся компактной ---- */
