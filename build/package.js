@@ -35,8 +35,8 @@ function copyDir(src, dst) {
   fs.writeFileSync(path.join(REL, 'ЧИТАЙ_МЕНЯ.txt'),
 `CS2 CASE TYCOON  —  симулятор открытия кейсов CS2
 ====================================================
-Версия v3.7 · сайт: https://stabrovskija8-boop.github.io/cs2-case-tycoon/
-Играть в браузере: https://stabrovskija8-boop.github.io/cs2-case-tycoon/play/
+Версия v3.7 · сайт: https://cs2tycoon.fun/
+Играть в браузере: https://cs2tycoon.fun/play/
 
 ЧТО НОВОГО В 3.7
 ----------------

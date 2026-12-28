@@ -11,8 +11,8 @@
 
 ## 🌐 Сайт и игра в браузере
 
-- **Сайт:** https://stabrovskija8-boop.github.io/cs2-case-tycoon/
-- **Играть онлайн (без установки):** https://stabrovskija8-boop.github.io/cs2-case-tycoon/play/
+- **Сайт:** https://cs2tycoon.fun/
+- **Играть онлайн (без установки):** https://cs2tycoon.fun/play/
 
 На сайте — подробное описание игры, интерактивное демо паттернов и float с теми же
 формулами, что и в игре, живые скриншоты игровых экранов, разделы про рынок, рейтинг
@@ -221,7 +221,7 @@ node build/build_site.js --no-deploy  # только сборка site/play
 
 Android-приложение (APK). Исходники — в `build/android/` (Java, без AndroidX: AGP 8.5.2,
 Gradle 8.7, compileSdk/targetSdk 34, minSdk 24). Приложение открывает боевую браузерную
-версию `https://stabrovskija8-boop.github.io/cs2-case-tycoon/play/` в полноэкранном WebView
+версию `https://cs2tycoon.fun/play/` в полноэкранном WebView
 (нужен интернет; офлайн показывает страницу «Нет подключения» с кнопкой «Повторить»).
 Готовый файл — `site/dl/CS2-Case-Tycoon-v3.7.apk`, он публикуется вместе с сайтом.
 Сборка (JDK 17, Android SDK: `platforms;android-34`, `build-tools;34.0.0`, Gradle 8.7+):

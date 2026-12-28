@@ -16,6 +16,7 @@ const PLAY = path.join(SITE, 'play');
 const DEPLOY_DIR = path.join(__dirname, 'tmp_site_deploy');
 const NO_DEPLOY = process.argv.includes('--no-deploy');
 const BRANCH = 'gh-pages';
+const DOMAIN = 'cs2tycoon.fun';
 
 function rm(p) { if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true }); }
 function copyDir(src, dst) {
@@ -33,6 +34,7 @@ function git(args, cwd) {
 rm(PLAY);
 copyDir(WWW, PLAY);
 fs.writeFileSync(path.join(SITE, '.nojekyll'), '');
+fs.writeFileSync(path.join(SITE, 'CNAME'), DOMAIN + '\n');
 fs.copyFileSync(path.join(__dirname, 'app.ico'), path.join(SITE, 'favicon.ico'));
 
 let files = 0, bytes = 0;
@@ -89,4 +91,4 @@ if (changed) {
 git(['push', 'origin', BRANCH], DEPLOY_DIR);
 console.log('gh-pages запушена в origin');
 try { git(['worktree', 'remove', '--force', DEPLOY_DIR]); } catch (e) {}
-console.log('Готово: https://stabrovskija8-boop.github.io/cs2-case-tycoon/  (игра: /play/)');
+console.log(`Готово: https://${DOMAIN}/  (игра: /play/)`);

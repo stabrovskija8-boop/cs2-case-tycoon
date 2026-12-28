@@ -5534,7 +5534,7 @@ function doUpgrade() {
 const con = { sel: [], busy: false, last: null };
 
 /* ---- контракты: выход только из чистых предметов кейсов; износ — по среднему float входов ---- */
-const CON_K = 1.45;
+const CON_K = 1.55; // потолок выхода к сумме входов (было 1.45 — чуть подняли шансы)
 function conCleanPool(r) {
   return (G.itemList || []).filter(it => it && it.r === r && G.itemCases && G.itemCases.has(it.id))
     .sort((a, b) => (a.p || 0) - (b.p || 0));
@@ -5572,6 +5572,30 @@ function conCalc(sel, nextRar) {
   let pool = cand.filter(x => (x.it.p || 0) * x.mult * 1.03 <= CON_K * S).map(x => x.it);
   if (!pool.length && fallback.length) pool = [fallback[0]];
   return { pool, S, avgF, outWear };
+}
+
+/* выбор из пула: предметы подороже получают чуть больший вес (1–1.5×), чтобы шанс окупиться был повыше */
+function conPick(pool, avgF) {
+  if (!pool.length) return null;
+  if (pool.length === 1) return pool[0];
+  const val = it => {
+    const fmin = it.fmin != null ? it.fmin : 0;
+    const fmax = it.fmax != null ? it.fmax : 1;
+    const wear = conWearByFloat(clamp(avgF, fmin, fmax));
+    return (it.p || 0) * conWearMult(wear);
+  };
+  const ord = pool.map((it, i) => ({ it, v: val(it), i }))
+    .sort((a, b) => a.v - b.v || a.i - b.i);
+  const n = ord.length;
+  const weight = i => 1 + 0.5 * (i / (n - 1));
+  let total = 0;
+  for (let i = 0; i < n; i++) total += weight(i);
+  let r = Math.random() * total;
+  for (let i = 0; i < n; i++) {
+    r -= weight(i);
+    if (r <= 0) return ord[i].it;
+  }
+  return ord[n - 1].it;
 }
 
 function renderContracts() {
@@ -5688,7 +5712,7 @@ function doContract() {
   used.forEach(e => removeItem(e.k, 1));
   con.busy = true;
 
-  const win = pick(pool);
+  const win = conPick(pool, cc.avgF);
   const gp = window.GamePatterns;
   /* float и износ результата — от среднего float входов (в пределах fmin/fmax предмета) */
   const fmin = win.fmin != null ? win.fmin : 0;

@@ -18,8 +18,8 @@ import android.widget.FrameLayout;
 /* Мобильное приложение CS2 Case Tycoon: WebView с браузерной версией игры на GitHub Pages.
    Игра сама включает мобильный режим (html.mob), приложение только даёт иконку и полноэкранное окно. */
 public class MainActivity extends Activity {
-    private static final String GAME_URL = "https://stabrovskija8-boop.github.io/cs2-case-tycoon/play/";
-    private static final String HOST = "stabrovskija8-boop.github.io";
+    private static final String GAME_URL = "https://cs2tycoon.fun/play/";
+    private static final String HOST = "cs2tycoon.fun";
     private static final int BG = Color.parseColor("#0a0c11");
     private static final int BAR = Color.parseColor("#0d0f14");
 
