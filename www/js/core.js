@@ -301,6 +301,8 @@ function newState() {
     bp: { claimed: {}, premium: false },   // батл-пасс: забранные уровни и платный трек
     advent: { claimed: {} },               // новогодний адвент-календарь: забранные дни
     lastWheel: 0,
+    wheelPaid: { day: '', n: 0 },   // платные спины колеса за день (лимит 3)
+    taskAllDay: '',                 // дата получения бонуса за все задания (нельзя забрать дважды)
     lastDaily: 0,
     dailyCase: '',        // дата последнего ежедневного кейса за вход
     dailyCaseLast: '',    // id кейса, который выдали сегодня
@@ -443,8 +445,26 @@ function mergeSave(s, defaults) {
   if (s.version < 5 && out.admin.luck === 100) out.admin.luck = 0;
   out.version = 5;
   if (!out.tasks) out.tasks = defaultTasks();
+  if (!Array.isArray(out.tasks)) out.tasks = defaultTasks();
   if (!out.tasksDay) out.tasksDay = todayKey();
   if (typeof out.tasksLifetime !== 'number') out.tasksLifetime = 1;
+  /* в старых сейвах могли быть только 7 заданий — доливаем новые ежедневные задания
+     (только за сегодня; вчерашние и так сбросятся refreshDailyTasks) */
+  if (out.tasksDay === todayKey()) {
+    const have = new Set(out.tasks.map(t => t && t.id));
+    for (const d of defaultTasks()) {
+      if (!have.has(d.id)) out.tasks.push(Object.assign({}, d, { prog: 0, claimed: false }));
+    }
+  }
+  if (typeof out.taskAllDay !== 'string') out.taskAllDay = '';
+  /* накопительный счётчик выполненных заданий: старые сейвы не должны терять прогресс пасса */
+  {
+    const claimedTasks = (out.tasks || []).filter(t => t && t.claimed).length;
+    if ((out.stats.tasksDone || 0) < claimedTasks) out.stats.tasksDone = claimedTasks;
+  }
+  if (!out.wheelPaid || typeof out.wheelPaid !== 'object') out.wheelPaid = { day: '', n: 0 };
+  if (typeof out.wheelPaid.day !== 'string') out.wheelPaid.day = '';
+  if (typeof out.wheelPaid.n !== 'number' || !isFinite(out.wheelPaid.n) || out.wheelPaid.n < 0) out.wheelPaid.n = 0;
   if (!out.bp || typeof out.bp !== 'object') out.bp = { claimed: {}, premium: false };
   if (!out.bp.claimed || typeof out.bp.claimed !== 'object') out.bp.claimed = {};
   if (typeof out.bp.premium !== 'boolean') out.bp.premium = false;
@@ -482,7 +502,7 @@ function addXP(amount) {
     s.xp -= xpNeed(s.level);
     s.level++;
     leveled = true;
-    s.money += s.level * 500;
+    addMoney(s.level * 500);
     toast(`Уровень ${s.level}!`, `+${fmtMoney(s.level * 500)}`, 'gold');
   }
   if (leveled) { renderProfile(); saveGame(); }
@@ -1405,22 +1425,23 @@ function todayKey() {
 
 function defaultTasks() {
   return [
-    { id: 'open5', type: 'open', name: 'Открыть 5 кейсов', desc: 'Откройте любые кейсы', target: 5, prog: 0, reward: 1500, claimed: false, icon: '📦' },
-    { id: 'upg1', type: 'upgrade', name: 'Улучшить скин', desc: 'Успешно проведите апгрейд', target: 1, prog: 0, reward: 2500, claimed: false, icon: '📈' },
-    { id: 'con1', type: 'contract', name: 'Создать контракт', desc: 'Обменяйте скины на контракт', target: 1, prog: 0, reward: 2000, claimed: false, icon: '🤝' },
-    { id: 'sell5', type: 'sell', name: 'Продать 5 скинов', desc: 'Продайте любые скины на рынке', target: 5, prog: 0, reward: 1200, claimed: false, icon: '💸' },
-    { id: 'buy5', type: 'buy', name: 'Купить 5 скинов', desc: 'Купите скины на рынке', target: 5, prog: 0, reward: 1200, claimed: false, icon: '🛒' },
-    { id: 'spin1', type: 'wheel', name: 'Испытать фортуну', desc: 'Прокрутите колесо удачи', target: 1, prog: 0, reward: 3000, claimed: false, icon: '🎡' },
-    { id: 'drop1', type: 'rare', name: 'Получить редкий скин', desc: 'Выбейте скин Тайного качества или лучше', target: 1, prog: 0, reward: 5000, claimed: false, icon: '⭐' },
+    { id: 'open5', type: 'open', name: 'Открыть 5 кейсов', desc: 'Откройте любые кейсы', target: 5, prog: 0, reward: 1100, claimed: false, icon: '📦' },
+    { id: 'upg1', type: 'upgrade', name: 'Улучшить скин', desc: 'Успешно проведите апгрейд', target: 1, prog: 0, reward: 1900, claimed: false, icon: '📈' },
+    { id: 'con1', type: 'contract', name: 'Создать контракт', desc: 'Обменяйте скины на контракт', target: 1, prog: 0, reward: 1500, claimed: false, icon: '🤝' },
+    { id: 'sell5', type: 'sell', name: 'Продать 5 скинов', desc: 'Продайте любые скины на рынке', target: 5, prog: 0, reward: 900, claimed: false, icon: '💸' },
+    { id: 'sellsum', type: 'sellsum', name: 'Продать скинов на 5 000 ₽', desc: 'Продавайте скины на рынке или через «Продать всё»', target: 5000, prog: 0, reward: 1000, claimed: false, icon: '💰' },
+    { id: 'buy5', type: 'buy', name: 'Купить 5 скинов', desc: 'Купите скины на рынке', target: 5, prog: 0, reward: 900, claimed: false, icon: '🛒' },
+    { id: 'spin1', type: 'wheel', name: 'Испытать фортуну', desc: 'Прокрутите колесо удачи', target: 1, prog: 0, reward: 2200, claimed: false, icon: '🎡' },
+    { id: 'drop1', type: 'rare', name: 'Получить редкий скин', desc: 'Выбейте скин Тайного качества или лучше', target: 1, prog: 0, reward: 3800, claimed: false, icon: '⭐' },
   ];
 }
 
 /* ---------- новогодние задания (только в сезон) ---------- */
 function nyTaskDefs() {
   return [
-    { id: 'ny-advent', type: 'advent', ny: true, name: 'Открыть подарок адвента', desc: 'Забери подарок в новогоднем календаре', target: 1, prog: 0, reward: 3000, claimed: false, icon: '🎁' },
-    { id: 'ny-wheel', type: 'nywheel', ny: true, name: 'Испытать зимнюю фортуну', desc: 'Крутани новогоднее колесо', target: 1, prog: 0, reward: 3500, claimed: false, icon: '❄' },
-    { id: 'ny-case', type: 'nycase', ny: true, name: 'Новогодний охотник', desc: 'Открой 3 кейса в новогодний сезон', target: 3, prog: 0, reward: 4000, claimed: false, icon: '🎄' },
+    { id: 'ny-advent', type: 'advent', ny: true, name: 'Открыть подарок адвента', desc: 'Забери подарок в новогоднем календаре', target: 1, prog: 0, reward: 2200, claimed: false, icon: '🎁' },
+    { id: 'ny-wheel', type: 'nywheel', ny: true, name: 'Испытать зимнюю фортуну', desc: 'Крутани новогоднее колесо', target: 1, prog: 0, reward: 2600, claimed: false, icon: '❄' },
+    { id: 'ny-case', type: 'nycase', ny: true, name: 'Новогодний охотник', desc: 'Открой 3 кейса в новогодний сезон', target: 3, prog: 0, reward: 3000, claimed: false, icon: '🎄' },
   ];
 }
 /* добавляет новогодние задания в сезон и убирает их вне сезона */
@@ -1456,6 +1477,7 @@ function refreshDailyTasks(silent) {
     for (const d of nyTaskDefs()) s.tasks.push(Object.assign({}, d));
   }
   s.tasksDay = today;
+  s.taskAllDay = '';
   s.tasksLifetime = (s.tasksLifetime || 0) + 1;
   saveGame();
   if (!silent) toast('Новые задания!', 'Ежедневные задания обновились', 'gold');

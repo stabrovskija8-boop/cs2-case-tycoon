@@ -3810,6 +3810,16 @@ function showMiscDetail(id) {
    ========================================================= */
 const invUI = { tab: 'items', rarity: 'all', cat: 'all', sort: 'value', q: '', favOnly: false };
 
+/* базовая цена предмета для «продать всё»: без наценок/давления рынка и без комиссии */
+function basePriceOf(it, wear, st, phase, pat, flt) {
+  if (!it) return 0;
+  const we = G.data.wear.find(w => w.code === (wear || 'FT')) || G.data.wear[2];
+  let p = it.p * we.mult * (st ? 1.42 : 1);
+  if (window.GamePatterns) p *= window.GamePatterns.mult(it, wear, flt, pat, phase);
+  else if (phase) p *= phaseMult(phase);
+  return Math.max(1, Math.round(p));
+}
+
 /* продать все обычные скины по базовой цене (без комиссии рынка);
    избранные и предметы без рыночной цены (nm) не трогаем */
 function sellAllAtBase() {
@@ -3818,7 +3828,7 @@ function sellAllAtBase() {
   const skippedNm = invEntries().filter(e => e.it.nm).reduce((a, e) => a + e.count, 0);
   let total = 0, cnt = 0;
   for (const e of entries) {
-    const unit = priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
+    const unit = basePriceOf(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
     const n = e.count;
     if (!removeItem(e.k, n)) continue;
     total += unit * n;
@@ -3831,6 +3841,7 @@ function sellAllAtBase() {
     toast('Нечего продавать', skippedFav || skippedNm ? 'Избранные и предметы без цены не продаются' : 'Инвентарь пуст', 'bad');
     return;
   }
+  try { incTask('sellsum', total); } catch (err) {}
   addMoney(total);
   saveGame();
   try { if (window.GameAch) window.GameAch.sync(); } catch (err) {}
@@ -4000,7 +4011,7 @@ function renderInventory() {
     const list = invEntries().filter(e => !e.it.nm && !isFavKey(e.k));
     const cnt = list.reduce((a, e) => a + e.count, 0);
     if (!cnt) { toast('Нечего продавать', 'Избранные и предметы без цены не продаются', 'bad'); return; }
-    const total = list.reduce((a, e) => a + priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt) * e.count, 0);
+    const total = list.reduce((a, e) => a + basePriceOf(e.it, e.wear, e.st, e.phase, e.pat, e.flt) * e.count, 0);
     if (!confirm(`Продать всё по базовой цене?\n\nПредметов: ${cnt}\nСумма: ${fmtMoney(total)}\n\nИзбранные предметы и предметы без цены останутся в инвентаре.`)) return;
     sellAllAtBase();
   };
@@ -4758,12 +4769,22 @@ function upValue(e) {
 }
 const upSrcValue = () => upValue(upg.src);
 const upTgtValue = () => upValue(upg.tgt);
-const upChance = (a, b) => clamp((a / Math.max(1, b)) * 100, 0.5, 92);
-/* апгрейд имеет смысл только вверх по цене */
+/* шанс = отношение цен (без «пола»): дешёвый вход не может фармить дорогую цель */
+const upChance = (a, b) => clamp((a / Math.max(1, b)) * 100, 0, 92);
+const UP_MAX_MULT = 50;   // максимальная разница цен «цель / источник»
+/* апгрейд имеет смысл только вверх по цене и не дальше ×50 */
 const upReady = () => {
   const a = upSrcValue(), b = upTgtValue();
-  return !!(upg.src && upg.tgt && a > 0 && b > a);
+  return !!(upg.src && upg.tgt && a > 0 && b > a && b <= a * UP_MAX_MULT);
 };
+function upBlockReason() {
+  if (!upg.src || !upg.tgt) return '';
+  const a = upSrcValue(), b = upTgtValue();
+  if (a <= 0) return 'Нельзя оценить предмет';
+  if (b <= a) return 'Цель должна быть дороже';
+  if (b > a * UP_MAX_MULT) return `Слишком большая разница (макс. ×${UP_MAX_MULT})`;
+  return '';
+}
 
 /* ----- быстрый подбор цели по множителю (×2, ×5, …) -----
    Ищем в каталоге предмет, цена которого ближе всего к «свой предмет × множитель».
@@ -4775,7 +4796,7 @@ function upPickForMult(mult) {
   const want = srcVal * mult;
   const weigh = e => {
     const v = upValue(e);
-    if (v <= srcVal) return Infinity;
+    if (v <= srcVal || v > srcVal * UP_MAX_MULT) return Infinity;
     return Math.abs(Math.log(v / want));
   };
   const sortPool = arr => arr.slice().sort((a, b) => weigh(a) - weigh(b));
@@ -4813,7 +4834,7 @@ function upRecommended() {
   const pool = upCatalogEntries()
     .filter(e => {
       const v = upValue(e);
-      if (v <= srcVal) return false;
+      if (v <= srcVal || v > srcVal * UP_MAX_MULT) return false;
       if (upg.catf.cat !== 'all' && upCatOf(e) !== upg.catf.cat) return false;
       return true;
     })
@@ -4948,14 +4969,18 @@ function upInvEntries() {
   return out;
 }
 
-/* весь каталог: скины + наклейки + агенты + музыка */
+/* весь каталог: чистые скины из кейсов + наклейки (без ценовых аномалий) + агенты + музыка */
 function upCatalogEntries() {
   const w = upg.wear || 'FN';
-  const out = G.itemList.map(it => ({
+  const skins = (G.itemList || []).filter(it => it && G.itemCases && G.itemCases.has(it.id));
+  const out = skins.map(it => ({
     kind: 'skin', id: it.id, it,
     wear: w, st: false, phase: null,
   }));
-  for (const s of G.stickers) out.push({ kind: 'sticker', id: s.id, stk: s });
+  for (const s of G.stickers) {
+    if (!s || (s.p || 0) > 2000000) continue;   // Plopski и прочие аномалии — вне апгрейда
+    out.push({ kind: 'sticker', id: s.id, stk: s });
+  }
   for (const a of G.agents) out.push({ kind: 'agent', id: a.id, ag: a });
   for (const m of G.music) out.push({ kind: 'music', id: m.id, mu: m });
   return out;
@@ -5016,7 +5041,7 @@ function renderUpgrade() {
         </div>
         <div class="ug-result" id="ug-res"></div>
         <button class="btn uga-go" id="up-do" ${!ready || upg.busy ? 'disabled' : ''}>
-          ${upg.busy ? 'Крутим…' : !both ? 'Выбери предмет и цель' : !ready ? 'Цель должна быть дороже' : 'Улучшить'}
+          ${upg.busy ? 'Крутим…' : !both ? 'Выбери предмет и цель' : !ready ? (upBlockReason() || 'Цель должна быть дороже') : 'Улучшить'}
         </button>
       </div>
 
@@ -5032,7 +5057,7 @@ function renderUpgrade() {
       <div class="seg" id="up-wear">
         ${G.data.wear.map(w => `<button data-w="${w.code}" class="${upg.wear === w.code ? 'on' : ''}">${w.short}</button>`).join('')}
       </div>
-      <span class="hint">Износ цели — цены считаются по выбранному состоянию</span>
+      <span class="hint">Износ цели — цены считаются по выбранному состоянию · шаблон и float переходят от источника</span>
     </div>
 
     <div class="uga-cols">
@@ -5169,18 +5194,19 @@ function upPoolCard(e, isInv) {
     ? (upg.src && upKeyOf(upg.src) === selKey)
     : (upg.tgt && upKeyOf(upg.tgt) === selKey && (e.kind !== 'skin' || upg.tgt.wear === e.wear));
   const tooCheap = !isInv && upg.src && val <= upSrcValue();
-  const chance = (!isInv && upg.src && !tooCheap) ? upChance(upSrcValue(), val) : null;
+  const tooFar = !isInv && upg.src && !tooCheap && val > upSrcValue() * UP_MAX_MULT;
+  const chance = (!isInv && upg.src && !tooCheap && !tooFar) ? upChance(upSrcValue(), val) : null;
   const wearLine = e.kind === 'skin'
     ? `${wearOf(e.wear).short}${e.st ? ' ST' : ''}${e.phase ? ' · ' + e.phase : ''}`
     : m.sub;
-  return `<div class="uga-item ${sel ? 'sel' : ''} ${tooCheap ? 'cheap' : ''}" style="--c:${m.color}" data-uk="${encodeURIComponent(selKey)}" title="${m.name}">
+  return `<div class="uga-item ${sel ? 'sel' : ''} ${tooCheap || tooFar ? 'cheap' : ''}" style="--c:${m.color}" data-uk="${encodeURIComponent(selKey)}" title="${m.name}">
     <img src="${m.img}" alt="" decoding="async">
     <div class="w">${e.kind === 'skin' ? e.it.w : m.name}</div>
     <div class="s">${e.kind === 'skin' ? (e.it.s || '') : m.rar}</div>
     <div class="wear">${wearLine}${isInv ? ' ×' + e.count : ''}</div>
     ${isInv && e.kind === 'skin' && (e.pat != null || e.flt != null) ? `<div class="pat-line">${patBadge(e.it, e.wear, e.flt, e.pat, e.phase)}</div>` : ''}
     <div class="p">${fmt(val)} ₽</div>
-    ${chance != null ? `<div class="ch">${chance.toFixed(1)}%</div>` : tooCheap ? '<div class="ch dim">дешевле</div>' : ''}
+    ${chance != null ? `<div class="ch">${chance.toFixed(1)}%</div>` : tooCheap ? '<div class="ch dim">дешевле</div>' : tooFar ? `<div class="ch dim">×&gt;${UP_MAX_MULT}</div>` : ''}
   </div>`;
 }
 
@@ -5418,7 +5444,7 @@ function upGiveTgt(t, got) {
 
 function doUpgrade() {
   if (!upg.src || !upg.tgt || upg.busy) return;
-  if (!upReady()) { toast('Цель должна быть дороже', 'Апгрейд — это повышение ценности', 'bad'); return; }
+  if (!upReady()) { toast(upBlockReason() || 'Цель должна быть дороже', 'Апгрейд — это повышение ценности', 'bad'); return; }
   const s = upg.src, t = upg.tgt;
   const srcVal = upSrcValue(), tgtVal = upTgtValue();
   const chance = upChance(srcVal, tgtVal);
@@ -5437,9 +5463,14 @@ function doUpgrade() {
     let got = null;
     if (t.kind === 'skin') {
       const gp = window.GamePatterns;
-      got = gp
-        ? { pat: gp.rollTemplate(), phase: gp.rollPhase(t.it), flt: gp.rollFloat(t.it, t.wear) }
-        : { pat: null, phase: t.phase || null, flt: null };
+      const srcSkin = s.kind === 'skin';
+      /* шаблон и float источника сохраняются; фаза — только если цель Doppler и у источника была фаза */
+      const keepPhase = !!(gp && gp.familyOf(t.it) === 'doppler' && srcSkin && s.phase);
+      got = {
+        pat: srcSkin && s.pat != null ? s.pat : null,
+        flt: srcSkin && s.flt != null ? s.flt : null,
+        phase: keepPhase ? s.phase : '',   // '' — не роллить новую фазу в addItem
+      };
     }
     upGiveTgt(t, got);
     addXP(25);
@@ -5502,6 +5533,47 @@ function doUpgrade() {
    ========================================================= */
 const con = { sel: [], busy: false, last: null };
 
+/* ---- контракты: выход только из чистых предметов кейсов; износ — по среднему float входов ---- */
+const CON_K = 1.45;
+function conCleanPool(r) {
+  return (G.itemList || []).filter(it => it && it.r === r && G.itemCases && G.itemCases.has(it.id))
+    .sort((a, b) => (a.p || 0) - (b.p || 0));
+}
+function conWearByFloat(f) {
+  const fv = clamp(Number(f) || 0, 0, 1);
+  return fv < 0.07 ? 'FN' : fv < 0.15 ? 'MW' : fv < 0.38 ? 'FT' : fv < 0.45 ? 'WW' : 'BS';
+}
+function conFloatOf(e) {
+  if (e.flt != null && isFinite(Number(e.flt))) return +Number(e.flt);
+  /* старые предметы без float: берём середину диапазона износа */
+  const b = (window.GamePatterns && window.GamePatterns.WEAR_BOUNDS && window.GamePatterns.WEAR_BOUNDS[e.wear]) || [0.15, 0.38];
+  return (b[0] + b[1]) / 2;
+}
+function conWearMult(code) {
+  const w = (G.data.wear || []).find(x => x.code === code);
+  return w ? w.mult : 1;
+}
+function conCalc(sel, nextRar) {
+  const S = sel.reduce((a, e) => a + priceOfEx(e.it, e.wear, e.st, e.phase, e.pat, e.flt), 0);
+  const avgF = sel.length ? sel.reduce((a, e) => a + conFloatOf(e), 0) / sel.length : 0;
+  const outWear = conWearByFloat(avgF);
+  const all = conCleanPool(nextRar);
+  const fallback = all.length ? all : (G.itemList || []).filter(it => it && it.r === nextRar).sort((a, b) => (a.p || 0) - (b.p || 0));
+  /* float результата = средний float входов в пределах fmin/fmax предмета;
+     износ и множитель считаем уже от этого float, чтобы «узкие» износы не давали лишнюю ценность */
+  const cand = fallback.map(it => {
+    const fmin = it.fmin != null ? it.fmin : 0;
+    const fmax = it.fmax != null ? it.fmax : 1;
+    const flt = +clamp(avgF, fmin, fmax).toFixed(6);
+    const wear = conWearByFloat(flt);
+    return { it, mult: conWearMult(wear) };
+  });
+  /* в пул попадают предметы, чья цена в своём износе не выше K × суммы входов */
+  let pool = cand.filter(x => (x.it.p || 0) * x.mult * 1.03 <= CON_K * S).map(x => x.it);
+  if (!pool.length && fallback.length) pool = [fallback[0]];
+  return { pool, S, avgF, outWear };
+}
+
 function renderContracts() {
   const box = document.querySelector('#p-contracts');
   const entries = invEntries().filter(e => e.it.r !== 'extraordinary' && e.it.r !== 'consumer');
@@ -5517,7 +5589,7 @@ function renderContracts() {
         <div class="section-title"><h2>Слоты контракта</h2><span class="hint">5 скинов одной редкости</span></div>
         <div class="con-slots" id="con-slots"></div>
         <div style="font-size:11.5px;color:var(--muted);font-weight:600" id="con-hint">
-          ${sel.length ? `Выбрано ${sel.length} / 5 · ${rr.ru}` : 'Выбери 5 скинов одной редкости'}
+          ${sel.length ? `Выбрано ${sel.length} / 5 · ${rr.ru}` : 'Выбери 5 скинов одной редкости'} · износ результата — по среднему float входов
         </div>
       </div>
       <div class="con-result" id="con-result"></div>
@@ -5544,12 +5616,13 @@ function renderContracts() {
 
   const res = document.querySelector('#con-result');
   if (sel.length >= 5) {
-    const pool = G.itemList.filter(it => it.r === nextRar);
+    const cc = conCalc(sel, nextRar);
     res.innerHTML = `
       <div class="con-big-ic win">${ISVG('box')}</div>
       <div class="t">Готово к обмену</div>
       <div class="s">Получишь случайный скин редкости</div>
       <div class="rar-line" style="color:${rarityOf(nextRar).color};background:${rarityOf(nextRar).color}14">${rarityOf(nextRar).ru}</div>
+      <div class="muted" style="font-size:11px;margin-top:8px;line-height:1.5">Предметов в пуле: <b>${cc.pool.length}</b><br>Средний float входов: <b>${cc.avgF.toFixed(3)}</b> (≈ ${wearOf(cc.outWear).short})</div>
       <button class="btn primary full" id="con-do">Создать контракт</button>
     `;
     document.querySelector('#con-do').onclick = doContract;
@@ -5606,7 +5679,8 @@ function doContract() {
   const nextOrd = rarityOf(rarity).ord + 1;
   const nextRar = Object.keys(G.data.rarity).find(k => G.data.rarity[k].ord === nextOrd);
   if (!nextRar) { toast('Нельзя улучшить', '', 'bad'); return; }
-  const pool = G.itemList.filter(it => it.r === nextRar);
+  const cc = conCalc(con.sel, nextRar);
+  const pool = cc.pool;
   if (!pool.length) { toast('Нет предметов', '', 'bad'); return; }
 
   // предметы списываем сразу, чтобы нельзя было отправить контракт дважды
@@ -5615,12 +5689,15 @@ function doContract() {
   con.busy = true;
 
   const win = pick(pool);
-  const w = GameMarket.rollWearFor(win);
-  const st = !!win.st && Math.random() < 0.1;
   const gp = window.GamePatterns;
+  /* float и износ результата — от среднего float входов (в пределах fmin/fmax предмета) */
+  const fmin = win.fmin != null ? win.fmin : 0;
+  const fmax = win.fmax != null ? win.fmax : 1;
+  const flt = +clamp(cc.avgF, fmin, fmax).toFixed(6);
+  const w = { wear: conWearByFloat(flt) };
+  const st = !!win.st && Math.random() < 0.1;
   const pat = gp ? gp.rollTemplate() : null;
   const phase = gp ? gp.rollPhase(win) : null;
-  const flt = gp ? gp.rollFloat(win, w.wear) : null;
   const rr = rarityOf(nextRar);
 
   /* исход и награда фиксируются сразу, до анимации */
@@ -5679,61 +5756,62 @@ function doContract() {
    ФОРТУНА (КОЛЕСО)
    ========================================================= */
 const wheel = { spinning: false, rotation: 0 };
+const WHEEL_PAID_COST = 2500;
+const WHEEL_PAID_LIMIT = 3;   // платных спинов в день
 
-/* призы колеса: у каждого — настоящая картинка (скин / кейс) или монеты */
+/* сколько платных спинов осталось сегодня */
+function wheelPaidLeft() {
+  const wp = G.state.wheelPaid;
+  if (!wp || wp.day !== todayKey()) return WHEEL_PAID_LIMIT;
+  return Math.max(0, WHEEL_PAID_LIMIT - (wp.n || 0));
+}
+
+/* призы колеса: у каждого — настоящая картинка (скин / кейс) или монеты.
+   Скины и кейсы закреплены по id; случайный скин (если вдруг без id) берётся только из чистого пула кейсов. */
 function wheelPrizes() {
-  const cases = G.caseList.slice().filter(c => c.price <= 1200);
-  const byRar = r => G.itemList.filter(i => i.r === r).sort((a, b) => b.p - a.p);
-  const skinOf = (r, skip) => {
-    const list = byRar(r);
-    const it = list[Math.min(skip, list.length - 1)];
-    return it ? { img: itemImg(it), name: `${it.w} | ${it.s || ''}`, rarity: r } : null;
+  const money = (v, w) => ({ type: 'money', v, label: '+' + fmt(v), w, tone: 'money' });
+  const caseOf = (id, w) => {
+    const c = G.cases.get(id);
+    return c ? { type: 'case', caseId: c.id, img: `assets/img/${c.img}`, name: c.nru, label: 'Кейс', w, tone: 'item' } : null;
   };
-  const caseOf = (i) => {
-    const c = cases[Math.min(i, cases.length - 1)];
-    return { caseId: c.id, img: `assets/img/${c.img}`, name: c.nru };
+  const skinOf = (id, w) => {
+    const it = G.items.get(id);
+    return it ? { type: 'skin', itemId: id, rarity: it.r, img: itemImg(it), name: `${it.w} | ${it.s || ''}`, label: 'Скин', w, tone: 'item' } : null;
   };
-
-  const k1 = caseOf(1), k2 = caseOf(4), k3 = caseOf(7);
-  const s1 = skinOf('restricted', 3), s2 = skinOf('classified', 2), s3 = skinOf('covert', 1);
 
   /* зимняя фортуна: в новогодний сезон на колесе настоящие зимние скины CS2 */
   if (isNY()) {
-    const nySkin = (id, w) => {
-      const it = G.items.get(id);
-      return it ? { type: 'skin', itemId: id, rarity: it.r, img: itemImg(it), name: `${it.w} | ${it.s || ''}`, label: 'Скин', w, tone: 'item' } : null;
-    };
     const winter = [
-      { type: 'money', v: 1000, label: '+1 000', w: 15, tone: 'money' },
-      { type: 'case', caseId: k1.caseId, img: k1.img, name: k1.name, label: 'Кейс', w: 10, tone: 'item' },
-      nySkin('skin-2a4119de0db9', 16),   // Glock-18 | Winterized
-      { type: 'money', v: 5000, label: '+5 000', w: 8, tone: 'money' },
-      nySkin('skin-e027a11f0d46', 11),   // AK-47 | Wintergreen
-      { type: 'case', caseId: k2.caseId, img: k2.img, name: k2.name, label: 'Кейс', w: 9, tone: 'item' },
-      { type: 'money', v: 25000, label: '+25 000', w: 1, tone: 'money' },
-      nySkin('skin-2ee351c33f47', 8),    // P90 | Glacier Mesh
-      nySkin('skin-a5be0877a3d7', 5),    // AWP | Ice Coaled
-      { type: 'money', v: 2000, label: '+2 000', w: 9, tone: 'money' },
-      nySkin('skin-f10cd3871578', 4),    // AK-47 | Ice Coaled
-      nySkin('skin-c747da872a60', 1),    // Sport Gloves | Frosty
+      money(1000, 12),
+      caseOf('crate-4904', 9),             // Киловатт
+      skinOf('skin-2a4119de0db9', 14),     // Glock-18 | Winterized
+      money(5000, 10),
+      skinOf('skin-e027a11f0d46', 9),      // AK-47 | Wintergreen
+      caseOf('crate-4669', 8),             // CS20
+      money(25000, 3),
+      skinOf('skin-2ee351c33f47', 10),     // P90 | Glacier Mesh
+      skinOf('skin-a5be0877a3d7', 7),      // AWP | Ice Coaled
+      money(2000, 8),
+      skinOf('skin-f10cd3871578', 6),      // AK-47 | Ice Coaled
+      skinOf('skin-c747da872a60', 3),      // Sport Gloves | Frosty
     ].filter(Boolean);
     if (winter.length === 12) return winter;
   }
 
   return [
-    { type: 'money', v: 1000, label: '+1 000', w: 18, tone: 'money' },
-    { type: 'case', caseId: k1.caseId, img: k1.img, name: k1.name, label: 'Кейс', w: 12, tone: 'item' },
-    { type: 'money', v: 5000, label: '+5 000', w: 8, tone: 'money' },
-    { type: 'skin', rarity: s1.rarity, img: s1.img, name: s1.name, label: 'Скин', w: 20, tone: 'item' },
-    { type: 'money', v: 500, label: '+500', w: 14, tone: 'money' },
-    { type: 'case', caseId: k2.caseId, img: k2.img, name: k2.name, label: 'Кейс', w: 11, tone: 'item' },
-    { type: 'money', v: 25000, label: '+25 000', w: 1, tone: 'money' },
-    { type: 'skin', rarity: s2.rarity, img: s2.img, name: s2.name, label: 'Скин', w: 5, tone: 'item' },
-    { type: 'case', caseId: k3.caseId, img: k3.img, name: k3.name, label: 'Кейс', w: 7, tone: 'item' },
-    { type: 'money', v: 2000, label: '+2 000', w: 12, tone: 'money' },
-    { type: 'skin', rarity: s3.rarity, img: s3.img, name: s3.name, label: 'Скин', w: 1, tone: 'item' },
-    { type: 'money', v: 10000, label: '+10 000', w: 4, tone: 'money' },
-  ];
+    money(500, 17),
+    caseOf('crate-4904', 11),              // Киловатт
+    money(1000, 13),
+    skinOf('skin-9180ab4b5f86', 10),       // USP-S | Guardian (Restricted)
+    money(2000, 10),
+    caseOf('crate-4669', 8),               // CS20
+    money(5000, 8),
+    skinOf('skin-8190f382bffd', 5),        // USP-S | Monster Mashup (Classified)
+    money(15000, 5),
+    caseOf('crate-4288', 4),               // Кейс с перчатками
+    skinOf('skin-7127818b09a6', 1),        // Glock-18 | Neo-Noir (Covert)
+    money(25000, 1),
+  ].filter(Boolean);
 }
 
 function renderWheel() {
@@ -5741,7 +5819,9 @@ function renderWheel() {
   const prizes = wheelPrizes();
   const nextFree = G.state.lastWheel + 86400000;
   const free = Date.now() >= nextFree;
-  const paidCost = 2500;
+  const paidCost = WHEEL_PAID_COST;
+  const paidLeft = wheelPaidLeft();
+  const canPaid = paidLeft > 0;
   const totalW = prizes.reduce((a, x) => a + (x.w || 1), 0);
 
   const ny = isNY();
@@ -5765,9 +5845,9 @@ function renderWheel() {
           </div>
           <div class="wheel-dots"></div>
         </div>
-        <button class="spin-btn" id="spin-btn" ${wheel.spinning ? 'disabled' : ''}>
+        <button class="spin-btn" id="spin-btn" ${wheel.spinning || (!free && !canPaid) ? 'disabled' : ''}>
           <svg viewBox="0 0 24 24"><path d="M12 4V2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8z"/></svg>
-          ${wheel.spinning ? 'Крутится…' : free ? 'Крутить бесплатно' : `Крутить колесо · ${fmtMoney(paidCost)}`}
+          ${wheel.spinning ? 'Крутится…' : free ? 'Крутить бесплатно' : canPaid ? `Крутить колесо · ${fmtMoney(paidCost)} · ${paidLeft}/${WHEEL_PAID_LIMIT}` : 'Платные спины на сегодня закончились'}
         </button>
       </div>
 
@@ -5776,8 +5856,9 @@ function renderWheel() {
           <span class="tc-ic">${ISVG('gift')}</span>
           <div>
             <div class="l">Доступно <b>1 раз в сутки!</b></div>
-            <div class="l2">Следующий спин через:</div>
+            <div class="l2">Следующий бесплатный спин через:</div>
             <div class="v" id="wheel-timer">--:--:--</div>
+            <div class="l2" style="margin-top:6px">Платные спины сегодня: <b>${paidLeft} / ${WHEEL_PAID_LIMIT}</b></div>
           </div>
         </div>
 
@@ -5955,7 +6036,16 @@ function updateWheelTimer() {
 function spinWheel(prizes, free, cost) {
   if (wheel.spinning) return;
   if (!free) {
+    if (wheelPaidLeft() <= 0) {
+      toast('Платные спины на сегодня закончились', `Лимит — ${WHEEL_PAID_LIMIT} платных спина в день`, 'bad');
+      return;
+    }
     if (!spendMoney(cost)) return;
+    const today = todayKey();
+    const wp = (G.state.wheelPaid && G.state.wheelPaid.day === today) ? G.state.wheelPaid : { day: today, n: 0 };
+    wp.day = today;
+    wp.n = (wp.n || 0) + 1;
+    G.state.wheelPaid = wp;
   } else {
     G.state.lastWheel = Date.now();
   }
@@ -6016,7 +6106,9 @@ function applyWheelPrize(p) {
     img = `assets/img/${c.img}`;
     value = c.price + (caseNeedsKey(c) ? c.keyPrice : 0);
   } else if (p.type === 'skin') {
-    const pool = G.itemList.filter(i => i.r === p.rarity);
+    const allRar = (G.itemList || []).filter(i => i.r === p.rarity);
+    const clean = allRar.filter(i => G.itemCases && G.itemCases.has(i.id));
+    const pool = clean.length ? clean : allRar;
     const it = p.itemId ? G.items.get(p.itemId) : pick(pool);
     if (!it) return;
     const w = GameMarket.rollWearFor(it);
@@ -6051,11 +6143,16 @@ function applyWheelPrize(p) {
 /* =========================================================
    ЗАДАНИЯ
    ========================================================= */
+const TASK_ALL_BONUS = 7500;
+const TASK_ALL_CASE = 'crate-4001';   // фиксированный топовый кейс (не зависит от сортировки по цене)
+
 function renderTasks() {
   const box = document.querySelector('#p-tasks');
   const tasks = G.state.tasks;
   const done = tasks.filter(t => t.prog >= t.target).length;
   const allDone = done === tasks.length;
+  const allClaimed = G.state.taskAllDay === todayKey();
+  const allCase = G.cases.get(TASK_ALL_CASE) || G.caseList[G.caseList.length - 1];
 
   box.innerHTML = `
     <div class="tasks-grid">
@@ -6085,12 +6182,12 @@ function renderTasks() {
       </div>
       <div class="daily-card">
         <div class="muted" style="font-size:10.5px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase">Награда за всё</div>
-        <img src="assets/img/${(G.caseList[G.caseList.length - 1]).img}" alt="">
-        <h4>${G.caseList[G.caseList.length - 1].nru}</h4>
-        <div class="sub">Выполни все задания и получи топовый кейс</div>
+        <img src="assets/img/${allCase.img}" alt="">
+        <h4>${allCase.nru}</h4>
+        <div class="sub">Выполни все задания и получи ${allCase.nru} и ${fmt(TASK_ALL_BONUS)} ₽</div>
         <div class="daily-bar"><i style="width:${(done / tasks.length) * 100}%"></i></div>
         <div class="daily-cnt">${done} / ${tasks.length}</div>
-        <button class="btn ${allDone ? 'primary' : 'ghost'} full" style="margin-top:14px" id="task-all" ${!allDone ? 'disabled' : ''}>Забрать награду</button>
+        <button class="btn ${allDone && !allClaimed ? 'primary' : 'ghost'} full" style="margin-top:14px" id="task-all" ${!allDone || allClaimed ? 'disabled' : ''}>${allClaimed ? 'Получено сегодня' : 'Забрать награду'}</button>
       </div>
     </div>
   `;
@@ -6112,17 +6209,18 @@ function renderTasks() {
 
   const allBtn = document.querySelector('#task-all');
   if (allBtn) allBtn.onclick = () => {
+    const today = todayKey();
     if (G.state.tasks.some(t => t.prog < t.target)) return;
-    if (allBtn.dataset.done) return;
-    allBtn.dataset.done = '1';
-    const c = G.caseList[G.caseList.length - 1];
+    if (G.state.taskAllDay === today) return;   // бонус за все задания — один раз в день
+    G.state.taskAllDay = today;
+    const c = allCase;
     G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 1;
     if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 1;
-    addMoney(10000);
+    addMoney(TASK_ALL_BONUS);
     saveGame();
     renderTasks();
     updateNavBadges(); updateHeaderStats();
-    toast('Все задания выполнены!', `${c.nru} + 10 000 ₽`, 'gold');
+    toast('Все задания выполнены!', `${c.nru} + ${fmt(TASK_ALL_BONUS)} ₽`, 'gold');
   };
 }
 
@@ -6135,7 +6233,7 @@ function renderTasks() {
 /* уровни пасса: XP пасса = уровень игрока × 100 + очки за задания */
 const BP_TIERS = 140;
 const BP_FREE_TIERS = 30;
-const BP_PREMIUM_PRICE = 499000;
+const BP_PREMIUM_PRICE = 549000;
 const BP_XP_PER_TIER = 1000;
 
 /* награды: бесплатный трек (только 30 уровней) и Gold-трек (140 уровней).
@@ -6158,8 +6256,9 @@ function bpMiscMap() {
 function bpRewardPlan() {
   if (bpPlanCache) return bpPlanCache;
   const plan = [];
-  /* новогодние скины не участвуют в обычных пулах: они выдаются только в адвенте и на особых уровнях БП */
-  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0 && !it.ny);
+  /* новогодние скины не участвуют в обычных пулах: они выдаются только в адвенте и на особых уровнях БП.
+     В награды берём только «чистые» предметы, которые реально есть в кейсах (без сирот и дублей). */
+  const list = (G.itemList || []).filter(it => it && it.id && (it.p || 0) > 0 && !it.ny && G.itemCases && G.itemCases.has(it.id));
   const weapons = list.filter(it => it.c === 'weapon').slice().sort((a, b) => a.p - b.p);
   const knives = list.filter(it => it.c === 'knife').slice().sort((a, b) => a.p - b.p);
   const gloves = list.filter(it => it.c === 'gloves').slice().sort((a, b) => a.p - b.p);
@@ -6715,10 +6814,13 @@ function nyClaimAllAdvent() {
   return n;
 }
 
-/* сколько уровней пасса открыто: уровень игрока + бонус за задания и достижения */
+/* сколько уровней пасса открыто: уровень игрока + бонус за задания и достижения.
+   Выполненные задания считаем накопительно (stats.tasksDone), а не только за сегодня:
+   после ежедневного сброса заданий уровень пасса не должен падать. */
 function bpProgress() {
   const s = G.state;
-  const tasksDone = (s.tasks || []).filter(t => t.claimed).length;
+  const claimedNow = (s.tasks || []).filter(t => t.claimed).length;
+  const tasksDone = Math.max(s.stats.tasksDone || 0, claimedNow);
   const ach = Object.keys(s.achievements || {}).length;
   const xp = (s.level - 1) + tasksDone * 0.6 + ach * 0.15;
   const tier = clamp(Math.floor(xp) + 1, 1, BP_TIERS);
@@ -6821,12 +6923,12 @@ function bpGive(reward) {
       return '+' + fmtMoney(v);
     }
     if (roll < 0.40) {
-      const covert = (G.itemList || []).filter(it => it && it.c === 'weapon' && it.r === 'covert' && (it.p || 0) > 0 && !it.ny);
+      const covert = (G.itemList || []).filter(it => it && it.c === 'weapon' && it.r === 'covert' && (it.p || 0) > 0 && !it.ny && G.itemCases && G.itemCases.has(it.id));
       const it = covert[(Math.random() * covert.length) | 0];
       if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
     }
     if (roll < 0.54) {
-      const kn = (G.itemList || []).filter(it => it && (it.c === 'knife' || it.c === 'gloves') && (it.p || 0) > 0 && !it.ny);
+      const kn = (G.itemList || []).filter(it => it && (it.c === 'knife' || it.c === 'gloves') && (it.p || 0) > 0 && !it.ny && G.itemCases && G.itemCases.has(it.id));
       const it = kn[(Math.random() * kn.length) | 0];
       if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
     }
@@ -6841,7 +6943,10 @@ function bpGive(reward) {
       if (m) { s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1; return 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 30); }
     }
     if (roll < 0.88) {
-      const stAll = (G.stickers || []).filter(x => x && x.id && (x.p || 0) > 0).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.stickers || []).length * 0.1)));
+      /* топ-10% наклеек, но без ценовых аномалий (Plopski за 25,7 млн — вне пула) */
+      const stBase = (G.stickers || []).filter(x => x && x.id && (x.p || 0) > 0 && (x.p || 0) <= 2000000).slice().sort((a, b) => (b.p || 0) - (a.p || 0));
+      const topN = Math.min(stBase.length, Math.max(1, Math.ceil((G.stickers || []).length * 0.1)));
+      const stAll = stBase.slice(0, topN);
       const st = stAll[(Math.random() * stAll.length) | 0];
       if (st) { addSticker(st.id, 1); return 'Наклейка · ' + String(st.n || '').replace(/^Sticker \| /, '').slice(0, 34); }
     }
