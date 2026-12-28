@@ -7390,8 +7390,8 @@ function pfAvaView(pf, name) {
   const A = ACH();
   const p = pf || {};
   if (p.av === 'a-custom' && p.avImg) return { bg: '#0d1117', html: `<img src="${escRating(p.avImg)}" alt="">` };
-  if (A && p.av) {
-    const av = A.avaOf(p.av);
+  if (A) {
+    const av = A.avaOf(p.av || '');
     if (av && (av.img || av.icon)) return { bg: av.bg || '#1a2230', html: avaIcon(av) };
   }
   const h = avatarHue(name || 'И');
@@ -7486,7 +7486,7 @@ function openPlayerProfile(id, entry) {
       <div class="player-hero-glow"></div>
       <div class="player-ava" style="background:${av.bg};box-shadow:${frame.css || '0 12px 30px rgba(0,0,0,.5)'}">${av.html}</div>
       <div class="player-hero-info">
-        <div class="player-name">${escRating(name)} <span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}${eFlags.admin ? ' <span class="rt-special-tag admin">админ · вне рейтинга</span>' : eFlags.test ? ' <span class="rt-special-tag test">тест</span>' : ''}</div>
+        <div class="player-name">${escRating(name)} <span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}${eFlags.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : eFlags.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
         ${rk ? `<div class="pf-rank" style="--c:${rk.color}"><span class="pf-rank-ic">${rankGlyph(rk, 'sm')}</span><b>${escRating(rk.name)}</b></div>` : ''}
         <div class="player-sub">Уровень ${Math.max(1, Math.round(Number(e.level) || 1))} · открыто ${fmt(Math.max(0, Number(e.opened) || 0))} кейсов${rankPos ? ` · #${rankPos} в рейтинге` : ''}</div>
         <div class="pf-hero-medals">
@@ -7636,7 +7636,7 @@ function renderRating() {
           <div class="rt-rank">${e.place || '—'}</div>
           <div class="rt-player">
             ${pfRowAvaHtml(e, rowName, isMe, 'rt-av')}
-            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}${e.admin ? ' <span class="rt-special-tag admin">админ · вне рейтинга</span>' : e.test ? ' <span class="rt-special-tag test">тест</span>' : ''}</div>
+            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}${e.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : e.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
             <div class="rt-id">${escRating(e.id)}</div>
           </div>
           <div class="rt-val">${fmtMoney(e.wealth)}</div>
@@ -7786,7 +7786,7 @@ function renderTops() {
           <div class="tr-rank">${r.place || '—'}</div>
           <div class="tr-player">
             ${pfRowAvaHtml({ id: r.id, pf: r.pf || {} }, r.n, !!r.me, 'tr-av')}
-            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.admin ? ' <span class="rt-special-tag admin">админ · вне рейтинга</span>' : r.test ? ' <span class="rt-special-tag test">тест</span>' : ''}</div>
+            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : r.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
             <div class="tr-lvl">${sub}</div>
           </div>
           <div class="tr-val">${unitOf(kind)(val)}</div>
@@ -9372,6 +9372,22 @@ function applyAdminCommand(cmd) {
     if (adminHasDevFns() && !adminIsDev()) { try { setTimeout(() => { ensureDevDelegation(true); }, 50); } catch (e) {} }
     return { ok: true, msg: 'Доступ выдан: ' + ACCESS_MODE_LABELS[mode] };
   }
+  if (op === 'id') {
+    const nid = String(d.newId || '').replace(/\D/g, '').slice(0, 6);
+    if (!/^\d{6}$/.test(nid)) return { skip: true };
+    const oldId = String(s.playerId || '');
+    if (nid === oldId) return { ok: true, msg: 'ID не изменился: ' + nid };
+    s.playerId = nid;
+    const O = window.GameOnline;
+    if (O) {
+      try {
+        const c = O.readCache();
+        O.writeCache((c.entries || []).filter(e => e && e.id !== oldId), c.at || Date.now());
+      } catch (e) {}
+    }
+    try { adminCmdLastTry = 0; } catch (e) {}
+    return { ok: true, msg: 'ID изменён: ' + oldId + ' → ' + nid };
+  }
   return { skip: true };
 }
 
@@ -9442,6 +9458,7 @@ function devCmdText(c) {
     const label = ACCESS_MODE_LABELS[String(d.mode || 'admin')] || 'Простая админка';
     return 'Выдать доступ: ' + label;
   }
+  if (op === 'id') return 'Сменить ID: ' + String(c.to || d.to || '') + ' → ' + String(d.newId || '');
   return String(op || 'Команда');
 }
 
@@ -10619,6 +10636,14 @@ function devCtlHtml(p) {
         <div class="dev-ctl-note">«Забрать» списывает сумму (не больше баланса), «Установить» ставит точный баланс.</div>
       </div>
       <div class="dev-ctl-box">
+        <div class="dev-ctl-t">ID игрока <span>сейчас ${id}</span></div>
+        <div class="admin-row">
+          <input class="admin-input" type="text" inputmode="numeric" maxlength="6" placeholder="Новый ID — 6 цифр" data-ctl-newid autocomplete="off" spellcheck="false">
+          <button class="btn primary small" data-cmd-id>Сменить ID</button>
+        </div>
+        <div class="dev-ctl-note">Новый ID из 6 цифр. Применится, когда игра игрока выйдет на связь (если это ты — сразу). Старый ID в рейтинге заменится новым.</div>
+      </div>
+      <div class="dev-ctl-box">
         <div class="dev-ctl-t">Шансы и удача <span>вес 0–100, пусто = не менять</span></div>
         <div class="dev-ch-grid">${ch}
           <label class="dev-ch luck"><span><i style="background:#4ade80"></i>Удача, %</span>
@@ -10916,6 +10941,19 @@ function renderDevPlayersList() {
         run(b, 'money', { mode: 'set', amount }, 'Установить баланс ' + fmtMoney(amount));
       }
     });
+
+    const idIn = panel.querySelector('[data-ctl-newid]');
+    const idBtn = panel.querySelector('[data-cmd-id]');
+    if (idBtn) idBtn.onclick = () => {
+      const v = String(idIn && idIn.value || '').replace(/\D/g, '').slice(0, 6);
+      if (idIn) idIn.value = v;
+      if (!/^\d{6}$/.test(v)) { toast('Неверный ID', 'Нужен номер из 6 цифр, например 000001', 'bad'); if (idIn) idIn.focus(); return; }
+      if (v === pid) { toast('ID не изменился', 'У игрока уже ' + v, 'info'); return; }
+      const busy = (devUI.players || []).some(x => x && x.id === v && x.id !== pid);
+      if (busy && !confirm('ID ' + v + ' уже есть у другого игрока в списке. Всё равно сменить ID ' + pid + ' → ' + v + '?')) return;
+      if (!confirm('Сменить ID игроку ' + pid + ' на ' + v + '?\n\nКоманда применится, когда его игра выйдет на связь (если это ты — сразу).')) return;
+      run(idBtn, 'id', { newId: v }, 'Сменить ID: ' + pid + ' → ' + v);
+    };
 
     const readChances = () => {
       const chances = {};

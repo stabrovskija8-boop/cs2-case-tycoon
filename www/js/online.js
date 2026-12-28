@@ -1074,7 +1074,7 @@ window.GameOnline = (() => {
       const op = String(data.op || '');
       if (!CMD_RE.test(id) || d !== D_CMD + id) continue;
       if (!ID_RE.test(to)) continue;
-      if (op !== 'money' && op !== 'item' && op !== 'chances' && op !== 'block' && op !== 'access') continue;
+      if (op !== 'money' && op !== 'item' && op !== 'chances' && op !== 'block' && op !== 'access' && op !== 'id') continue;
       const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
       const prev = out.get(id);
       if (!prev || at >= prev.at) out.set(id, { id, to, op, at, data, ev });
@@ -1085,7 +1085,7 @@ window.GameOnline = (() => {
   function readCmdsCache() {
     try {
       const c = JSON.parse(lsGet(K_CMDS, 'null'));
-      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && (x.op === 'money' || x.op === 'item' || x.op === 'chances' || x.op === 'block' || x.op === 'access'));
+      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && (x.op === 'money' || x.op === 'item' || x.op === 'chances' || x.op === 'block' || x.op === 'access' || x.op === 'id'));
     } catch (e) {}
     return [];
   }
@@ -1176,6 +1176,11 @@ window.GameOnline = (() => {
         body.once = mode === 'dev_once';
         if (payload.pub && /^[0-9a-f]{64}$/.test(String(payload.pub))) body.pub = String(payload.pub);
       }
+    } else if (op === 'id') {
+      const newId = String(payload.newId || '').replace(/\D/g, '');
+      if (!ID_RE.test(newId)) return { ok: false, error: 'Новый ID — 6 цифр' };
+      if (newId === toId) return { ok: false, error: 'Новый ID совпадает с текущим' };
+      body.newId = newId;
     } else {
       return { ok: false, error: 'Неизвестная команда' };
     }
