@@ -259,6 +259,7 @@ function processOrders() {
       m.pressure = clamp((m.pressure || 0) - MARKET.IMPACT_SELL * 2.1, -0.45, 1.4);
       m.mult = clamp(m.mult * (1 - 0.0018), 0.55, 2.2);
       incTask('sell', 1);
+      try { incTask('sellsum', o.price); } catch (e) {}
       toast('Лот продан', `${it.w}${it.s ? ' | ' + it.s : ''} · +${fmtMoney(o.price)}`, 'good');
     } else {
       addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt);
@@ -345,6 +346,7 @@ function doSell(id, wear, st, phase, count = 1, price = 0, pat, flt) {
   G.state.stats.sold = (G.state.stats.sold || 0) + count;
   if (unit > (G.state.stats.bestSell || 0)) G.state.stats.bestSell = unit;
   incTask('sell', count);
+  try { incTask('sellsum', total); } catch (e) {}
   saveGame();
   toast(`Продано ×${count}`, `${it.w} | ${it.s} · +${fmtMoney(total)}`, 'good');
   return true;
