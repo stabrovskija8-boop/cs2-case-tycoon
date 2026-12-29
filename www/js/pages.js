@@ -9483,7 +9483,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7.5 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.5${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.6 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.6${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -10167,6 +10167,43 @@ function applyAdminCommand(cmd) {
     if (adminHasDevFns() && !adminIsDev()) { try { setTimeout(() => { ensureDevDelegation(true); }, 50); } catch (e) {} }
     return { ok: true, msg: 'Доступ выдан: ' + ACCESS_MODE_LABELS[mode] };
   }
+  if (op === 'prime') {
+    const tier = Math.max(0, Math.min(2, Math.round(Number(d.tier) || 0)));
+    const cur = primeTier();
+    if (tier === cur) {
+      return { ok: true, msg: tier ? 'Статус уже активен: ' + (tier === 2 ? 'PRIME ELITE' : 'PRIME') : 'Статус Prime уже снят' };
+    }
+    if (tier === 1 && cur === 2) return { ok: true, msg: 'У игрока уже PRIME ELITE' };
+    const p = s.profile || (s.profile = {});
+    const A = window.GameAch || {};
+    if (tier === 0) {
+      /* снимаем статус и всё, что он открывал: медали, Prime-задания, косметику */
+      s.prime = { tier: 0, since: 0 };
+      if (s.medals && typeof s.medals === 'object') { delete s.medals['m-prime']; delete s.medals['m-prime-elite']; }
+      if (Array.isArray(p.medals)) p.medals = p.medals.filter(id => id !== 'm-prime' && id !== 'm-prime-elite');
+      const wallDef = (A.walls || []).find(w => w && w.id === p.wall);
+      if (wallDef && wallDef.prime) p.wall = (window.WALL_DATA && window.WALL_DATA[0]) ? window.WALL_DATA[0].id : 'w-cs2-hero';
+      const frameDef = (A.frames || []).find(f => f && f.id === p.frame);
+      if (frameDef && frameDef.prime) p.frame = 'f-none';
+      if (s.primeWheel && typeof s.primeWheel === 'object') { s.primeWheel.week = ''; s.primeWheel.used = 0; }
+      if (s.primeOffer && typeof s.primeOffer === 'object') s.primeOffer.never = false;
+      try { ensurePrimeTasks(true); } catch (e) {}
+      try { if (window.GameAch) window.GameAch.sync(true); } catch (e) {}
+      try { const O = window.GameOnline; if (O && O.schedulePublish) O.schedulePublish(true); } catch (e) {}
+      return { ok: true, msg: 'Статус Prime снят' };
+    }
+    /* выдаём статус бесплатно (как покупка, но без списания денег) */
+    const first = cur === 0;
+    s.prime = { tier, since: first ? Date.now() : ((s.prime && s.prime.since) || Date.now()) };
+    if (s.primeOffer && typeof s.primeOffer === 'object') s.primeOffer.never = true;
+    try { ensurePrimeTasks(true); } catch (e) {}
+    if (!s.medals || typeof s.medals !== 'object') s.medals = {};
+    if (tier >= 1) s.medals['m-prime'] = 1;
+    if (tier >= 2) s.medals['m-prime-elite'] = 1;
+    try { if (window.GameAch) window.GameAch.sync(true); } catch (e) {}
+    try { const O = window.GameOnline; if (O && O.schedulePublish) O.schedulePublish(true); } catch (e) {}
+    return { ok: true, msg: 'Выдан статус: ' + (tier === 2 ? 'PRIME ELITE' : 'PRIME') };
+  }
   if (op === 'id') {
     const nid = String(d.newId || '').replace(/\D/g, '').slice(0, 6);
     if (!/^\d{6}$/.test(nid)) return { skip: true };
@@ -10361,7 +10398,7 @@ async function syncAdminCommands(force) {
   try {
     if (currentPage === 'admin') renderAdmin();
     else if ((currentPage === 'home' || currentPage === 'inventory' || currentPage === 'profile' ||
-      currentPage === 'rating' || currentPage === 'tops') && PAGE_RENDERERS[currentPage]) {
+      currentPage === 'rating' || currentPage === 'tops' || currentPage === 'tasks') && PAGE_RENDERERS[currentPage]) {
       PAGE_RENDERERS[currentPage]();
     }
   } catch (e) {}
@@ -10399,6 +10436,11 @@ function devCmdText(c) {
     if (d.revoke) return 'Забрать доступ администратора';
     const label = ACCESS_MODE_LABELS[String(d.mode || 'admin')] || 'Простая админка';
     return 'Выдать доступ: ' + label;
+  }
+  if (op === 'prime') {
+    const tier = Math.max(0, Math.min(2, Math.round(Number(d.tier) || 0)));
+    if (!tier) return 'Снять статус Prime / Prime Elite';
+    return 'Выдать статус: ' + (tier === 2 ? 'PRIME ELITE' : 'PRIME');
   }
   if (op === 'id') return 'Сменить ID: ' + String(c.to || d.to || '') + ' → ' + String(d.newId || '');
   if (op === 'profile') {
@@ -10581,7 +10623,7 @@ function adminDevPlayersCardHtml() {
       <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
       <div class="set-card dev-card" id="dev-players-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки, деньги, предметы и шансы <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» сразу выдаёт доступ по ID выбранного в блоке выше типа, «Забрать доступ» — отзывает. Клик по имени или аватару открывает профиль игрока.</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, выдать статус Prime / Prime Elite, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» сразу выдаёт доступ по ID выбранного в блоке выше типа, «Забрать доступ» — отзывает. Клик по имени или аватару открывает профиль игрока.</p>
         <div class="admin-row" style="margin-bottom:8px">
           <button class="btn ghost" id="dev-pl-refresh">Обновить список</button>
           <span class="muted adm-mini" id="dev-pl-status"></span>
@@ -11600,8 +11642,19 @@ function devCtlHtml(p) {
       <input class="admin-input" type="number" min="0" max="100" step="0.1" placeholder="${base}" data-ctl-ch="${r}"></label>`;
   }).join('');
   const picked = st.itemId && G.items.get(st.itemId);
+  const curTier = primeTierOfPf(p.pf || {});
+  const primeNow = curTier === 2 ? 'PRIME ELITE' : curTier === 1 ? 'PRIME' : 'нет статуса';
   return `<div class="dev-ctl" id="dev-ctl-${id}">
     <div class="dev-ctl-grid">
+      <div class="dev-ctl-box dev-ctl-prime">
+        <div class="dev-ctl-t">Prime / Prime Elite <span>сейчас: ${primeNow}</span></div>
+        <div class="dev-ctl-btns">
+          <button class="btn green small" data-cmd-prime="1" ${curTier >= 1 ? 'disabled' : ''}>Выдать Prime</button>
+          <button class="btn green small" data-cmd-prime="2" ${curTier >= 2 ? 'disabled' : ''}>Выдать Prime Elite</button>
+          <button class="btn red small" data-cmd-prime="0" ${curTier === 0 ? 'disabled' : ''}>Забрать статус</button>
+        </div>
+        <div class="dev-ctl-note">Статус выдаётся бесплатно, как покупка: открывает бонусы, Prime-задания, косметику и медали. «Забрать статус» снимает его вместе с Prime-косметикой и заданиями.</div>
+      </div>
       <div class="dev-ctl-box">
         <div class="dev-ctl-t">Деньги <span>сейчас ${fmtMoney(p.wealth || 0)}</span></div>
         <div class="admin-row">
@@ -11868,7 +11921,7 @@ function renderDevPlayersList() {
         <div class="dev-player-rank">${i + 1}</div>
         ${pfRowAvaHtml({ id: p.id, pf: p.pf || {} }, p.name || 'Игрок', mine, 'dev-player-ava has-prof')}
         <div class="dev-player-main has-prof" data-prof-id="${adminEsc(p.id)}" title="Открыть профиль">
-          <b>${adminEsc(p.name || 'Игрок')}${mine ? ' <em>это ты</em>' : ''}${blocked ? ' <span class="dev-st revoked">заблокирован</span>' : ''}${acc ? ` <span class="dev-st acc">${adminEsc(ACCESS_MODE_LABELS[acc.mode] || 'Доступ')}</span>` : ''}</b>
+          <b>${adminEsc(p.name || 'Игрок')}${primeBadgeHtml(primeTierOfPf(p.pf || {}))}${mine ? ' <em>это ты</em>' : ''}${blocked ? ' <span class="dev-st revoked">заблокирован</span>' : ''}${acc ? ` <span class="dev-st acc">${adminEsc(ACCESS_MODE_LABELS[acc.mode] || 'Доступ')}</span>` : ''}</b>
           <span class="dev-player-id">ID ${adminEsc(p.id)} · ур. ${Math.max(1, Math.round(Number(p.level) || 1))} · открыто ${fmt(Math.max(0, Math.round(Number(p.opened) || 0)))}</span>
           <span class="dev-player-money">${fmtMoney(p.wealth || 0)} <em>· ${fmt(invN)} предм. · ${fmtMoney(invV)}</em></span>
         </div>
@@ -12003,6 +12056,12 @@ function renderDevPlayersList() {
       return isFinite(v) ? v : NaN;
     };
 
+    panel.querySelectorAll('[data-cmd-prime]').forEach(b => b.onclick = () => {
+      const tier = Math.max(0, Math.min(2, Number(b.dataset.cmdPrime) || 0));
+      const label = tier === 0 ? 'Снять статус Prime' : 'Выдать статус ' + (tier === 2 ? 'PRIME ELITE' : 'PRIME');
+      if (tier === 0 && !confirm('Снять статус Prime / Prime Elite у игрока ID ' + pid + '?\n\nВместе со статусом пропадут Prime-задания, бонусы, косметика и медали Prime.')) return;
+      run(b, 'prime', { tier }, label);
+    });
     panel.querySelectorAll('[data-cmd-money]').forEach(b => b.onclick = () => {
       const mode = b.dataset.cmdMoney;
       const v = readNum(moneyIn);
@@ -12503,7 +12562,7 @@ function adminTourSteps() {
   if (dev) steps.push(
     { sel: '#dev-codes-card', title: 'Доступы и коды', text: 'Выбери ID игрока и нажми <b>«Выдать»</b> — доступ придёт сразу, без кода: простая админка, админка + Dev, Dev на один раз или только Dev-функции. <b>«Забрать»</b> отзывает доступ. Код <b>xxxx-xxxx</b> тоже работает и открывает доступ выбранного типа.' },
     { sel: '#dev-promo-card', title: 'Промокоды', text: 'Создавай промокоды с наградами (деньги, Gold Pass, предмет, кейсы и другое). Выбери, кому выдать: <b>одному</b> игроку, <b>нескольким</b> сразу или <b>всем</b>. Для общего кода выбери «одноразовый» или «многоразовый» и число активаций. Внизу — список кодов и кто их активировал.' },
-    { sel: '#dev-players-card', title: 'Игроки и команды', text: 'Все игроки из рейтинга: открой «Управление», чтобы выдать или забрать деньги и предметы, настроить шансы, или нажми «Заблокировать» / «Разблокировать». Здесь же — журнал команд.' },
+    { sel: '#dev-players-card', title: 'Игроки и команды', text: 'Все игроки из рейтинга: открой «Управление», чтобы выдать или забрать деньги и предметы, выдать статус Prime / Prime Elite, настроить шансы, или нажми «Заблокировать» / «Разблокировать». Здесь же — журнал команд.' },
   );
   if (simple) steps.push(
     { sel: '#adm-chances', title: 'Шансы, выдача и наклейки', text: 'Меняй вес редкости и удачу — эффективные проценты пересчитываются сразу. Ниже — выдача любого скина с износом и StatTrak™, ещё ниже — наклейки.' },

@@ -1046,9 +1046,9 @@ window.GameOnline = (() => {
 
   /* ---------- команды администратора игроку (kind 30080) ----------
      Разработчик подписывает команду своим ключом (ADMIN_PUB): выдать или
-     забрать деньги/предмет, настроить шансы и удачу. Клиент игрока проверяет
-     подпись, применяет команды, адресованные его ID, и запоминает их id,
-     чтобы не применить дважды. */
+     забрать деньги/предмет, выдать статус Prime / Prime Elite, настроить
+     шансы и удачу. Клиент игрока проверяет подпись, применяет команды,
+     адресованные его ID, и запоминает их id, чтобы не применить дважды. */
   function appliedCmds() {
     try {
       const a = JSON.parse(lsGet(K_APPLIED, '[]'));
@@ -1065,7 +1065,7 @@ window.GameOnline = (() => {
     lsSet(K_APPLIED, JSON.stringify(a));
   }
 
-  const CMD_OPS = ['money', 'item', 'chances', 'block', 'access', 'id', 'profile', 'level', 'stats', 'cosmetics', 'bound', 'trade', 'reset', 'notify', 'settings'];
+  const CMD_OPS = ['money', 'item', 'chances', 'block', 'access', 'prime', 'id', 'profile', 'level', 'stats', 'cosmetics', 'bound', 'trade', 'reset', 'notify', 'settings'];
 
   function parseCmdEvents(events, allowedPubs) {
     const out = new Map();
@@ -1185,6 +1185,10 @@ window.GameOnline = (() => {
         body.once = mode === 'dev_once';
         if (payload.pub && /^[0-9a-f]{64}$/.test(String(payload.pub))) body.pub = String(payload.pub);
       }
+    } else if (op === 'prime') {
+      const tier = Math.round(Number(payload.tier));
+      if (!isFinite(tier) || tier < 0 || tier > 2) return { ok: false, error: 'Неверный статус Prime' };
+      body.tier = tier;
     } else if (op === 'id') {
       const newId = String(payload.newId || '').replace(/\D/g, '');
       if (!ID_RE.test(newId)) return { ok: false, error: 'Новый ID — 6 цифр' };
