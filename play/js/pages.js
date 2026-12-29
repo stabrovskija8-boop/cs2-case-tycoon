@@ -117,11 +117,64 @@ function nyPack(item, extra, money, label, short) {
   };
 }
 function nyMusicFree() { return isNY(); }
-/* доступен ли музыкальный набор: купленный — всегда, новогодний — бесплатно в сезон */
+/* доступен ли музыкальный набор: купленный — всегда, новогодний — бесплатно в сезон, Prime-кит — по статусу */
 function musicHave(id) {
   if (!id) return false;
   if (G.state && G.state.musicOwned && G.state.musicOwned[id] > 0) return true;
+  const m = G.musicMap && G.musicMap.get(id);
+  if (m && m.prime) return primeTier() >= (Number(m.prime) || 1);
   return id === NY_MUSIC_ID && nyMusicFree();
+}
+
+/* ---------- Prime / Prime Elite: общие хелперы интерфейса ---------- */
+function primeBadgeHtml(tier) {
+  tier = Number(tier) || 0;
+  if (tier >= 2) return '<span class="prime-badge elite" title="Prime Elite">PRIME ELITE</span>';
+  if (tier >= 1) return '<span class="prime-badge" title="Prime">PRIME</span>';
+  return '';
+}
+function primeTierOfPf(pf) {
+  if (!pf) return 0;
+  const t = Number(pf.prime) || 0;
+  return t >= 2 ? 2 : t >= 1 ? 1 : 0;
+}
+function primeNameCls(tier) {
+  tier = Number(tier) || 0;
+  return tier >= 2 ? 'prime-name elite' : tier >= 1 ? 'prime-name' : '';
+}
+function primeSinceText(ms) {
+  ms = Number(ms) || 0;
+  if (!ms) return '';
+  try {
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return '';
+    return `с ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  } catch (e) { return ''; }
+}
+/* сколько стоит покупка/повышение статуса (доплата разницы при переходе Prime → Elite) */
+function primeCostFor(tier) {
+  const cur = primeTier();
+  tier = Number(tier) === 2 ? 2 : 1;
+  if (cur >= tier) return 0;
+  return tier === 1 ? PRIME_PRICE[1] : PRIME_PRICE[2] - (cur >= 1 ? PRIME_PRICE[1] : 0);
+}
+/* социальная витрина: место среди Prime-игроков из загруженного рейтинга (на рейтинг не влияет) */
+function primePlayersInfo(tier) {
+  tier = Number(tier) || 0;
+  if (!tier) return { total: 0, place: 0 };
+  const myId = G.state.playerId;
+  const my = pfOwnSnap();
+  const myW = my ? Math.max(0, Number(my.wealth) || 0) : 0;
+  const map = new Map();
+  ((ratingUI && ratingUI.entries) || []).forEach(e => {
+    if (!e || !e.id) return;
+    const pf = (e.id === myId && my) ? my.pf : pfOfEntry(e);
+    if (primeTierOfPf(pf) >= 1) map.set(String(e.id), { id: String(e.id), w: Math.max(0, Number(e.wealth) || 0) });
+  });
+  if (!map.has(myId)) map.set(myId, { id: myId, w: myW });
+  const list = Array.from(map.values()).sort((a, b) => b.w - a.w);
+  const place = list.findIndex(x => x.id === myId) + 1;
+  return { total: list.length, place };
 }
 
 const NY_ADVENT = [
@@ -283,7 +336,8 @@ function renderProfile() {
   const nm = document.querySelector('#side-name');
   if (nm) {
     const rk = ACH() && ACH().rankOf(p.title);
-    nm.innerHTML = `${(p.name || 'Игрок').replace(/[<>&]/g, '')}${rk ? `<span class="side-rank" style="--c:${rk.color}" title="${rk.name}">${rankGlyph(rk, 'xs')} ${rk.name}</span>` : ''}`;
+    const tier = primeTier();
+    nm.innerHTML = `<span class="${primeNameCls(tier)}">${(p.name || 'Игрок').replace(/[<>&]/g, '')}</span>${primeBadgeHtml(tier)}${rk ? `<span class="side-rank" style="--c:${rk.color}" title="${rk.name}">${rankGlyph(rk, 'xs')} ${rk.name}</span>` : ''}`;
   }
   const av = document.querySelector('#side-ava');
   const A = ACH();
@@ -3323,6 +3377,11 @@ function renderMusic() {
     'name': (a, b) => a.n.localeCompare(b.n),
   };
   list = list.slice().sort(sorters[muUI.sort] || sorters['price-desc']);
+  /* открытый по статусу Prime-набор показываем первым — чтобы не искать его среди 200+ наборов */
+  if (primeTier()) {
+    const primeFirst = list.filter(m => m.prime && primeTier() >= (Number(m.prime) || 1));
+    if (primeFirst.length) list = primeFirst.concat(list.filter(m => !(m.prime && primeTier() >= (Number(m.prime) || 1))));
+  }
   const owned = Object.values(G.state.musicOwned || {}).reduce((a, b) => a + b, 0);
   const shown = list.slice(0, muUI.page * 60);
 
@@ -3346,14 +3405,18 @@ function renderMusic() {
 
     <div class="music-grid">
       ${shown.map(m => {
+        const primeKit = !!m.prime;
+        const needTier = Number(m.prime) || 1;
+        const primeOk = !primeKit || primeTier() >= needTier;
         const have = G.state.musicOwned[m.id] || 0;
         const freeNow = m.id === NY_MUSIC_ID && isNY();
-        /* на телефоне купленный (или бесплатный новогодний) набор включается фоном */
+        /* на телефоне купленный (или бесплатный новогодний / Prime) набор включается фоном */
         const bgMode = isMobMusic() && musicHave(m.id);
         const playing = bgMode ? bgMusicSelected(m) : MusicPlayer.isPlaying(m.id);
-        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${freeNow ? 'free-now' : ''} ${playing ? 'playing' : ''} ${playing && bgMode ? 'bg-on' : ''}" data-mu="${m.id}">
+        return `<div class="music-card ${m.st ? 'st' : ''} ${m.ny ? 'ny' : ''} ${primeKit ? 'prime-kit' : ''} ${freeNow ? 'free-now' : ''} ${playing ? 'playing' : ''} ${playing && bgMode ? 'bg-on' : ''}" data-mu="${m.id}">
           ${m.ny ? `<div class="music-ny">${NY_GIFT_SVG}${freeNow ? (have ? 'Новый год' : 'Бесплатно в Новый год') : 'Новый год'}</div>` : ''}
-          ${have ? `<div class="case-have">×${have}</div>` : ''}
+          ${primeKit ? `<div class="music-prime-badge">${needTier >= 2 ? 'Prime Elite' : 'Prime'}</div>` : ''}
+          ${have && !primeKit ? `<div class="case-have">×${have}</div>` : ''}
           <div class="music-img">
             <img src="assets/img/${m.img}" alt="" decoding="async">
             <button class="mu-play" data-mu-play="${m.id}" title="${playing ? (bgMode ? 'Остановить фон' : 'Остановить') : (bgMode ? 'Включить фоном' : 'Слушать')}">
@@ -3363,12 +3426,16 @@ function renderMusic() {
             ${playing ? '<div class="mu-eq"><i></i><i></i><i></i><i></i></div>' : ''}
           </div>
           <div class="music-name">${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</div>
-          <div class="music-sub">${m.ny ? (freeNow ? 'Новогодний набор · бесплатно в сезон' : 'Новогодний набор · музыка') : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
+          <div class="music-sub">${primeKit ? (primeOk ? 'Музыкальный набор · Prime' : (needTier >= 2 ? 'Только для Prime Elite' : 'Только для Prime')) : m.ny ? (freeNow ? 'Новогодний набор · бесплатно в сезон' : 'Новогодний набор · музыка') : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
           <div class="agent-foot">
-            <div class="case-price">${freeNow && !have ? '<span class="ny-free">Бесплатно</span>' : fmt(m.p) + ' ₽'}</div>
-            ${freeNow
-              ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : (isMobMusic() ? 'Фоном' : 'Слушать')}</button>`
-              : `<button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>`}
+            <div class="case-price">${primeKit ? (primeOk ? '<span class="prime-free">Включён в статус</span>' : (needTier >= 2 ? 'Prime Elite' : 'Prime')) : freeNow && !have ? '<span class="ny-free">Бесплатно</span>' : fmt(m.p) + ' ₽'}</div>
+            ${primeKit
+              ? (primeOk
+                  ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : (isMobMusic() ? 'Фоном' : 'Слушать')}</button>`
+                  : `<button class="btn ghost mini" disabled>Только для ${needTier >= 2 ? 'Elite' : 'Prime'}</button>`)
+              : freeNow
+                ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : (isMobMusic() ? 'Фоном' : 'Слушать')}</button>`
+                : `<button class="btn primary mini" data-mu-buy="${m.id}">Купить</button>`}
           </div>
         </div>`;
       }).join('')}
@@ -3398,6 +3465,10 @@ function renderMusic() {
     const id = b.dataset.muPlay;
     const kit = G.musicMap.get(id);
     if (!kit) return;
+    if (kit.prime && primeTier() < (Number(kit.prime) || 1)) {
+      toast('Только по статусу', kit.prime >= 2 ? 'Трек доступен с PRIME ELITE' : 'Трек доступен с PRIME', 'bad');
+      return;
+    }
     const name = musicShortName(kit);
     Audio2.click();
     if (isMobMusic() && musicHave(kit.id)) {
@@ -3426,6 +3497,10 @@ function renderMusic() {
 function buyMusicFlow(id) {
   const m = G.musicMap.get(id);
   if (!m) return;
+  if (m.prime) {
+    toast('Только по статусу', m.prime >= 2 ? 'Набор доступен с PRIME ELITE' : 'Набор доступен с PRIME', 'bad');
+    return;
+  }
   const afford = Math.max(1, Math.floor(G.state.money / m.p));
   askQty({
     title: 'Сколько наборов купить?',
@@ -3453,11 +3528,14 @@ function showMusicDetail(id) {
   if (!m) return;
   const have = G.state.musicOwned[id] || 0;
   const freeNow = id === NY_MUSIC_ID && isNY();
+  const primeKit = !!m.prime;
+  const needTier = Number(m.prime) || 1;
+  const primeOk = !primeKit || primeTier() >= needTier;
   const bgMode = isMobMusic() && musicHave(id);
   const playing = bgMode ? bgMusicSelected(m) : MusicPlayer.isPlaying(id);
   document.querySelector('#pack-modal').innerHTML = `
     <div class="pm-head">
-      <div class="pm-case"><img src="assets/img/${m.img}" style="height:44px"><div><h2>${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</h2><p>${m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</p></div></div>
+      <div class="pm-case"><img src="assets/img/${m.img}" style="height:44px"><div><h2>${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</h2><p>${primeKit ? (needTier >= 2 ? 'Prime Elite · эксклюзив' : 'Prime · эксклюзив') : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</p></div></div>
       <button class="icon-btn" data-close="ov-pack">${ISVG('cross')}</button>
     </div>
     <div class="pm-body">
@@ -3473,10 +3551,11 @@ function showMusicDetail(id) {
           <div id="mu-track-info" style="font-size:11px;color:var(--muted);margin-top:10px"></div>
           <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
             ${m.st ? `<span class="pill" style="color:#cf6a32;border-color:#cf6a3255">StatTrak™</span>` : ''}
+            ${primeKit ? `<span class="pill prime-pill">${needTier >= 2 ? 'Prime Elite' : 'Prime'}</span>` : ''}
             ${freeNow ? `<span class="pill ny-pill">Бесплатно в Новый год</span>` : ''}
-            ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
+            ${have && !primeKit ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
           </div>
-          <div class="db-p" style="margin-top:14px">${freeNow ? 'Бесплатно в новогодний сезон' : fmtMoney(m.p)}</div>
+          <div class="db-p" style="margin-top:14px">${primeKit ? (primeOk ? 'Включён в статус' : (needTier >= 2 ? 'Доступно с PRIME ELITE' : 'Доступно с PRIME')) : freeNow ? 'Бесплатно в новогодний сезон' : fmtMoney(m.p)}</div>
         </div>
       </div>
     </div>
@@ -3484,13 +3563,20 @@ function showMusicDetail(id) {
       <div class="pm-odds"></div>
       <div class="pm-btns">
         <button class="btn ghost" data-close="ov-pack">Закрыть</button>
-        <button class="btn primary" id="mu-do-buy">${freeNow && !have ? 'Купить в коллекцию' : 'Купить'}</button>
+        ${primeKit
+          ? `<button class="btn primary" ${primeOk ? 'id="mu-play-detail-b"' : 'disabled'}>${primeOk ? (playing ? 'Остановить' : 'Слушать') : (needTier >= 2 ? 'Только для Prime Elite' : 'Только для Prime')}</button>`
+          : '<button class="btn primary" id="mu-do-buy">' + (freeNow && !have ? 'Купить в коллекцию' : 'Купить') + '</button>'}
       </div>
     </div>`;
   document.querySelectorAll('#ov-pack [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-pack'));
-  document.querySelector('#mu-do-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyMusicFlow(id), 120); };
+  const buyBtn = document.querySelector('#mu-do-buy');
+  if (buyBtn) buyBtn.onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyMusicFlow(id), 120); };
   const playBtn = document.querySelector('#mu-play-detail');
-  if (playBtn) playBtn.onclick = () => {
+  const togglePlay = () => {
+    if (primeKit && !primeOk) {
+      toast('Только по статусу', needTier >= 2 ? 'Трек доступен с PRIME ELITE' : 'Трек доступен с PRIME', 'bad');
+      return;
+    }
     Audio2.click();
     let on;
     if (bgMode) {
@@ -3508,7 +3594,7 @@ function showMusicDetail(id) {
       musicBarSync();
     }
     renderMusicDetailInfo(m);
-    playBtn.innerHTML = on
+    if (playBtn) playBtn.innerHTML = on
       ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
       : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>';
     const art = document.querySelector('.pk-music-art');
@@ -3516,6 +3602,9 @@ function showMusicDetail(id) {
     const eq = document.querySelector('.pk-music .eq');
     if (eq) eq.classList.toggle('live', on);
   };
+  if (playBtn) playBtn.onclick = togglePlay;
+  const playBtn2 = document.querySelector('#mu-play-detail-b');
+  if (playBtn2) playBtn2.onclick = togglePlay;
   openOverlay('ov-pack');
   renderMusicDetailInfo(m);
 }
@@ -5850,6 +5939,16 @@ function wheelPaidLeft() {
   return Math.max(0, WHEEL_PAID_LIMIT - (wp.n || 0));
 }
 
+/* бонусные спины колеса за статус Prime: +1 в неделю (Prime), +2 в неделю (Prime Elite) */
+function wheelPrimeTotal() { return primeTier(); }
+function wheelPrimeLeft() {
+  const total = primeTier();
+  if (!total) return 0;
+  const pw = G.state.primeWheel;
+  if (!pw || pw.week !== weekKey()) return total;
+  return Math.max(0, total - (pw.used || 0));
+}
+
 /* призы колеса: у каждого — настоящая картинка (скин / кейс) или монеты.
    Скины и кейсы закреплены по id; случайный скин (если вдруг без id) берётся только из чистого пула кейсов. */
 function wheelPrizes() {
@@ -5906,6 +6005,10 @@ function renderWheel() {
   const paidCost = WHEEL_PAID_COST;
   const paidLeft = wheelPaidLeft();
   const canPaid = paidLeft > 0;
+  const primeTotal = wheelPrimeTotal();
+  const primeLeft = wheelPrimeLeft();
+  const primeName = primeTotal >= 2 ? 'PRIME ELITE' : 'PRIME';
+  const canSpin = free || primeLeft > 0 || canPaid;
   const totalW = prizes.reduce((a, x) => a + (x.w || 1), 0);
 
   const ny = isNY();
@@ -5929,9 +6032,9 @@ function renderWheel() {
           </div>
           <div class="wheel-dots"></div>
         </div>
-        <button class="spin-btn" id="spin-btn" ${wheel.spinning || (!free && !canPaid) ? 'disabled' : ''}>
+        <button class="spin-btn ${primeLeft > 0 && !free ? 'prime-spin' : ''}" id="spin-btn" ${wheel.spinning || !canSpin ? 'disabled' : ''}>
           <svg viewBox="0 0 24 24"><path d="M12 4V2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8z"/></svg>
-          ${wheel.spinning ? 'Крутится…' : free ? 'Крутить бесплатно' : canPaid ? `Крутить колесо · ${fmtMoney(paidCost)} · ${paidLeft}/${WHEEL_PAID_LIMIT}` : 'Платные спины на сегодня закончились'}
+          ${wheel.spinning ? 'Крутится…' : free ? 'Крутить бесплатно' : primeLeft > 0 ? `Бонусный спин ${primeName} · ${primeLeft}/${primeTotal}` : canPaid ? `Крутить колесо · ${fmtMoney(paidCost)} · ${paidLeft}/${WHEEL_PAID_LIMIT}` : 'Спины на сегодня закончились'}
         </button>
       </div>
 
@@ -5943,6 +6046,7 @@ function renderWheel() {
             <div class="l2">Следующий бесплатный спин через:</div>
             <div class="v" id="wheel-timer">--:--:--</div>
             <div class="l2" style="margin-top:6px">Платные спины сегодня: <b>${paidLeft} / ${WHEEL_PAID_LIMIT}</b></div>
+            ${primeTotal ? `<div class="l2" style="margin-top:6px">Бонусные спины ${primeName} за неделю: <b>${primeLeft} / ${primeTotal}</b></div>` : ''}
           </div>
         </div>
 
@@ -6120,11 +6224,17 @@ function updateWheelTimer() {
 function spinWheel(prizes, free, cost) {
   if (wheel.spinning) return;
   let prizeBound = false;
-  if (!free) {
-    if (wheelPaidLeft() <= 0) {
-      toast('Платные спины на сегодня закончились', `Лимит — ${WHEEL_PAID_LIMIT} платных спина в день`, 'bad');
+  /* сначала бесплатный ежедневный спин, затем бонусный спин Prime, затем платный */
+  let mode = 'free';
+  if (!free || Date.now() < G.state.lastWheel + 86400000) {
+    if (wheelPrimeLeft() > 0) mode = 'prime';
+    else if (wheelPaidLeft() > 0) mode = 'paid';
+    else {
+      toast('Спины закончились', `Бесплатный — 1 в сутки, платных — ${WHEEL_PAID_LIMIT} в день${primeTier() ? ', бонусные Prime обновляются каждый понедельник' : ''}`, 'bad');
       return;
     }
+  }
+  if (mode === 'paid') {
     const pay = spendMoneyEx(cost);
     if (!pay) { toast('Недостаточно средств', `Нужно ${fmtMoney(cost)}`, 'bad'); return; }
     prizeBound = pay.boundUsed > 0;   // приз за ограниченные деньги тоже ограничен
@@ -6133,6 +6243,12 @@ function spinWheel(prizes, free, cost) {
     wp.day = today;
     wp.n = (wp.n || 0) + 1;
     G.state.wheelPaid = wp;
+  } else if (mode === 'prime') {
+    const wk = weekKey();
+    const pw = (G.state.primeWheel && G.state.primeWheel.week === wk) ? G.state.primeWheel : { week: wk, used: 0 };
+    pw.week = wk;
+    pw.used = (pw.used || 0) + 1;
+    G.state.primeWheel = pw;
   } else {
     G.state.lastWheel = Date.now();
   }
@@ -7633,9 +7749,13 @@ function openPlayerProfile(id, entry) {
   const pf = (ownSnap && ownSnap.pf) ? ownSnap.pf : pfOfEntry(e);
   const name = isMe ? ((G.state.profile && G.state.profile.name) || e.name || 'Игрок') : (e.name || 'Игрок');
   const av = pfAvaView(pf, name);
-  const wall = A ? A.wallOf(pf.wall) : { css: '' };
-  const frame = A ? A.frameOf(pf.frame) : { css: '' };
+  const pfTier = primeTierOfPf(pf);
+  let wall = A ? A.wallOf(pf.wall) : { css: '' };
+  let frame = A ? A.frameOf(pf.frame) : { css: '' };
+  if (wall && wall.prime && pfTier < wall.prime) wall = A ? A.wallOf('w-cs2-hero') : { css: '' };
+  if (frame && frame.prime && pfTier < frame.prime) frame = A ? A.frameOf('f-none') : { css: '' };
   const rk = (A && pf.title) ? A.rankOf(pf.title) : null;
+  const pfSince = primeSinceText(pf.primeSince);
   const meds = (pf.medals || []).map(mid => (A && A.medalMap) ? A.medalMap.get(mid) : null).filter(Boolean);
   const invRows = (Array.isArray(e.inv) ? e.inv : []).map(row => {
     const it = G.items.get(String(row[0] || ''));
@@ -7685,7 +7805,9 @@ function openPlayerProfile(id, entry) {
       <div class="player-hero-glow"></div>
       <div class="player-ava" style="background:${av.bg};box-shadow:${frame.css || '0 12px 30px rgba(0,0,0,.5)'}">${av.html}</div>
       <div class="player-hero-info">
-        <div class="player-name">${escRating(name)} <span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}${eFlags.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : eFlags.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
+        <div class="player-name ${primeNameCls(pfTier)}">${escRating(name)} ${primeBadgeHtml(pfTier)}<span class="rt-id-pill">ID ${escRating(id)}</span>${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFriend ? ' <span class="rt-friend-tag">друг</span>' : ''}${eFlags.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : eFlags.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
+        ${pfTier ? `<div class="player-prime-line"><b>${pfTier >= 2 ? 'PRIME ELITE' : 'PRIME'}</b>${pfSince ? ` · ${pfSince}` : ' · навсегда'}</div>` : ''}
+        ${pf.status ? `<div class="player-status-line">«${escRating(pf.status)}»</div>` : ''}
         ${rk ? `<div class="pf-rank" style="--c:${rk.color}"><span class="pf-rank-ic">${rankGlyph(rk, 'sm')}</span><b>${escRating(rk.name)}</b></div>` : ''}
         <div class="player-sub">Уровень ${Math.max(1, Math.round(Number(e.level) || 1))} · открыто ${fmt(Math.max(0, Number(e.opened) || 0))} кейсов${rankPos ? ` · #${rankPos} в рейтинге` : ''}</div>
         <div class="pf-hero-medals">
@@ -7743,6 +7865,8 @@ function renderRating() {
   const O = window.GameOnline;
   const my = ratingMySnap();
   const myId = G.state.playerId;
+  const myPf = (my && my.pf) || {};
+  const myTier = primeTierOfPf(myPf);
 
   if (!O) {
     box.innerHTML = `<div class="rating-card"><div class="rating-empty"><b>Рейтинг недоступен</b><span>Не загрузился модуль онлайн-рейтинга (js/online.js). Игра работает офлайн, прогресс не потерян.</span></div></div>`;
@@ -7775,7 +7899,8 @@ function renderRating() {
       <div class="rating-me">
         ${(() => { const v = pfAvaView((my && my.pf) || {}, (G.state.profile && G.state.profile.name) || 'Я'); return `<div class="rating-av" style="--a:${avatarHue((G.state.profile && G.state.profile.name) || 'Я')};background:${v.bg}">${v.html}</div>`; })()}
         <div class="rating-me-info">
-          <div class="rating-me-name">${escRating((G.state.profile && G.state.profile.name) || 'Игрок')} <span class="rt-id-pill">${escRating(myId)}</span></div>
+          <div class="rating-me-name"><span class="${primeNameCls(myTier)}">${escRating((G.state.profile && G.state.profile.name) || 'Игрок')}</span> ${primeBadgeHtml(myTier)}<span class="rt-id-pill">${escRating(myId)}</span></div>
+          ${myPf.status ? `<div class="rt-status-line">«${escRating(myPf.status)}»</div>` : ''}
           <div class="rating-me-sub">Богатство: <b class="gold">${my ? fmtMoney(my.wealth) : '—'}</b> · уровень ${G.state.level} · открыто ${fmt((G.state.stats && G.state.stats.opened) || 0)} кейсов</div>
           <div class="rating-me-id">
             <span>ID: <b>${escRating(myId)}</b></span>
@@ -7831,12 +7956,14 @@ function renderRating() {
         const medal = e.place === 1 ? 'gold' : e.place === 2 ? 'silver' : e.place === 3 ? 'bronze' : '';
         const rowName = isMe ? ((G.state.profile && G.state.profile.name) || e.name || 'Игрок') : (e.name || 'Игрок');
         const nm = escRating(rowName);
-        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal} ${e.fair ? '' : 'special ' + (e.admin ? 'admin' : 'test')} has-prof" data-prof-id="${escRating(e.id)}" title="Открыть профиль">
+        const rPf = isMe ? myPf : pfOfEntry(e);
+        const rTier = primeTierOfPf(rPf);
+        return `<div class="rt-row ${isMe ? 'me' : ''} ${isFr ? 'friend' : ''} ${medal} ${rTier ? 'has-prime' + (rTier >= 2 ? ' elite' : '') : ''} ${e.fair ? '' : 'special ' + (e.admin ? 'admin' : 'test')} has-prof" data-prof-id="${escRating(e.id)}" title="Открыть профиль">
           <div class="rt-rank">${e.place || '—'}</div>
           <div class="rt-player">
             ${pfRowAvaHtml(e, rowName, isMe, 'rt-av')}
-            <div class="rt-nm">${nm}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}${e.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : e.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
-            <div class="rt-id">${escRating(e.id)}</div>
+            <div class="rt-nm"><span class="${primeNameCls(rTier)}">${nm}</span>${primeBadgeHtml(rTier)}${isMe ? ' <span class="me-tag">это ты</span>' : ''}${isFr && !isMe ? ' <span class="rt-friend-tag">друг</span>' : ''}${e.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : e.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
+            <div class="rt-id">${escRating(e.id)}${rPf && rPf.status ? ` · «${escRating(rPf.status)}»` : ''}</div>
           </div>
           <div class="rt-val">${fmtMoney(e.wealth)}</div>
           <div class="rt-extra">ур. ${e.level} · ${fmt(e.opened)}</div>
@@ -7981,11 +8108,12 @@ function renderTops() {
         const medal = r.place === 1 ? 'gold' : r.place === 2 ? 'silver' : r.place === 3 ? 'bronze' : '';
         const cls = [r.me ? 'me' : '', r.friend ? 'friend' : '', medal, r.fair ? '' : 'special ' + (r.admin ? 'admin' : 'test')].filter(Boolean).join(' ');
         const sub = `${r.id ? 'ID ' + escRating(r.id) + ' · ' : ''}ур. ${r.lvl}${r.at ? ' · ' + ratingTime(r.at) : ''}`;
-        return `<div class="tops-row ${cls} has-prof" data-prof-id="${escRating(r.id)}" title="Открыть профиль">
+        const rTier = primeTierOfPf(r.pf || {});
+        return `<div class="tops-row ${cls} ${rTier ? 'has-prime' + (rTier >= 2 ? ' elite' : '') : ''} has-prof" data-prof-id="${escRating(r.id)}" title="Открыть профиль">
           <div class="tr-rank">${r.place || '—'}</div>
           <div class="tr-player">
             ${pfRowAvaHtml({ id: r.id, pf: r.pf || {} }, r.n, !!r.me, 'tr-av')}
-            <div class="tr-nm">${escRating(r.n)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : r.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
+            <div class="tr-nm"><span class="${primeNameCls(rTier)}">${escRating(r.n)}</span>${primeBadgeHtml(rTier)}${r.me ? ' <span class="me-tag">это ты</span>' : ''}${r.friend ? ' <span class="rt-friend-tag">друг</span>' : ''}${r.admin ? ' <span class="rt-special-tag admin" title="Служебный аккаунт — вне рейтинга">админ</span>' : r.test ? ' <span class="rt-special-tag test" title="Тестовый аккаунт — вне рейтинга">тест</span>' : ''}</div>
             <div class="tr-lvl">${sub}</div>
           </div>
           <div class="tr-val">${unitOf(kind)(val)}</div>
@@ -8141,6 +8269,7 @@ const MEDAL_TABS = [
   ['pickem', 'Мейджоры'],
   ['veteran', 'Ветеранские'],
   ['ny', 'Новогодние'],
+  ['prime', 'Prime'],
   ['ach', 'За достижения'],
   ['buy', 'Магазин'],
 ];
@@ -8153,6 +8282,7 @@ function renderMedals() {
   const all = A.medalList();
   const owned = all.filter(m => m.owned);
   const list = all.filter(m => m.kind === medalUI.tab);
+  const mSlots = A.medalSlots ? A.medalSlots() : 5;
 
   const card = m => {
     const price = m.price || 0;
@@ -8174,7 +8304,9 @@ function renderMedals() {
                ${G.state.profile.medals.includes(m.id) ? 'Надета' : 'Надеть'}</button>`
           : m.kind === 'buy'
             ? `<button class="btn ${G.state.money >= price ? 'primary' : 'ghost'} md-btn" data-buy="${m.id}" ${G.state.money < price ? 'disabled' : ''}>${fmtMoney(price)}</button>`
-            : `<span class="md-tag lock">${m.can ? 'Открывается' : 'Закрыта'}</span>`}
+            : m.kind === 'prime'
+              ? `<span class="md-tag lock">Только по статусу</span>`
+              : `<span class="md-tag lock">${m.can ? 'Открывается' : 'Закрыта'}</span>`}
       </div>
     </div>`;
   };
@@ -8185,11 +8317,11 @@ function renderMedals() {
         <div class="md-big">${ISVG('medal')}</div>
         <div>
           <div class="md-hero-t">Медалей собрано: ${owned.length} из ${all.length}</div>
-          <div class="md-hero-s">Все настоящие медали CS2: служебные, операции, мейджоры и ветеранские. Надень до 5 — они видны в профиле</div>
+          <div class="md-hero-s">Все настоящие медали CS2: служебные, операции, мейджоры и ветеранские. Надень до ${mSlots} — они видны в профиле${primeTier() ? ' (слоты Prime)' : ''}</div>
         </div>
       </div>
       <div class="md-worn">
-        ${Array.from({ length: 5 }, (_, i) => {
+        ${Array.from({ length: mSlots }, (_, i) => {
           const id = G.state.profile.medals[i];
           const m = id ? A.medalMap.get(id) : null;
           return `<div class="md-slot ${m ? 'on' : ''}" style="--c:${m ? (m.color || '#8a94a8') : '#2a3240'}">
@@ -8325,12 +8457,13 @@ function openFavPicker(kind) {
     search = 'Поиск среди твоих наборов…';
     const ids = Object.keys(G.state.musicOwned || {}).filter(id => G.state.musicOwned[id] > 0 && G.musicMap.get(id));
     if (isNY() && G.musicMap.get(NY_MUSIC_ID) && !ids.includes(NY_MUSIC_ID)) ids.push(NY_MUSIC_ID);
+    G.music.forEach(m => { if (m && m.prime && primeTier() >= (Number(m.prime) || 1) && !ids.includes(m.id)) ids.push(m.id); });
     const list = ids.map(id => G.musicMap.get(id));
     body = list.length
       ? `<div class="fav-grid">${list.map(m => tile(
           m.id, `assets/img/${m.img}`,
           m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, ''),
-          m.id === NY_MUSIC_ID && isNY() ? 'бесплатно в сезон' : m.st ? 'StatTrak™' : 'набор'
+          m.prime ? (m.prime >= 2 ? 'Prime Elite' : 'Prime') : m.id === NY_MUSIC_ID && isNY() ? 'бесплатно в сезон' : m.st ? 'StatTrak™' : 'набор'
         )).join('')}</div>`
       : `<div class="empty-state" style="padding:34px">Музыкальных наборов нет — загляни в раздел «Музыка»</div>`;
   }
@@ -8409,6 +8542,10 @@ function pfMusicHtml() {
   const nyKit = isNY() ? G.musicMap.get(NY_MUSIC_ID) : null;
   const nyOwned = !!nyKit && owned.some(m => m.id === NY_MUSIC_ID);
   if (nyKit && !nyOwned) owned.unshift(nyKit);
+  /* эксклюзивный Prime-набор доступен по статусу */
+  G.music.forEach(m => {
+    if (m && m.prime && primeTier() >= (Number(m.prime) || 1) && !owned.some(x => x.id === m.id)) owned.unshift(m);
+  });
   const hasBg = owned.some(m => m.id === s.bg);
   const cur = s.bg && hasBg ? G.musicMap.get(s.bg) : null;
   const vol = s.ambientVol != null ? s.ambientVol : 30;
@@ -8417,10 +8554,11 @@ function pfMusicHtml() {
     const on = s.bg === m.id;
     const nm = m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
     const nyFree = m.id === NY_MUSIC_ID && isNY() && !(G.state.musicOwned[m.id] > 0);
-    return `<button class="pfm-card ${on ? 'on' : ''} ${nyFree ? 'ny-free-card' : ''}" data-pfm="${m.id}" title="${nm}">
+    const primeFree = !!m.prime;
+    return `<button class="pfm-card ${on ? 'on' : ''} ${nyFree ? 'ny-free-card' : ''} ${primeFree ? 'prime-free-card' : ''}" data-pfm="${m.id}" title="${nm}">
       <span class="pfm-img"><img src="assets/img/${m.img}" alt="" decoding="async"></span>
       <span class="pfm-nm">${nm}</span>
-      <span class="pfm-st">${nyFree ? 'Бесплатно в Новый год' : m.st ? 'StatTrak™' : 'Набор'}</span>
+      <span class="pfm-st">${primeFree ? (m.prime >= 2 ? 'Prime Elite' : 'Prime') : nyFree ? 'Бесплатно в Новый год' : m.st ? 'StatTrak™' : 'Набор'}</span>
       ${on ? `<span class="pfm-live">${ISVG('music')} играет</span>` : ''}
     </button>`;
   };
@@ -8471,31 +8609,81 @@ function renderProfilePage() {
   const wornMeds = p.medals.map(id => A.medalMap.get(id)).filter(Boolean);
   const wornRank = A.rankOf(p.title);
   const ranks = A.rankList();
+  const tier = primeTier();
+  const sinceTxt = primeSinceText(s.prime && s.prime.since);
+  const primeInfo = primePlayersInfo(tier);
+  const nextPrimeTier = tier < 2 ? tier + 1 : 0;
+  const nextPrimeCost = nextPrimeTier ? primeCostFor(nextPrimeTier) : 0;
 
   const wallCard = w => {
-    const own = p.wallsOwned.includes(w.id);
-    return `<div class="pf-wall ${p.wall === w.id ? 'on' : ''} ${own ? '' : 'locked'} ${w.ny ? 'ny-cosmetic' : ''}" data-wall="${w.id}">
+    const own = A.wallOwned ? A.wallOwned(w) : p.wallsOwned.includes(w.id);
+    return `<div class="pf-wall ${p.wall === w.id ? 'on' : ''} ${own ? '' : 'locked'} ${w.ny ? 'ny-cosmetic' : ''} ${w.prime ? 'prime-cosmetic' : ''}" data-wall="${w.id}">
       <div class="pf-wall-bg" style="background:${A.wallCss(w)}"></div>
       <div class="pf-wall-nm">${w.name}</div>
       ${own
         ? (p.wall === w.id ? '<div class="pf-wall-tag">Выбрано</div>' : '')
-        : w.ny
-          ? '<div class="pf-wall-tag ny-lock">В Новый год</div>'
-          : `<button class="pf-wall-buy" data-bwall="${w.id}" ${s.money < w.price ? 'disabled' : ''}>${fmtMoney(w.price)}</button>`}
+        : w.prime
+          ? `<div class="pf-wall-tag prime-lock">${w.prime >= 2 ? 'PRIME ELITE' : 'PRIME'}</div>`
+          : w.ny
+            ? '<div class="pf-wall-tag ny-lock">В Новый год</div>'
+            : `<button class="pf-wall-buy" data-bwall="${w.id}" ${s.money < w.price ? 'disabled' : ''}>${fmtMoney(w.price)}</button>`}
     </div>`;
   };
   const frameCard = f => {
-    const own = p.framesOwned.includes(f.id);
-    return `<div class="pf-frame ${p.frame === f.id ? 'on' : ''} ${own ? '' : 'locked'} ${f.ny ? 'ny-cosmetic' : ''}" data-frame="${f.id}">
+    const own = A.frameOwned ? A.frameOwned(f) : p.framesOwned.includes(f.id);
+    return `<div class="pf-frame ${p.frame === f.id ? 'on' : ''} ${own ? '' : 'locked'} ${f.ny ? 'ny-cosmetic' : ''} ${f.prime ? 'prime-cosmetic' : ''}" data-frame="${f.id}">
       <div class="pf-frame-ring" style="box-shadow:${f.css || '0 0 0 2px #2a3240'}">${ISVG('target')}</div>
       <div class="pf-frame-nm">${f.name}</div>
       ${own
         ? (p.frame === f.id ? '<div class="pf-wall-tag">Выбрано</div>' : '')
-        : f.ny
-          ? '<div class="pf-wall-tag ny-lock">В Новый год</div>'
-          : `<button class="pf-wall-buy" data-bframe="${f.id}" ${s.money < f.price ? 'disabled' : ''}>${fmtMoney(f.price)}</button>`}
+        : f.prime
+          ? `<div class="pf-wall-tag prime-lock">${f.prime >= 2 ? 'PRIME ELITE' : 'PRIME'}</div>`
+          : f.ny
+            ? '<div class="pf-wall-tag ny-lock">В Новый год</div>'
+            : `<button class="pf-wall-buy" data-bframe="${f.id}" ${s.money < f.price ? 'disabled' : ''}>${fmtMoney(f.price)}</button>`}
     </div>`;
   };
+  const wallsOwnedN = A_WALLS.filter(w => A.wallOwned ? A.wallOwned(w) : p.wallsOwned.includes(w.id)).length;
+  const framesOwnedN = A_FRAMES.filter(f => A.frameOwned ? A.frameOwned(f) : p.framesOwned.includes(f.id)).length;
+  const medalMax = A.medalSlots ? A.medalSlots() : 5;
+  const tierName = tier >= 2 ? 'PRIME ELITE' : 'PRIME';
+  const primePerks = [
+    'Бейдж и золотая подсветка ника в профиле, рейтинге и топах',
+    'Эксклюзивная рамка аватара и 2 своих обоев профиля',
+    'Статусная медаль, личная строка-статус и музыкальный набор Prime',
+    tier >= 2 ? '+2 слота медалей (7 вместо 5), +10% XP, +2 бонусных спина колеса в неделю' : '+1 слот медалей (6 вместо 5), +5% XP, +1 бонусный спин колеса в неделю',
+  ];
+  const primeCard = tier
+    ? `<div class="pf-prime-card on ${tier >= 2 ? 'elite' : ''}">
+        <div class="pf-prime-head">
+          <div>
+            <div class="pf-prime-title">${tier >= 2 ? 'PRIME ELITE' : 'PRIME'}</div>
+            <div class="pf-prime-sub">Статус активен навсегда${sinceTxt ? ' · ' + sinceTxt : ''}${primeInfo.place ? ` · #${primeInfo.place} из ${primeInfo.total} среди Prime-игроков` : ''}</div>
+          </div>
+          ${tier < 2 ? `<button class="btn primary small" data-buy-prime="2" ${s.money < nextPrimeCost ? 'disabled' : ''}>Получить PRIME ELITE · ${fmtMoney(nextPrimeCost)}</button>` : ''}
+        </div>
+        <div class="pf-status-edit">
+          <input class="pf-status-input" id="pf-status" maxlength="24" placeholder="Личная строка-статус (до 24 символов)" value="${escRating(p.status || '')}">
+          <button class="btn ghost small" id="pf-status-save">Сохранить</button>
+        </div>
+        <ul class="pf-prime-benefits">${primePerks.map(x => `<li>${x}</li>`).join('')}</ul>
+        ${tier < 2 ? `<div class="pf-prime-note">Доплата до Prime Elite: ${fmtMoney(nextPrimeCost)} (всего ${fmtMoney(PRIME_PRICE[2])}). Статус сохраняется навсегда.</div>` : ''}
+      </div>`
+    : `<div class="pf-prime-card">
+        <div class="pf-prime-head">
+          <div>
+            <div class="pf-prime-title">Prime / Prime Elite ${primeBadgeHtml(1)}${primeBadgeHtml(2)}</div>
+            <div class="pf-prime-sub">Разовая покупка навсегда · статус и косметика, без влияния на шансы, скидки и место в рейтинге</div>
+          </div>
+          <div class="pf-prime-buyrow">
+            <button class="btn primary small" data-buy-prime="1" ${s.money < PRIME_PRICE[1] ? 'disabled' : ''}>PRIME · ${fmtMoney(PRIME_PRICE[1])}</button>
+            <button class="btn primary small elite-btn" data-buy-prime="2" ${s.money < PRIME_PRICE[2] ? 'disabled' : ''}>PRIME ELITE · ${fmtMoney(PRIME_PRICE[2])}</button>
+          </div>
+        </div>
+        <ul class="pf-prime-benefits">${primePerks.map(x => `<li>${x}</li>`).join('')}
+          <li>Prime Elite: анимированный бейдж, отдельная рамка, 2 своих обоев + доступ к обоям Prime, медаль «Prime Elite», 7 слотов медалей, +10% XP, +2 бонусных спина в неделю</li>
+        </ul>
+      </div>`;
 
   box.innerHTML = `
     <div class="pf-hero" style="background:${A.wallCss(wall)};background-size:cover;background-position:center">
@@ -8504,7 +8692,12 @@ function renderProfilePage() {
         <div class="pf-ava" style="background:${av.bg};box-shadow:${frame.css || '0 12px 30px rgba(0,0,0,.5)'}">${avaIcon(av)}</div>
       </div>
       <div class="pf-hero-info">
-        <input class="pf-name-input" id="pf-name" maxlength="18" value="${(p.name || 'Игрок').replace(/"/g, '&quot;')}">
+        <div class="pf-name-row">
+          <input class="pf-name-input ${primeNameCls(tier)}" id="pf-name" maxlength="18" value="${(p.name || 'Игрок').replace(/"/g, '&quot;')}">
+          ${primeBadgeHtml(tier)}
+        </div>
+        ${tier ? `<div class="pf-prime-line"><b>${tierName}</b>${sinceTxt ? ` · ${sinceTxt}` : ' · навсегда'}</div>` : ''}
+        ${p.status ? `<div class="pf-status-line">«${escRating(p.status)}»</div>` : ''}
         ${wornRank ? `<div class="pf-rank" style="--c:${wornRank.color}">
           <span class="pf-rank-ic">${rankGlyph(wornRank, 'sm')}</span>
           <b>${wornRank.name}</b>
@@ -8528,6 +8721,8 @@ function renderProfilePage() {
         <div><span>Заработано</span><b class="gold">${fmtMoney(s.stats.earned)}</b></div>
       </div>
     </div>
+
+    ${primeCard}
 
     <div class="pf-cols">
       <div class="pf-col">
@@ -8559,9 +8754,9 @@ function renderProfilePage() {
       </div>
 
       <div class="pf-col">
-        <div class="pf-sec-t">Надетые медали <span class="hint">${p.medals.length} / 5</span></div>
+        <div class="pf-sec-t">Надетые медали <span class="hint">${p.medals.length} / ${medalMax}</span></div>
         <div class="pf-medals-row">
-          ${Array.from({ length: 5 }, (_, i) => {
+          ${Array.from({ length: medalMax }, (_, i) => {
             const id = p.medals[i];
             const m = id ? A.medalMap.get(id) : null;
             return `<button class="pf-mslot ${m ? 'on' : ''}" style="--c:${m ? (m.color || '#8a94a8') : '#242c38'}" ${m ? `data-unwear="${id}"` : 'disabled'}>
@@ -8596,10 +8791,10 @@ function renderProfilePage() {
       </div>`).join('')}
     </div>
 
-    <div class="pf-sec-t">Обои профиля <span class="hint">${p.wallsOwned.length} / ${A_WALLS.length} открыто</span></div>
+    <div class="pf-sec-t">Обои профиля <span class="hint">${wallsOwnedN} / ${A_WALLS.length} открыто</span></div>
     <div class="pf-walls">${A_WALLS.map(wallCard).join('')}</div>
 
-    <div class="pf-sec-t">Рамка аватара <span class="hint">${p.framesOwned.length} / ${A_FRAMES.length} открыто</span></div>
+    <div class="pf-sec-t">Рамка аватара <span class="hint">${framesOwnedN} / ${A_FRAMES.length} открыто</span></div>
     <div class="pf-frames">${A_FRAMES.map(frameCard).join('')}</div>
 
     ${pfMusicHtml()}
@@ -8628,6 +8823,30 @@ function renderProfilePage() {
     nameIn.onchange = () => { A.setName(nameIn.value); onOwnNameChanged(); renderProfile(); renderProfilePage(); };
     nameIn.onblur = () => { A.setName(nameIn.value); onOwnNameChanged(); renderProfile(); };
   }
+
+  /* Prime / Prime Elite: покупка статуса и личная строка-статус */
+  box.querySelectorAll('[data-buy-prime]').forEach(b => b.onclick = () => {
+    const t = Number(b.dataset.buyPrime) === 2 ? 2 : 1;
+    const cur = primeTier();
+    if (cur >= t) return;
+    const cost = primeCostFor(t);
+    const q = t === 2 && cur >= 1
+      ? `Доплатить ${fmtMoney(cost)} и получить статус PRIME ELITE?\n\nВсего за статус: ${fmtMoney(PRIME_PRICE[2])}.`
+      : `Получить статус ${t === 2 ? 'PRIME ELITE' : 'PRIME'} за ${fmtMoney(cost)}?\n\nПокупка разовая и навсегда.`;
+    if (!confirm(`${q}\n\nЭто статус и косметика: без скидок, бонусных денег/кейсов и влияния на шансы и рейтинг.\nПродолжить?`)) return;
+    if (A.buyPrime(t)) { updateHeaderStats(); updateNavBadges(); renderProfile(); renderProfilePage(); }
+  });
+  const stIn = box.querySelector('#pf-status');
+  const stSave = box.querySelector('#pf-status-save');
+  const saveStatus = () => {
+    if (!stIn) return;
+    const v = A.setStatus(stIn.value);
+    stIn.value = v;
+    toast('Статус обновлён', v ? `«${v}»` : 'Строка статуса очищена', 'good');
+    renderProfile(); renderProfilePage();
+  };
+  if (stSave) stSave.onclick = saveStatus;
+  if (stIn) stIn.onchange = saveStatus;
 
   /* быстрые кнопки в шапке профиля */
   box.querySelectorAll('[data-pf-av]').forEach(b => b.onclick = () => {
@@ -8787,12 +9006,13 @@ function openBgPicker() {
   const s = G.state.settings;
   const ids = Object.keys(G.state.musicOwned || {}).filter(id => G.state.musicOwned[id] > 0 && G.musicMap.get(id));
   if (isNY() && G.musicMap.get(NY_MUSIC_ID) && !ids.includes(NY_MUSIC_ID)) ids.unshift(NY_MUSIC_ID);
+  G.music.forEach(m => { if (m && m.prime && primeTier() >= (Number(m.prime) || 1) && !ids.includes(m.id)) ids.unshift(m.id); });
   const list = ids.map(id => G.musicMap.get(id));
   const nm = m => m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '');
   const tile = m => `<button class="fav-tile ${s.bg === m.id ? 'on' : ''}" data-bgpick="${m.id}">
       <span class="fav-tile-img"><img src="assets/img/${m.img}" alt="" decoding="async"></span>
       <span class="fav-tile-nm">${nm(m)}</span>
-      <span class="fav-tile-sub">${m.id === NY_MUSIC_ID && isNY() ? 'бесплатно в сезон' : m.st ? 'StatTrak™' : 'набор'}</span>
+      <span class="fav-tile-sub">${m.prime ? (m.prime >= 2 ? 'Prime Elite' : 'Prime') : m.id === NY_MUSIC_ID && isNY() ? 'бесплатно в сезон' : m.st ? 'StatTrak™' : 'набор'}</span>
     </button>`;
 
   box.innerHTML = `
@@ -8894,7 +9114,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7.2 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.2${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.3 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.3${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
