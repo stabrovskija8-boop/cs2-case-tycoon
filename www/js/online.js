@@ -273,10 +273,13 @@ window.GameOnline = (() => {
       frame: String(p.frame || '').slice(0, 30),
       wall: String(p.wall || '').slice(0, 40),
       title: String(p.title || '').slice(0, 30),
-      medals: Array.isArray(p.medals) ? p.medals.slice(0, 5).map(x => String(x || '').slice(0, 40)) : [],
+      medals: Array.isArray(p.medals) ? p.medals.slice(0, 7).map(x => String(x || '').slice(0, 40)) : [],
       ach: Math.max(0, Math.round(Number(ach) || 0)),
       wins: Math.max(0, Math.round(Number(s.stats && s.stats.upWins) || 0)),
       contracts: Math.max(0, Math.round(Number(s.stats && s.stats.contracts) || 0)),
+      prime: primeTier(),
+      primeSince: (s.prime && s.prime.since) ? Math.max(0, Math.round(Number(s.prime.since) || 0)) : 0,
+      status: String(p.status || '').replace(/[<>&"']/g, '').slice(0, 24),
     };
     if (out.av === 'a-custom' && typeof p.avImg === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(p.avImg)) {
       const img = smallAvatar(p.avImg);
@@ -287,15 +290,19 @@ window.GameOnline = (() => {
   function normProfile(raw) {
     const p = raw && typeof raw === 'object' ? raw : {};
     const clean = (v, n) => String(v == null ? '' : v).replace(/[<>&"']/g, '').slice(0, n);
+    const prime = Math.max(0, Math.min(2, Math.round(Number(p.prime) || 0)));
     const out = {
       av: clean(p.av, 60),
       frame: clean(p.frame, 30),
       wall: clean(p.wall, 40),
       title: clean(p.title, 30),
-      medals: Array.isArray(p.medals) ? p.medals.slice(0, 5).map(x => clean(x, 40)).filter(Boolean) : [],
+      medals: Array.isArray(p.medals) ? p.medals.slice(0, 7).map(x => clean(x, 40)).filter(Boolean) : [],
       ach: Math.max(0, Math.min(9999, Math.round(Number(p.ach) || 0))),
       wins: Math.max(0, Math.min(1e9, Math.round(Number(p.wins) || 0))),
       contracts: Math.max(0, Math.min(1e9, Math.round(Number(p.contracts) || 0))),
+      prime,
+      primeSince: prime ? Math.max(0, Math.round(Number(p.primeSince) || 0)) : 0,
+      status: clean(p.status, 24).replace(/\s+/g, ' ').trim(),
     };
     const img = String(p.avImg || '');
     if (out.av === 'a-custom' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(img) && img.length <= 180000) out.avImg = img;

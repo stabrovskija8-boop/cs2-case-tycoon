@@ -3338,3 +3338,120 @@ body.ny #p-wheel .wp-coins .ic-svg{width:34px;height:34px}
 .tr-banned b{color:#ff8080;font-size:15px}
 .tr-banned span{font-size:13px;color:var(--muted2)}
 .bound-tag{position:absolute;left:6px;top:34px;font-size:9px;font-weight:800;color:#ffb020;background:rgba(20,15,5,.78);border:1px solid rgba(255,176,32,.45);border-radius:5px;padding:1px 4px;pointer-events:none;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- Prime / Prime Elite (v3.7.3) ---------- */
+.prime-badge{
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  padding:2px 7px;border-radius:6px;margin-left:5px;
+  font-size:9px;font-weight:900;letter-spacing:.9px;line-height:1.35;text-transform:uppercase;
+  color:#1a1204;background:linear-gradient(135deg,#ffe58a,#ffb020 45%,#5ad8ff);
+  border:1px solid rgba(255,255,255,.45);
+  box-shadow:0 0 10px rgba(255,190,60,.55),0 0 18px rgba(90,214,255,.25);
+  white-space:nowrap;
+}
+.prime-badge.elite{
+  color:#fff;background:linear-gradient(120deg,#ff3d6e,#a855f7 45%,#ff3d6e 70%,#a855f7);
+  background-size:200% 100%;border-color:rgba(255,255,255,.35);
+  box-shadow:0 0 12px rgba(192,132,252,.7),0 0 22px rgba(255,72,112,.45);
+  animation:primeEliteGlow 2.6s linear infinite;
+}
+@keyframes primeEliteGlow{
+  0%{background-position:0% 0;box-shadow:0 0 10px rgba(255,72,112,.6),0 0 18px rgba(192,132,252,.4)}
+  50%{background-position:100% 0;box-shadow:0 0 16px rgba(192,132,252,.85),0 0 28px rgba(255,72,112,.55)}
+  100%{background-position:0% 0;box-shadow:0 0 10px rgba(255,72,112,.6),0 0 18px rgba(192,132,252,.4)}
+}
+.prime-name{
+  background:linear-gradient(90deg,#ffe58a,#ffb020 50%,#ffd98a);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  font-weight:900;
+}
+.prime-name.elite{
+  background:linear-gradient(90deg,#ff5c8a,#c084fc 45%,#ffb020 75%,#ff5c8a);
+  background-size:200% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:primeNameFlow 4s linear infinite;
+}
+@keyframes primeNameFlow{to{background-position:200% center}}
+.pf-name-input.prime-name{color:#ffd166;-webkit-text-fill-color:#ffd166;background:none}
+.pf-name-input.prime-name.elite{color:#e9b8ff;-webkit-text-fill-color:#e9b8ff;background:none;animation:none}
+.pf-name-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pf-name-row .pf-name-input{flex:0 1 auto;width:auto;min-width:120px;max-width:260px}
+.pf-prime-line{font-size:11px;font-weight:900;color:#ffd166;margin-top:6px;letter-spacing:.4px}
+.pf-prime-line b{color:#ffd166}
+.pf-prime-card.on.elite .pf-prime-line,.pf-prime-card.on.elite .pf-prime-line b{color:#e9b8ff}
+.pf-status-line,.player-status-line,.rt-status-line{
+  font-size:11.5px;font-weight:700;color:#cfe0ff;margin-top:5px;font-style:italic;
+  text-shadow:0 1px 6px rgba(0,0,0,.55);
+}
+.player-prime-line{font-size:11px;font-weight:900;color:#ffd166;margin-top:5px;letter-spacing:.4px}
+.player-prime-line b{color:#ffd166}
+
+/* карточка статуса в профиле */
+.pf-prime-card{
+  position:relative;border-radius:14px;padding:16px 18px;margin-bottom:16px;
+  border:1px solid var(--line);background:linear-gradient(160deg,rgba(255,255,255,.035),rgba(255,255,255,.012));
+}
+.pf-prime-card.on{
+  border-color:rgba(255,196,64,.45);
+  background:radial-gradient(120% 140% at 85% 0%,rgba(255,196,64,.16),transparent 55%),radial-gradient(100% 120% at 0% 100%,rgba(90,214,255,.12),transparent 55%),linear-gradient(160deg,#151c28,#0d1219);
+  box-shadow:0 0 0 1px rgba(255,196,64,.12),0 14px 34px -22px rgba(255,190,60,.55);
+}
+.pf-prime-card.on.elite{
+  border-color:rgba(192,132,252,.55);
+  background:radial-gradient(120% 140% at 85% 0%,rgba(192,132,252,.2),transparent 55%),radial-gradient(100% 120% at 0% 100%,rgba(255,72,112,.16),transparent 55%),linear-gradient(160deg,#1a1226,#0e0a15);
+  box-shadow:0 0 0 1px rgba(192,132,252,.16),0 14px 34px -22px rgba(192,132,252,.6);
+}
+.pf-prime-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pf-prime-title{font-size:15px;font-weight:900;letter-spacing:1.2px;display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.pf-prime-card.on .pf-prime-title{color:#ffd166}
+.pf-prime-card.on.elite .pf-prime-title{color:#e9b8ff}
+.pf-prime-sub{font-size:11px;font-weight:700;color:var(--muted2);margin-top:4px;line-height:1.45}
+.pf-prime-buyrow{display:flex;gap:8px;flex-wrap:wrap}
+.pf-prime-buyrow .btn.elite-btn{background:linear-gradient(120deg,#ff3d6e,#a855f7);border-color:transparent;color:#fff}
+.pf-prime-benefits{margin:11px 0 0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:4px;font-size:11.5px;line-height:1.45;color:#b8c4d6;font-weight:600}
+.pf-prime-benefits li::marker{color:#ffb020}
+.pf-prime-card.on.elite .pf-prime-benefits li::marker{color:#c084fc}
+.pf-prime-note{font-size:10.5px;font-weight:700;color:var(--muted2);margin-top:10px}
+.pf-status-edit{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.pf-status-input{
+  flex:1;min-width:180px;max-width:360px;background:#0b1017;border:1px solid var(--line2);
+  border-radius:9px;padding:8px 11px;font-size:12px;font-weight:700;color:#fff;font-family:inherit;
+}
+.pf-status-input:focus{outline:none;border-color:var(--acc)}
+
+/* бейджи и подписи в рейтинге/топах/профиле */
+.rt-nm .prime-badge,.tr-nm .prime-badge,.player-name .prime-badge,.rating-me-name .prime-badge{font-size:8px;padding:1px 5px;letter-spacing:.6px}
+.rt-id .rt-status-inline{color:var(--muted2)}
+.player-status-line{color:#d6e4ff}
+.pf-wall.prime-cosmetic:not(.locked){border-color:rgba(255,196,64,.4)}
+.pf-wall.prime-cosmetic .pf-wall-bg{filter:none}
+.pf-wall-tag.prime-lock{background:linear-gradient(120deg,#ffcf4d,#5ad8ff);color:#1a1204;font-size:7.5px;letter-spacing:.4px}
+.pf-frame.prime-cosmetic:not(.locked){border-color:rgba(255,196,64,.4)}
+.pf-frame.prime-cosmetic.locked .pf-frame-ring{filter:none;opacity:.55}
+
+/* музыка Prime */
+.prime-pill{color:#ffd166;border-color:rgba(255,196,64,.45);background:rgba(255,196,64,.1)}
+.music-prime-badge{
+  position:absolute;top:9px;left:9px;z-index:3;display:inline-flex;align-items:center;
+  padding:3px 7px;border-radius:6px;font-size:8.5px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;
+  background:linear-gradient(135deg,#ffe58a,#ffb020 45%,#5ad8ff);color:#1a1204;
+  box-shadow:0 4px 12px rgba(255,180,40,.4);
+}
+.music-card.prime-kit{
+  border-color:rgba(255,196,64,.4);
+  background:radial-gradient(110% 90% at 50% 0%,rgba(255,196,64,.14),transparent 62%),linear-gradient(165deg,#1a1d28,#10141b);
+}
+.music-card.prime-kit:hover{border-color:rgba(255,214,110,.65)}
+.prime-free{color:#ffd166;font-weight:900}
+.pfm-card.prime-free-card{border-color:rgba(255,196,64,.45)}
+.pfm-card.prime-free-card .pfm-st{color:#ffd166}
+
+/* бонусный спин колеса Prime */
+.spin-btn.prime-spin{background:linear-gradient(135deg,#ffe58a,#ffb020 48%,#5ad8ff);color:#1a1204;box-shadow:0 10px 28px -10px rgba(255,190,60,.7)}
+
+@media(max-width:720px){
+  .pf-prime-head{flex-direction:column}
+  .pf-prime-buyrow{width:100%}
+  .pf-prime-buyrow .btn{flex:1 1 150px}
+  .pf-name-input{max-width:100%}
+}

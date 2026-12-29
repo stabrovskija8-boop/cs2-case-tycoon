@@ -239,6 +239,10 @@ const MEDAL_DEFS = [
   { id: 'm-ny-tasks', kind: 'ny', icon: '✅', name: 'Помощник Деда Мороза', desc: 'Выполнить 3 новогодних задания', color: '#7fe3a0', metric: 'nyTasks', target: 3, metricLabel: 'заданий' },
   { id: 'm-ny-style', kind: 'ny', icon: '✨', name: 'Новогодний образ', desc: 'Надеть снежную рамку, обои или аватар', color: '#bde7ff', cond: s => { const p = s.profile || {}; return p.frame === 'f-ny-frost' || p.wall === 'w-ny-frost' || p.av === 'a-ny-snow'; } },
 
+  /* статусные медали Prime / Prime Elite — не продаются, выдаются за статус */
+  { id: 'm-prime', kind: 'prime', icon: '👑', name: 'Prime', desc: 'Статус Prime', color: '#ffd15c', primeNeed: 1 },
+  { id: 'm-prime-elite', kind: 'prime', icon: '💠', name: 'Prime Elite', desc: 'Статус Prime Elite', color: '#c084fc', primeNeed: 2 },
+
   /* покупные */
   { id: 'b-bronze', kind: 'buy', icon: '🟫', name: 'Бронза', desc: 'Просто бронзовая медаль', color: '#b87333', price: 5000 },
   { id: 'b-silver', kind: 'buy', icon: '⬜', name: 'Серебро', desc: 'Серебряная медаль', color: '#c8d2de', price: 25000 },
@@ -271,6 +275,23 @@ WALL_DEFS.push({
   id: 'w-ny-frost', name: 'Снежная сказка', price: 0, img: '', ny: true,
   css: 'radial-gradient(120% 100% at 50% 0%,#2a6a9e 0%,#123253 42%,#07172b 78%,#030812 100%)',
 });
+/* премиальные обои Prime / Prime Elite: открываются статусом, не продаются */
+WALL_DEFS.push({
+  id: 'w-prime-1', name: 'Золото Prime', price: 0, img: '', prime: 1,
+  css: 'radial-gradient(90% 80% at 85% 10%,rgba(255,196,64,.42),transparent 60%),radial-gradient(120% 100% at 15% 0%,#2a1e07 0%,#0b1324 48%,#05070d 100%)',
+});
+WALL_DEFS.push({
+  id: 'w-prime-2', name: 'Циан Prime', price: 0, img: '', prime: 1,
+  css: 'radial-gradient(100% 90% at 80% 0%,rgba(90,200,255,.36),transparent 60%),radial-gradient(120% 110% at 10% 100%,rgba(255,190,60,.30),transparent 55%),linear-gradient(160deg,#0a1830,#060b14 65%,#04060b)',
+});
+WALL_DEFS.push({
+  id: 'w-prime-elite-1', name: 'Багровый Elite', price: 0, img: '', prime: 2,
+  css: 'radial-gradient(100% 90% at 20% 0%,rgba(255,60,90,.38),transparent 60%),radial-gradient(110% 100% at 90% 100%,rgba(160,80,255,.32),transparent 60%),linear-gradient(150deg,#1a0710,#0a0510 60%,#050308)',
+});
+WALL_DEFS.push({
+  id: 'w-prime-elite-2', name: 'Аметист Elite', price: 0, img: '', prime: 2,
+  css: 'radial-gradient(100% 90% at 80% 0%,rgba(170,90,255,.40),transparent 60%),radial-gradient(100% 90% at 15% 100%,rgba(255,170,40,.24),transparent 55%),linear-gradient(160deg,#150a26,#08060f 65%,#04030a)',
+});
 
 /* готовое значение background для элемента */
 function wallCss(w) {
@@ -289,6 +310,8 @@ const FRAME_DEFS = [
   { id: 'f-ruby', name: 'Рубиновая', price: 2000000, css: '0 0 0 2px #f0526a,0 0 20px rgba(240,82,106,.6)' },
   { id: 'f-plasma', name: 'Плазма', price: 8000000, css: '0 0 0 2px #9b6bff,0 0 24px rgba(155,107,255,.7)' },
   { id: 'f-ny-frost', name: 'Снежная', price: 0, ny: true, css: '0 0 0 2px #8ecbff,0 0 22px rgba(142,203,255,.75),0 0 44px rgba(110,180,255,.35)' },
+  { id: 'f-prime', name: 'Prime', price: 0, prime: 1, css: '0 0 0 2px #ffd15c,0 0 22px rgba(255,196,64,.72),0 0 44px rgba(94,214,255,.38)' },
+  { id: 'f-prime-elite', name: 'Prime Elite', price: 0, prime: 2, css: '0 0 0 2px #c084fc,0 0 22px rgba(192,132,252,.78),0 0 46px rgba(255,72,112,.48)' },
 ];
 
 /* ---------- аватары ---------- */
@@ -443,6 +466,11 @@ const Ach = (() => {
   /* условие получения медали любого типа */
   function medalStatus(m, s, n) {
     if (m.kind === 'buy') return { can: false, cur: 0, raw: 0, target: 0, pct: 0 };
+    if (m.kind === 'prime') {
+      const t = (s && s.prime) ? (Number(s.prime.tier) || 0) : 0;
+      const ok = t >= (m.primeNeed || 1);
+      return { can: ok, cur: ok ? 1 : 0, raw: ok ? 1 : 0, target: 1, pct: ok ? 100 : 0 };
+    }
     if (m.metric && MEDAL_METRIC[m.metric]) {
       const p = cs2Progress(m, s, n);
       return { ...p, can: p.raw >= p.target };
@@ -583,14 +611,18 @@ const Ach = (() => {
     return true;
   }
 
-  /* экипировка медали в профиль (до 5) */
+  /* сколько медалей можно надеть: 5 обычных, Prime — 6, Prime Elite — 7 */
+  function medalSlots() { return 5 + primeTier(); }
+
+  /* экипировка медали в профиль */
   function toggleWearMedal(id) {
     const p = G.state.profile;
     if (!(G.state.medals[id] > 0)) return false;
     const i = p.medals.indexOf(id);
     if (i >= 0) { p.medals.splice(i, 1); }
     else {
-      if (p.medals.length >= 5) { toast('Максимум 5 медалей', 'Сними одну сначала', 'bad'); return false; }
+      const max = medalSlots();
+      if (p.medals.length >= max) { toast(`Максимум ${max} медалей`, 'Сними одну сначала', 'bad'); return false; }
       p.medals.push(id);
     }
     saveGame();
@@ -605,8 +637,32 @@ const Ach = (() => {
     } catch (e) {}
   }
 
-  function setWall(id) { G.state.profile.wall = id; saveGame(); announceProfile(); }
-  function setFrame(id) { G.state.profile.frame = id; saveGame(); announceProfile(); }
+  /* владение косметикой: купленное/новогоднее или открытое статусом Prime.
+     Prime-обои и рамки не продаются и открываются только статусом. */
+  function wallOwned(w) {
+    if (!w) return false;
+    if (w.prime) return primeTier() >= w.prime;
+    if (G.state.profile.wallsOwned.includes(w.id)) return true;
+    return false;
+  }
+  function frameOwned(f) {
+    if (!f) return false;
+    if (f.prime) return primeTier() >= f.prime;
+    if (G.state.profile.framesOwned.includes(f.id)) return true;
+    return false;
+  }
+  function setWall(id) {
+    const w = wallMap.get(id);
+    if (!w) return false;
+    if (w.prime && primeTier() < w.prime) return false;
+    G.state.profile.wall = id; saveGame(); announceProfile();
+  }
+  function setFrame(id) {
+    const f = frameMap.get(id);
+    if (!f) return false;
+    if (f.prime && primeTier() < f.prime) return false;
+    G.state.profile.frame = id; saveGame(); announceProfile();
+  }
   /* id агента (agent-XXXX) → id аватара: статический (a-skull) или динамический (a-agent-XXXX) */
   function normAva(id) {
     if (id && typeof id === 'string' && id.indexOf('agent-') === 0) {
@@ -685,10 +741,41 @@ const Ach = (() => {
     announceProfile();
   }
 
+  function setStatus(v) {
+    const p = G.state.profile;
+    p.status = String(v || '').replace(/[<>&"']/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    saveGame();
+    announceProfile();
+    return p.status;
+  }
+
+  /* покупка статуса Prime / Prime Elite. tier: 1 или 2. Навсегда, разово. */
+  function buyPrime(tier) {
+    tier = Number(tier) === 2 ? 2 : (Number(tier) === 1 ? 1 : 0);
+    if (!tier) return false;
+    const s = G.state;
+    const cur = primeTier();
+    if (cur >= tier) { toast('Уже активен', tier === 2 ? 'PRIME ELITE' : 'PRIME', 'info'); return false; }
+    const cost = tier === 1 ? PRIME_PRICE[1] : PRIME_PRICE[2] - (cur >= 1 ? PRIME_PRICE[1] : 0);
+    if (!spendMoney(cost)) return false;
+    const first = cur === 0;
+    s.prime = { tier, since: first ? Date.now() : ((s.prime && s.prime.since) || Date.now()) };
+    if (!s.medals || typeof s.medals !== 'object') s.medals = {};
+    if (tier >= 1) s.medals['m-prime'] = 1;
+    if (tier >= 2) s.medals['m-prime-elite'] = 1;
+    saveGame();
+    try { Audio2.chime(); } catch (e) {}
+    toast(tier === 2 ? 'PRIME ELITE активирован' : 'PRIME активирован', `${fmtMoney(cost)} · статус навсегда`, 'gold');
+    announceProfile();
+    try { sync(true); } catch (e) {}
+    return true;
+  }
+
   function buyCosmetic(kind, id) {
     const map = kind === 'wall' ? wallMap : frameMap;
     const def = map.get(id);
     if (!def) return false;
+    if (def.prime) { toast('Только по статусу', def.prime >= 2 ? 'Доступно с PRIME ELITE' : 'Доступно с PRIME', 'bad'); return false; }
     if (def.ny && !achNY()) { toast('Только в Новый год', 'Снежное оформление доступно в новогодний сезон', 'bad'); return false; }
     const ownedKey = kind === 'wall' ? 'wallsOwned' : 'framesOwned';
     const p = G.state.profile;
@@ -758,7 +845,8 @@ const Ach = (() => {
     medalList, buyMedal, toggleWearMedal,
     rankList, rankOf, topRank, setRank, clearRank,
     rankByLevel, rankByOpens, nextByLevel, nextByOpens,
-    setWall, setFrame, setAva, setName, buyCosmetic,
+    setWall, setFrame, setAva, setName, setStatus, buyPrime, buyCosmetic,
+    wallOwned, frameOwned, medalSlots,
     customAv, setCustomAv, clearCustomAv,
     wallOf, frameOf, avaOf, wallCss,
     avaOwned, avaList,

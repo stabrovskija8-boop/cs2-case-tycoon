@@ -275,11 +275,14 @@ function newState() {
     medals: {},           // medalId -> count (полученные и купленные)
     profile: {
       name: 'Игрок', av: '', wall: 'w-cs2-hero', frame: 'f-none',
-      medals: [],         // до 5 надетых медалей
+      medals: [],         // до 5 надетых медалей (Prime — 6, Prime Elite — 7)
       title: '', wallsOwned: ['w-cs2-hero'], framesOwned: ['f-none'],
       avImg: '',          // своя аватарка (dataURL), если av === 'a-custom'
+      status: '',         // личная строка-статус (до 24 символов, видна другим)
       fav: { skin: '', case: '', agent: '', music: '' },   // «любимое» в профиле
     },
+    prime: { tier: 0, since: 0 },   // 0 — нет, 1 — Prime (3 млн ₽), 2 — Prime Elite (10 млн ₽)
+    primeWheel: { week: '', used: 0 }, // бонусные спины колеса Prime за неделю
     stats: {
       opened: 0, upgrades: 0, contracts: 0, spent: 0, earned: 0,
       bestDrop: null, totalDrops: 0, wheelSpins: 0,
@@ -521,18 +524,34 @@ function mergeSave(s, defaults) {
   if (!Array.isArray(out.profile.wallsOwned)) out.profile.wallsOwned = [];
   if (!Array.isArray(out.profile.framesOwned)) out.profile.framesOwned = ['f-none'];
   if (typeof out.profile.avImg !== 'string') out.profile.avImg = '';
+  out.profile.status = String(out.profile.status || '').replace(/[<>&"']/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  /* статус Prime / Prime Elite */
+  if (!out.prime || typeof out.prime !== 'object') out.prime = { tier: 0, since: 0 };
+  out.prime.tier = (Number(out.prime.tier) === 2) ? 2 : (Number(out.prime.tier) === 1 ? 1 : 0);
+  out.prime.since = Math.max(0, Math.round(Number(out.prime.since) || 0));
+  if (!out.primeWheel || typeof out.primeWheel !== 'object') out.primeWheel = { week: '', used: 0 };
+  if (typeof out.primeWheel.week !== 'string') out.primeWheel.week = '';
+  out.primeWheel.used = Math.max(0, Math.round(Number(out.primeWheel.used) || 0));
   // старые обои были градиентами (w-default, w-amber, ...) — переводим на новые картинки
   const achWalls = (window.GameAch && Array.isArray(window.GameAch.walls)) ? window.GameAch.walls : [];
   const NEW_WALLS = (window.WALL_DATA || []).map(w => w.id);
   for (const w of achWalls) if (w && w.id && !NEW_WALLS.includes(w.id)) NEW_WALLS.push(w.id);
   const BASE_WALL = NEW_WALLS[0] || 'w-default';
-  /* сезонные обои (новогодние) не участвуют в бесплатной миграции старых покупок */
-  const MIG_WALLS = NEW_WALLS.filter(id => !achWalls.some(w => w && w.id === id && w.ny));
+  const ACH_FRAMES = (window.GameAch && Array.isArray(window.GameAch.frames)) ? window.GameAch.frames : [];
+  out.profile.wallsOwned = out.profile.wallsOwned.filter(id => !achWalls.some(w => w && w.id === id && w.prime));
+  out.profile.framesOwned = out.profile.framesOwned.filter(id => !ACH_FRAMES.some(f => f && f.id === id && f.prime));
+  /* сезонные обои (новогодние) и премиальные Prime не участвуют в бесплатной миграции старых покупок */
+  const MIG_WALLS = NEW_WALLS.filter(id => !achWalls.some(w => w && w.id === id && (w.ny || w.prime)));
   const oldWalls = out.profile.wallsOwned.filter(id => NEW_WALLS.length && !NEW_WALLS.includes(id));
   if (NEW_WALLS.length) {
     out.profile.wallsOwned = out.profile.wallsOwned.filter(id => NEW_WALLS.includes(id));
     if (!out.profile.wallsOwned.includes(BASE_WALL)) out.profile.wallsOwned.unshift(BASE_WALL);
     if (out.profile.wall && !NEW_WALLS.includes(out.profile.wall)) out.profile.wall = BASE_WALL;
+    /* премиальные обои/рамки Prime не продаются и не лежат в wallsOwned — они открываются статусом */
+    const wallDef = achWalls.find(w => w && w.id === out.profile.wall);
+    if (wallDef && wallDef.prime && out.prime.tier < wallDef.prime) out.profile.wall = BASE_WALL;
+    const frameDef = ((window.GameAch && window.GameAch.frames) || []).find(f => f && f.id === out.profile.frame);
+    if (frameDef && frameDef.prime && out.prime.tier < frameDef.prime) out.profile.frame = 'f-none';
     // за старые обои даём бесплатно столько же новых, чтобы никто не потерял покупки
     for (const id of MIG_WALLS) {
       if (!out.profile.wallsOwned.includes(id) && oldWalls.length > out.profile.wallsOwned.length - 1) {
@@ -607,8 +626,29 @@ function loadGame() {
 /* ---------- XP / уровень ---------- */
 function xpNeed(level) { return Math.round(100 * Math.pow(level, 1.45)); }
 
+/* ---------- Prime / Prime Elite ----------
+   Разовая покупка навсегда: 3 000 000 ₽ (Prime) и 10 000 000 ₽ (Prime Elite).
+   Даёт только статус, косметику и мягкие бонусы (+XP, бонусные спины колеса). */
+const PRIME_PRICE = { 1: 3000000, 2: 10000000 };
+function primeTier() {
+  const t = G.state && G.state.prime ? Number(G.state.prime.tier) || 0 : 0;
+  return t >= 2 ? 2 : t >= 1 ? 1 : 0;
+}
+function primeXpMult() {
+  const t = primeTier();
+  return t === 2 ? 1.10 : t === 1 ? 1.05 : 1;
+}
+function weekKey() {
+  const d = new Date();
+  const day = (d.getDay() + 6) % 7;   // понедельник — начало недели
+  d.setDate(d.getDate() - day);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 function addXP(amount) {
   const s = G.state;
+  const mult = primeXpMult();
+  if (amount > 0 && mult > 1) amount = amount * mult;
   s.xp += amount;
   let leveled = false;
   while (s.xp >= xpNeed(s.level)) {
@@ -1382,10 +1422,11 @@ const Ambient = (() => {
     if (bgFail.has(s.bg)) return null;
     const kit = G.musicMap && G.musicMap.get(s.bg);
     if (!kit || !kit.audio) return null;
-    /* играть можно только купленным диском; новогодний кит бесплатен в сезон */
+    /* играть можно только купленным диском; новогодний кит бесплатен в сезон, Prime-кит — для Prime */
     const owned = G.state.musicOwned && G.state.musicOwned[s.bg] > 0;
     const nyFree = s.bg === 'music-ny2027' && coreNY();
-    if (!owned && !nyFree) return null;
+    const primeFree = !!(kit.prime && primeTier() >= (Number(kit.prime) || 1));
+    if (!owned && !nyFree && !primeFree) return null;
     return kit;
   }
 
@@ -1692,6 +1733,7 @@ window.GameCore = {
   appliedStickers, appliedValue,
   MISC_TABS, miscList, miscEntries, miscInvCount, miscInvValue, addMisc, removeMisc, removeMiscEx, freeMiscCount,
   addXP, xpNeed, addMoney, refundMoney, setMoney, spendMoney, spendMoneyEx, toast, saveGame, incTask,
+  PRIME_PRICE, primeTier, primeXpMult, weekKey,
   BOUND_FIELDS, BOUND_TOTAL, emptyBound, normalizeBound, boundCount, boundAdd, boundTake, freeCount,
   takeStock, addStock, isBoundMoney, setBoundMoney, boundTotal,
   mergeSave, newState, todayKey, defaultTasks, refreshDailyTasks, ensureNYTasks, nyTaskDefs, hardReset,
