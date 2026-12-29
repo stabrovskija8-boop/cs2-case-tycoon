@@ -15,6 +15,7 @@ const TITLES = {
   music: ['Музыка', 'Музыкальные наборы — включай диски и слушай'],
   misc: ['Коллекционное', 'Граффити, нашивки, брелоки и значки CS2'],
   inventory: ['Инвентарь', 'Твоя коллекция'],
+  trades: ['Трейды', 'Обмен скинами с игроками — без комиссии'],
   upgrade: ['Апгрейд', 'Обменяй скин на более ценный — с риском'],
   contracts: ['Контракты', 'Пять скинов одной редкости → один выше рангом'],
   wheel: ['Фортуна', 'Колесо удачи: деньги, кейсы и скины'],
@@ -380,6 +381,12 @@ function updateNavBadges() {
     const n = Object.values(G.state.keyStock || {}).reduce((a, b) => a + b, 0);
     k.textContent = n || '';
   }
+  const tr = document.querySelector('#nav-trades');
+  if (tr) {
+    let n = 0;
+    try { n = tradeDerive().list.filter(o => o.isB && o.status === 'pending').length; } catch (e) {}
+    tr.textContent = n || '';
+  }
   /* новогодний адвент: бейджи доступных подарков */
   const advN = (typeof isNY === 'function' && isNY()) ? nyAdventClaimable() : 0;
   [['#nav-advent', advN ? String(advN) : ''], ['#top-ny-badge', advN ? String(advN) : ''], ['#ny-side-badge', advN ? '×' + advN : '']].forEach(([sel, val]) => {
@@ -448,6 +455,9 @@ function nameHay(it) {
 const priceOfEx = (it, w, st, ph, pat, flt) => GameMarket.priceOf(it, w, st, ph, pat, flt);
 const sellPriceEx = (it, w, st, ph, pat, flt) => GameMarket.marketSellPrice(it.id, w, st, ph, pat, flt);
 const buyPriceEx = (it, w, st, ph, pat, flt) => GameMarket.marketBuyPrice(it.id, w, st, ph, pat, flt);
+/* сколько единиц покупки по равной цене unit помечаются ограниченными,
+   если оплата прошла частично ограниченными рублями (boundUsed) */
+const boundUnits = (n, unit, boundUsed) => Math.min(n, Math.ceil(Math.max(0, boundUsed || 0) / Math.max(1, unit || 1)));
 
 /* паттерн/float: компактные подписи для карточек и модалок */
 function patBadge(it, wear, flt, pat, phase) {
@@ -603,13 +613,14 @@ function applyPromoReward(reward) {
   const qtyOf = v => Math.max(1, Math.min(999, Math.round(Number(v) || 1)));
   const money = Math.round(Number(r.money) || 0);
   if (money > 0) {
-    addMoney(money);
+    addMoney(money, true);   // награда промокода от админа — ограниченные средства
     out.push(fmtMoney(money));
   }
   if (r.bp) {
     if (!s.bp || typeof s.bp !== 'object') s.bp = { claimed: {}, premium: false };
     if (!s.bp.claimed || typeof s.bp.claimed !== 'object') s.bp.claimed = {};
     s.bp.premium = true;
+    s.bp.premiumBound = true;   // Gold Pass от админа — награды ограниченные
     out.push('Gold Pass — батл-пасс');
   }
   if (r.item && r.item.id) {
@@ -617,7 +628,7 @@ function applyPromoReward(reward) {
     if (it) {
       const q = qtyOf(r.item.qty);
       const wear = /^(FN|MW|FT|WW|BS)$/.test(String(r.item.wear || '')) ? String(r.item.wear) : 'FT';
-      for (let i = 0; i < q; i++) addItem(it.id, wear, !!r.item.st, null, null, null);
+      for (let i = 0; i < q; i++) addItem(it.id, wear, !!r.item.st, null, null, null, true);
       out.push(`${it.n}${r.item.st ? ' (StatTrak™)' : ''}${wear ? ' · ' + wear : ''}${q > 1 ? ' ×' + q : ''}`);
     }
   }
@@ -626,7 +637,7 @@ function applyPromoReward(reward) {
     const pool = (G.stickers || []).filter(st => st && st.id);
     for (let i = 0; i < q; i++) {
       const st = pool[(Math.random() * pool.length) | 0];
-      if (st) addSticker(st.id, 1);
+      if (st) addSticker(st.id, 1, true);
     }
     if (pool.length) out.push(q + ' ' + plural(q, 'случайная наклейка', 'случайные наклейки', 'случайных наклеек'));
   }
@@ -634,7 +645,7 @@ function applyPromoReward(reward) {
     const c = G.cases.get(String(r.case.id));
     if (c) {
       const q = qtyOf(r.case.qty);
-      s.caseStock[c.id] = (s.caseStock[c.id] || 0) + q;
+      addStock('cases', c.id, q, true);
       out.push((c.nru || c.n || c.id) + (q > 1 ? ' ×' + q : ''));
     }
   }
@@ -642,7 +653,7 @@ function applyPromoReward(reward) {
     const c = G.cases.get(String(r.key.id));
     if (c) {
       const q = qtyOf(r.key.qty);
-      s.keyStock[c.id] = (s.keyStock[c.id] || 0) + q;
+      addStock('keys', c.id, q, true);
       out.push((c.keyName || ('Ключ к кейсу «' + (c.nru || c.n || c.id) + '»')) + (q > 1 ? ' ×' + q : ''));
     }
   }
@@ -651,7 +662,7 @@ function applyPromoReward(reward) {
     try { c = containerById(String(r.container.id)); } catch (e) { c = null; }
     if (c) {
       const q = qtyOf(r.container.qty);
-      s.capsuleStock[c.id] = (s.capsuleStock[c.id] || 0) + q;
+      addStock('capsules', c.id, q, true);
       out.push('Контейнер «' + (c.n || c.id) + '»' + (q > 1 ? ' ×' + q : ''));
     }
   }
@@ -659,7 +670,7 @@ function applyPromoReward(reward) {
     const a = G.agentMap.get(String(r.agent.id));
     if (a) {
       const q = qtyOf(r.agent.qty);
-      s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + q;
+      addStock('agents', a.id, q, true);
       out.push('Агент «' + a.n + '»' + (q > 1 ? ' ×' + q : ''));
     }
   }
@@ -667,7 +678,7 @@ function applyPromoReward(reward) {
     const m = G.musicMap.get(String(r.music.id));
     if (m) {
       const q = qtyOf(r.music.qty);
-      s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + q;
+      addStock('music', m.id, q, true);
       out.push('Музыка «' + m.n + '»' + (q > 1 ? ' ×' + q : ''));
     }
   }
@@ -1465,12 +1476,14 @@ function buyKeysFlow(caseId, count = 1) {
   }
   const n = Math.max(1, Math.floor(count));
   const total = c.keyPrice * n;
-  if (G.state.money < total) {
+  const pay = spendMoneyEx(total);
+  if (!pay) {
     toast('Не хватает денег', `Нужно ${fmtMoney(total)}`, 'bad');
     return;
   }
-  if (!spendMoney(total)) return;
   G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + n;
+  const bq = boundUnits(n, c.keyPrice, pay.boundUsed);
+  if (bq) boundAdd('keys', caseId, bq);
   G.state.stats.keysBought = (G.state.stats.keysBought || 0) + n;
   Audio2.purchase ? Audio2.purchase() : Audio2.click();
   saveGame();
@@ -1506,10 +1519,22 @@ function buyCase(caseId, count = 1, withKey = true) {
   if (!c) return;
   const needsKey = caseNeedsKey(c);
   const addKey = withKey && needsKey;
-  const total = (casePriceNow(c) + (addKey ? c.keyPrice : 0)) * count;
-  if (!spendMoney(total)) return;
+  const caseUnit = casePriceNow(c);
+  const unit = caseUnit + (addKey ? c.keyPrice : 0);
+  const total = unit * count;
+  const pay = spendMoneyEx(total);
+  if (!pay) return;
   G.state.caseStock[caseId] = (G.state.caseStock[caseId] || 0) + count;
   if (addKey) G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + count;
+  /* ограниченная оплата распределяется последовательно: сначала кейс, затем ключ */
+  let bCases = 0, bKeys = 0;
+  for (let i = 0; i < count; i++) {
+    const before = i * unit;
+    if (pay.boundUsed > before) bCases++;
+    if (addKey && pay.boundUsed > before + caseUnit) bKeys++;
+  }
+  if (bCases) boundAdd('cases', caseId, bCases);
+  if (bKeys) boundAdd('keys', caseId, bKeys);
   G.state.stats.casesBought = (G.state.stats.casesBought || 0) + count;
   Audio2.click();
   saveGame();
@@ -1580,9 +1605,13 @@ function showCaseContents(caseId) {
   btn.onclick = () => {
     closeOverlay('ov-contents');
     if (openable < 1) {
-      if (!spendMoney(priceFull)) return;
+      const pay = spendMoneyEx(priceFull);
+      if (!pay) return;
+      const caseUnit = casePriceNow(c);
       G.state.caseStock[caseId] = (G.state.caseStock[caseId] || 0) + 1;
       if (needsKey) G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + 1;
+      if (pay.boundUsed > 0) boundAdd('cases', caseId, 1);
+      if (needsKey && pay.boundUsed > caseUnit) boundAdd('keys', caseId, 1);
       toast(needsKey ? 'Кейс и ключ куплены' : 'Кейс куплен', 'Открываем…');
     }
     setTimeout(() => openCaseFlow(caseId), 120);
@@ -2207,7 +2236,10 @@ function applyStickerToTarget(id) {
     return;
   }
   const slot = slots[cur.length];
-  if (!removeSticker(id, 1)) { toast('Нет наклейки', '', 'bad'); return; }
+  const rm = removeStickerEx(id, 1);
+  if (!rm) { toast('Наклейка не найдена', '', 'bad'); return; }
+  /* ограниченная наклейка, наклеенная на скин, делает и скин ограниченным */
+  if (rm.boundUsed > 0) boundAdd('inv', t.k, 1);
   cur.push({ id, x: slot.x, y: slot.y, rot: slot.rot, scale: slot.scale, wear: 0 });
   G.state.applied[t.k] = cur;
   G.state.stats.stickersApplied = (G.state.stats.stickersApplied || 0) + 1;
@@ -2290,11 +2322,13 @@ function showStickerDetail(s) {
   };
   const sellBtn = document.querySelector('#stk-sell');
   if (sellBtn) sellBtn.onclick = () => {
-    if (!removeSticker(s.id, 1)) return;
-    addMoney(Math.round(s.p * 0.75));
-    G.state.stats.earned += Math.round(s.p * 0.75);
+    const rm = removeStickerEx(s.id, 1);
+    if (!rm) return;
+    const sellSum = Math.round(s.p * 0.75);
+    addMoney(sellSum, rm.boundUsed > 0 ? sellSum : 0);
+    G.state.stats.earned += sellSum;
     saveGame(); Audio2.click();
-    toast('Наклейка продана', '+' + fmtMoney(Math.round(s.p * 0.75)), 'good');
+    toast('Наклейка продана', '+' + fmtMoney(sellSum), 'good');
     closeOverlay('ov-sticker'); renderStickers();
   };
   document.querySelectorAll('#ov-sticker [data-close]').forEach(b => b.onclick = () => closeOverlay('ov-sticker'));
@@ -2312,8 +2346,11 @@ function buyStickerFlow(s, canApply) {
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
       const total = s.p * n;
-      if (!spendMoney(total)) return;
+      const pay = spendMoneyEx(total);
+      if (!pay) return;
       addSticker(s.id, n);
+      const bq = boundUnits(n, s.p, pay.boundUsed);
+      if (bq) boundAdd('stickers', s.id, bq);
       saveGame(); Audio2.click();
       incTask('buy', n);
       if (canApply) {
@@ -2387,7 +2424,7 @@ function bindStickerApply() {
     const arr = G.state.applied[t.k] || [];
     const idx = +b.dataset.remove;
     const rm = arr.splice(idx, 1)[0];
-    if (rm) addSticker(rm.id, 1);
+    if (rm) addSticker(rm.id, 1, boundCount('inv', t.k) > 0);
     if (!arr.length) delete G.state.applied[t.k];
     saveGame();
     toast('Наклейка снята', '', 'good');
@@ -2679,8 +2716,11 @@ function buyCapsuleFlow(id) {
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
       const total = c.p * n;
-      if (!spendMoney(total)) return;
+      const pay = spendMoneyEx(total);
+      if (!pay) return;
       G.state.capsuleStock[id] = (G.state.capsuleStock[id] || 0) + n;
+      const bq = boundUnits(n, c.p, pay.boundUsed);
+      if (bq) boundAdd('capsules', id, bq);
       G.state.stats.capsulesBought = (G.state.stats.capsulesBought || 0) + n;
       saveGame(); Audio2.click();
       toast(`Куплено ×${n}`, `${c.n} · −${fmtMoney(total)}`, 'good');
@@ -2717,8 +2757,8 @@ function openCapsuleFlow(id) {
   if (tot) tot.innerHTML = 'Вскрываем из инвентаря — бесплатно';
 }
 
-/* выдача награды в нужный инвентарь */
-function contGive(drop) {
+/* выдача награды в нужный инвентарь; bound — из ограниченного контейнера */
+function contGive(drop, bound) {
   const s = G.state;
   if (drop.kind === 'skin') {
     const w = GameMarket.rollWearFor(drop.it);
@@ -2726,14 +2766,14 @@ function contGive(drop) {
     const pat = gp ? gp.rollTemplate() : null;
     const phase = gp ? gp.rollPhase(drop.it) : null;
     const flt = gp ? gp.rollFloat(drop.it, w.wear) : null;
-    addItem(drop.id, w.wear, false, phase, pat, flt);
+    addItem(drop.id, w.wear, false, phase, pat, flt, bound);
     drop.pat = pat; drop.phase = phase; drop.flt = flt;
     return w.wear;
   }
-  if (drop.kind === 'sticker') { addSticker(drop.id, 1); return null; }
-  if (drop.kind === 'music') { s.musicOwned[drop.id] = (s.musicOwned[drop.id] || 0) + 1; return null; }
-  if (drop.kind === 'agent') { s.agentsOwned[drop.id] = (s.agentsOwned[drop.id] || 0) + 1; return null; }
-  s.miscInv[drop.id] = (s.miscInv[drop.id] || 0) + 1;
+  if (drop.kind === 'sticker') { addSticker(drop.id, 1, bound); return null; }
+  if (drop.kind === 'music') { addStock('music', drop.id, 1, bound); return null; }
+  if (drop.kind === 'agent') { addStock('agents', drop.id, 1, bound); return null; }
+  addMisc(drop.id, 1, bound);
   return null;
 }
 
@@ -2844,16 +2884,17 @@ function openContainers(id, n) {
   openBusy = true;
   const gen = openGen;
 
-  /* сначала выдаём всё, чтобы сейв был консистентен */
-  G.state.capsuleStock[id] -= n;
-  if (G.state.capsuleStock[id] <= 0) delete G.state.capsuleStock[id];
+  /* сначала выдаём всё, чтобы сейв был консистентен;
+     ограниченные контейнеры списываются первыми — их дропы тоже ограничены */
+  const rmCaps = takeStock('capsules', id, n);
+  const dropBound = !!(rmCaps && rmCaps.boundUsed > 0);
 
   const drops = [];
   for (let i = 0; i < n; i++) {
     let d = null;
     for (let t = 0; t < 8 && !d; t++) d = contRoll(c);
     if (!d) continue;
-    d.wearGot = contGive(d);
+    d.wearGot = contGive(d, dropBound);
     drops.push(d);
   }
   if (!drops.length) { toast('В наборе нет предметов', '', 'bad'); openBusy = false; return; }
@@ -3151,8 +3192,11 @@ function buyAgentFlow(id) {
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
       const total = a.p * n;
-      if (!spendMoney(total)) return;
+      const pay = spendMoneyEx(total);
+      if (!pay) return;
       G.state.agentsOwned[id] = (G.state.agentsOwned[id] || 0) + n;
+      const bq = boundUnits(n, a.p, pay.boundUsed);
+      if (bq) boundAdd('agents', id, bq);
       saveGame(); Audio2.click();
       toast(`Куплено ×${n}`, `${a.n} · −${fmtMoney(total)}`, 'good');
       incTask('buy', n);
@@ -3390,8 +3434,11 @@ function buyMusicFlow(id) {
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
       const total = m.p * n;
-      if (!spendMoney(total)) return;
+      const pay = spendMoneyEx(total);
+      if (!pay) return;
       G.state.musicOwned[id] = (G.state.musicOwned[id] || 0) + n;
+      const bq = boundUnits(n, m.p, pay.boundUsed);
+      if (bq) boundAdd('music', id, bq);
       saveGame(); Audio2.click();
       toast(`Куплено ×${n}`, `${m.n} · −${fmtMoney(total)}`, 'good');
       incTask('buy', n);
@@ -3745,8 +3792,11 @@ function buyMiscFlow(id) {
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
       const total = it.p * n;
-      if (!spendMoney(total)) return;
+      const pay = spendMoneyEx(total);
+      if (!pay) return;
       addMisc(id, n);
+      const bq = boundUnits(n, it.p, pay.boundUsed);
+      if (bq) boundAdd('misc', id, bq);
       G.state.stats.miscBought = (G.state.stats.miscBought || 0) + n;
       saveGame(); Audio2.click();
       toast(`Куплено ×${n}`, `${misShortName(it)} · −${fmtMoney(total)}`, 'good');
@@ -3796,8 +3846,9 @@ function showMiscDetail(id) {
   document.querySelector('#mis-do-buy').onclick = () => { closeOverlay('ov-pack'); setTimeout(() => buyMiscFlow(id), 120); };
   const sellBtn = document.querySelector('#mis-do-sell');
   if (sellBtn) sellBtn.onclick = () => {
-    if (!removeMisc(id, 1)) return;
-    addMoney(sell);
+    const rm = removeMiscEx(id, 1);
+    if (!rm) return;
+    addMoney(sell, rm.boundUsed > 0 ? sell : 0);
     saveGame(); Audio2.click();
     toast('Продано', `${misShortName(it)} · +${fmtMoney(sell)}`, 'good');
     closeOverlay('ov-pack'); renderMisc(); updateHeaderStats(); updateNavBadges();
@@ -3826,12 +3877,17 @@ function sellAllAtBase() {
   const entries = invEntries().filter(e => !e.it.nm && !isFavKey(e.k));
   const skippedFav = invEntries().filter(e => isFavKey(e.k)).reduce((a, e) => a + e.count, 0);
   const skippedNm = invEntries().filter(e => e.it.nm).reduce((a, e) => a + e.count, 0);
-  let total = 0, cnt = 0;
+  let total = 0, cnt = 0, boundTotal = 0;
   for (const e of entries) {
     const unit = basePriceOf(e.it, e.wear, e.st, e.phase, e.pat, e.flt);
-    const n = e.count;
-    if (!removeItem(e.k, n)) continue;
+    let rsv = 0;
+    try { rsv = typeof tradeReservedCount === 'function' ? tradeReservedCount(e.k) : 0; } catch (err) {}
+    const n = Math.min(e.count, Math.max(0, e.count - rsv));
+    if (n <= 0) continue;
+    const rm = removeItemEx(e.k, n);
+    if (!rm) continue;
     total += unit * n;
+    boundTotal += unit * rm.boundUsed;
     cnt += n;
     G.state.stats.sold = (G.state.stats.sold || 0) + n;
     if (unit > (G.state.stats.bestSell || 0)) G.state.stats.bestSell = unit;
@@ -3842,7 +3898,7 @@ function sellAllAtBase() {
     return;
   }
   try { incTask('sellsum', total); } catch (err) {}
-  addMoney(total);
+  addMoney(total, boundTotal);
   saveGame();
   try { if (window.GameAch) window.GameAch.sync(); } catch (err) {}
   updateHeaderStats(); updateNavBadges();
@@ -3923,6 +3979,7 @@ function renderInventory() {
           const fav = isFavKey(e.k);
           return `<div class="inv-card${fav ? ' is-fav' : ''}" style="--c:${rr.color}" data-k="${encodeURIComponent(e.k)}">
             ${e.st ? '<div class="st-tag">ST</div>' : ''}
+            ${boundCount('inv', e.k) > 0 ? `<div class="bound-tag" title="Ограниченный предмет: получен от администратора или куплен за его деньги — нельзя передавать в трейдах">Админ · не для трейда${boundCount('inv', e.k) < e.count ? ' (' + boundCount('inv', e.k) + ')' : ''}</div>` : ''}
             ${e.count > 1 ? `<div class="qty">×${e.count}</div>` : ''}
             <img src="${itemImg(e.it)}" alt="" decoding="async">
             <div class="w">${e.it.w}</div>
@@ -4119,6 +4176,7 @@ function renderItemModal(resetQty) {
               ${s.pat != null ? `<span class="pill">Шаблон #${s.pat}</span>` : ''}
               ${s.flt != null ? `<span class="pill">Float ${GamePatterns.fmtFloat(s.flt)}</span>` : ''}
               ${pinfo && pinfo.label ? `<span class="pill" style="color:var(--acc);border-color:rgba(255,176,32,.4)">${pinfo.label} · ×${pinfo.patternMult.toFixed(2)}</span>` : ''}
+              ${(G.state.inv[curKey] || 0) > 0 && boundCount('inv', curKey) > 0 ? `<span class="pill" style="color:#ffb020;border-color:rgba(255,176,32,.45)" title="Ограниченный предмет: получен от администратора или куплен за его деньги — нельзя передавать в трейдах">Админ · не для трейда${boundCount('inv', curKey) < (G.state.inv[curKey] || 0) ? ' (' + boundCount('inv', curKey) + ')' : ''}</span>` : ''}
             </div>
           </div>
           <div class="chart-box" style="margin-top:14px${noMkt ? ';display:none' : ''}">
@@ -4528,12 +4586,21 @@ function runOpen(caseId, count, instant) {
     freeLeft -= cheapUsed;
   }
   const keyUsed = count - cheapUsed;
+  /* ограниченные кейсы и ключи списываются первыми среди платных;
+     бесплатные кейсы за вход всегда свободные */
+  let boundCasesUsed = 0;
+  if (keyUsed > 0) {
+    boundCasesUsed = Math.min(boundCount('cases', caseId), keyUsed);
+    if (boundCasesUsed > 0) boundTake('cases', caseId, boundCasesUsed);
+  }
+  let boundKeysUsed = 0;
   G.state.caseStock[caseId] = caseTotalCnt(caseId) - count;
   if (G.state.caseStock[caseId] <= 0) delete G.state.caseStock[caseId];
   if (keyUsed > 0 && caseNeedsKey(c)) {
-    G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) - keyUsed;
-    if (G.state.keyStock[caseId] <= 0) delete G.state.keyStock[caseId];
+    const kr = takeStock('keys', caseId, keyUsed);
+    boundKeysUsed = kr ? kr.boundUsed : 0;
   }
+  const dropBound = boundCasesUsed > 0 || boundKeysUsed > 0;
 
   const drops = [];
   for (let i = 0; i < count; i++) {
@@ -4550,7 +4617,7 @@ function runOpen(caseId, count, instant) {
   if (drops.length >= 10) G.state.stats.bursts = (G.state.stats.bursts || 0) + 1;
   incTask('open', drops.length);
   drops.forEach(d => {
-    addItem(d.it.id, d.wear, d.st, d.phase, d.pat, d.flt);
+    addItem(d.it.id, d.wear, d.st, d.phase, d.pat, d.flt, dropBound);
     addXP(8 + rarityOf(d.it.r).ord * 4);
     const val = priceOfEx(d.it, d.wear, d.st, d.phase, d.pat, d.flt);
     const bd = G.state.stats.bestDrop;
@@ -5411,22 +5478,12 @@ function animateUpNeedle(land, done) {
   }, 16);
 }
 
-/* списать источник апгрейда */
+/* списать источник апгрейда; возвращает { ok, boundUsed } или null */
 function upTakeSrc(s) {
-  if (s.kind === 'sticker') return removeSticker(s.id, 1);
-  if (s.kind === 'agent') {
-    const n = G.state.agentsOwned[s.id] || 0;
-    if (n <= 0) return false;
-    if (n <= 1) delete G.state.agentsOwned[s.id]; else G.state.agentsOwned[s.id] = n - 1;
-    return true;
-  }
-  if (s.kind === 'music') {
-    const n = G.state.musicOwned[s.id] || 0;
-    if (n <= 0) return false;
-    if (n <= 1) delete G.state.musicOwned[s.id]; else G.state.musicOwned[s.id] = n - 1;
-    return true;
-  }
-  return removeItem(s.k, 1);
+  if (s.kind === 'sticker') return removeStickerEx(s.id, 1);
+  if (s.kind === 'agent') return takeStock('agents', s.id, 1);
+  if (s.kind === 'music') return takeStock('music', s.id, 1);
+  return removeItemEx(s.k, 1);
 }
 function upHasSrc(s) {
   if (s.kind === 'sticker') return (G.state.stickerInv[s.id] || 0) > 0;
@@ -5434,12 +5491,12 @@ function upHasSrc(s) {
   if (s.kind === 'music') return (G.state.musicOwned[s.id] || 0) > 0;
   return (G.state.inv[s.k] || 0) > 0;
 }
-/* выдать цель апгрейда */
-function upGiveTgt(t, got) {
-  if (t.kind === 'sticker') { addSticker(t.id, 1); return; }
-  if (t.kind === 'agent') { G.state.agentsOwned[t.id] = (G.state.agentsOwned[t.id] || 0) + 1; return; }
-  if (t.kind === 'music') { G.state.musicOwned[t.id] = (G.state.musicOwned[t.id] || 0) + 1; return; }
-  addItem(t.it.id, t.wear, t.st, got ? got.phase : t.phase, got ? got.pat : null, got ? got.flt : null);
+/* выдать цель апгрейда; bound — если среди источников был ограниченный предмет */
+function upGiveTgt(t, got, bound) {
+  if (t.kind === 'sticker') { addSticker(t.id, 1, bound); return; }
+  if (t.kind === 'agent') { addStock('agents', t.id, 1, bound); return; }
+  if (t.kind === 'music') { addStock('music', t.id, 1, bound); return; }
+  addItem(t.it.id, t.wear, t.st, got ? got.phase : t.phase, got ? got.pat : null, got ? got.flt : null, bound);
 }
 
 function doUpgrade() {
@@ -5450,7 +5507,9 @@ function doUpgrade() {
   const chance = upChance(srcVal, tgtVal);
 
   if (!upHasSrc(s)) { toast('Предмета нет', '', 'bad'); return; }
-  if (!upTakeSrc(s)) { toast('Предмета нет', '', 'bad'); return; }
+  const srcRm = upTakeSrc(s);
+  if (!srcRm) { toast('Предмета нет', '', 'bad'); return; }
+  const srcBound = srcRm.boundUsed > 0;
 
   /* бросок делаем сразу: исход фиксируется и сохраняется ДО анимации,
      поэтому перезагрузка/закрытие окна посреди прокрутки не вернёт предмет */
@@ -5472,7 +5531,7 @@ function doUpgrade() {
         phase: keepPhase ? s.phase : '',   // '' — не роллить новую фазу в addItem
       };
     }
-    upGiveTgt(t, got);
+    upGiveTgt(t, got, srcBound);
     addXP(25);
     incTask('upgrade', 1);
     G.state.stats.upWins = (G.state.stats.upWins || 0) + 1;
@@ -5709,7 +5768,8 @@ function doContract() {
 
   // предметы списываем сразу, чтобы нельзя было отправить контракт дважды
   const used = con.sel.slice();
-  used.forEach(e => removeItem(e.k, 1));
+  let usedBound = 0;
+  used.forEach(e => { const rm = removeItemEx(e.k, 1); if (rm && rm.boundUsed > 0) usedBound++; });
   con.busy = true;
 
   const win = conPick(pool, cc.avgF);
@@ -5725,7 +5785,7 @@ function doContract() {
   const rr = rarityOf(nextRar);
 
   /* исход и награда фиксируются сразу, до анимации */
-  addItem(win.id, w.wear, st, phase, pat, flt);
+  addItem(win.id, w.wear, st, phase, pat, flt, usedBound > 0);
   addXP(20);
   incTask('contract', 1);
   G.state.stats.contracts = (G.state.stats.contracts || 0) + 1;
@@ -6059,12 +6119,15 @@ function updateWheelTimer() {
 
 function spinWheel(prizes, free, cost) {
   if (wheel.spinning) return;
+  let prizeBound = false;
   if (!free) {
     if (wheelPaidLeft() <= 0) {
       toast('Платные спины на сегодня закончились', `Лимит — ${WHEEL_PAID_LIMIT} платных спина в день`, 'bad');
       return;
     }
-    if (!spendMoney(cost)) return;
+    const pay = spendMoneyEx(cost);
+    if (!pay) { toast('Недостаточно средств', `Нужно ${fmtMoney(cost)}`, 'bad'); return; }
+    prizeBound = pay.boundUsed > 0;   // приз за ограниченные деньги тоже ограничен
     const today = todayKey();
     const wp = (G.state.wheelPaid && G.state.wheelPaid.day === today) ? G.state.wheelPaid : { day: today, n: 0 };
     wp.day = today;
@@ -6107,24 +6170,28 @@ function spinWheel(prizes, free, cost) {
   setTimeout(() => {
     clearInterval(iv);
     const prize = prizes[idx];
-    applyWheelPrize(prize);
+    applyWheelPrize(prize, prizeBound);
     wheel.spinning = false;
     Audio2.chime();
     renderWheel();
   }, 5600);
 }
 
-function applyWheelPrize(p) {
+function applyWheelPrize(p, bound) {
   let title = '', img = '', sub = '', value = 0;
   if (p.type === 'money') {
-    addMoney(p.v);
+    addMoney(p.v, bound ? true : 0);
     value = p.v;
     title = `+${fmtMoney(p.v)}`;
     sub = 'Денежный приз';
   } else if (p.type === 'case') {
     const c = G.cases.get(p.caseId);
     G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 1;
-    if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 1;
+    if (bound) boundAdd('cases', c.id, 1);
+    if (caseNeedsKey(c)) {
+      G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 1;
+      if (bound) boundAdd('keys', c.id, 1);
+    }
     title = c.nru;
     sub = caseNeedsKey(c) ? 'Кейс + ключ' : 'Кейс — без ключа';
     img = `assets/img/${c.img}`;
@@ -6140,7 +6207,7 @@ function applyWheelPrize(p) {
     const pat = gp ? gp.rollTemplate() : null;
     const phase = gp ? gp.rollPhase(it) : null;
     const flt = gp ? gp.rollFloat(it, w.wear) : null;
-    addItem(it.id, w.wear, false, phase, pat, flt);
+    addItem(it.id, w.wear, false, phase, pat, flt, bound);
     title = `${it.w} | ${it.s}`;
     const pStr = patText(it, w.wear, flt, pat, phase);
     sub = `${p.label} · ${wearOf(w.wear).short}${pStr ? ' · ' + pStr : ''}`;
@@ -6868,30 +6935,31 @@ function bpClaimable() {
   return n;
 }
 
-function bpGive(reward) {
+function bpGive(reward, bound) {
   if (!reward) return null;
   const s = G.state;
-  if (reward.kind === 'money') { addMoney(reward.value || 0); return null; }
+  const bf = bound ? true : 0;
+  if (reward.kind === 'money') { addMoney(reward.value || 0, bf); return null; }
   if (reward.kind === 'combo') {
     const all = [{ item: reward.item, wear: reward.wear || 'FT' }].concat(reward.extra || []);
     for (const x of all) {
       const it = x && x.item && G.items.get(x.item);
-      if (it) addItem(it.id, x.wear || 'FT', false, null, null, null);
+      if (it) addItem(it.id, x.wear || 'FT', false, null, null, null, bound);
     }
-    if (reward.money) addMoney(reward.money);
+    if (reward.money) addMoney(reward.money, bf);
     s.stats.nyRewards = (s.stats.nyRewards || 0) + 1;
     return null;
   }
   if (reward.kind === 'skin') {
     const it = reward.item && G.items.get(reward.item);
-    if (it) addItem(it.id, reward.wear || 'FT', false, null, null, null);
+    if (it) addItem(it.id, reward.wear || 'FT', false, null, null, null, bound);
     return null;
   }
   if (reward.kind === 'case') {
     const c = reward.case && G.cases.get(reward.case);
     const pickCase = c || G.caseList[G.caseList.length - 1];
-    s.caseStock[pickCase.id] = (s.caseStock[pickCase.id] || 0) + 1;
-    if (caseNeedsKey(pickCase)) s.keyStock[pickCase.id] = (s.keyStock[pickCase.id] || 0) + 1;
+    addStock('cases', pickCase.id, 1, bound);
+    if (caseNeedsKey(pickCase)) addStock('keys', pickCase.id, 1, bound);
     return null;
   }
   if (reward.kind === 'key') {
@@ -6901,41 +6969,41 @@ function bpGive(reward) {
       const c = pool.length ? pool[(Math.random() * pool.length) | 0] : null;
       cid = c ? c.id : '';
     }
-    if (cid) s.keyStock[cid] = (s.keyStock[cid] || 0) + Math.max(1, Math.floor(reward.value || 1));
+    if (cid) addStock('keys', cid, Math.max(1, Math.floor(reward.value || 1)), bound);
     return null;
   }
   if (reward.kind === 'sticker') {
     if (reward.stickerId && G.stickerMap && G.stickerMap.get(reward.stickerId)) {
-      addSticker(reward.stickerId, Math.max(1, reward.value || 1));
+      addSticker(reward.stickerId, Math.max(1, reward.value || 1), bound);
       return null;
     }
     const pool = G.stickers.slice(0, 400);
     for (let k = 0; k < (reward.value || 1); k++) {
       const st = pool[(Math.random() * pool.length) | 0];
-      if (st) addSticker(st.id, 1);
+      if (st) addSticker(st.id, 1, bound);
     }
     return null;
   }
   if (reward.kind === 'agent') {
     const a = (reward.agentId && G.agentMap && G.agentMap.get(reward.agentId)) || G.agents[(Math.random() * G.agents.length) | 0];
-    if (a) s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1;
+    if (a) addStock('agents', a.id, 1, bound);
     /* агент попадает во вкладку «Агенты» инвентаря — оттуда его можно надеть на аватар */
     invUI.tab = 'agents';
     return null;
   }
   if (reward.kind === 'music') {
     const m = (reward.musicId && G.musicMap && G.musicMap.get(reward.musicId)) || G.music[(Math.random() * G.music.length) | 0];
-    if (m) s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1;
+    if (m) addStock('music', m.id, 1, bound);
     return null;
   }
   if (reward.kind === 'container') {
     const c = (G.containerMap && G.containerMap.get(reward.containerId)) || (G.capsuleMap && G.capsuleMap.get(reward.containerId));
-    if (c) s.capsuleStock[c.id] = (s.capsuleStock[c.id] || 0) + 1;
+    if (c) addStock('capsules', c.id, 1, bound);
     return null;
   }
   if (reward.kind === 'misc') {
     const m = reward.miscId && bpMiscMap().get(reward.miscId);
-    if (m) s.miscInv[m.id] = (s.miscInv[m.id] || 0) + 1;
+    if (m) addMisc(m.id, 1, bound);
     return null;
   }
   if (reward.kind === 'secret') {
@@ -6943,28 +7011,28 @@ function bpGive(reward) {
     const roll = Math.random();
     if (roll < 0.22) {
       const v = 30000 + Math.floor(Math.random() * 13) * 10000;
-      addMoney(v);
+      addMoney(v, bf);
       return '+' + fmtMoney(v);
     }
     if (roll < 0.40) {
       const covert = (G.itemList || []).filter(it => it && it.c === 'weapon' && it.r === 'covert' && (it.p || 0) > 0 && !it.ny && G.itemCases && G.itemCases.has(it.id));
       const it = covert[(Math.random() * covert.length) | 0];
-      if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
+      if (it) { addItem(it.id, 'FT', false, null, null, null, bound); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
     }
     if (roll < 0.54) {
       const kn = (G.itemList || []).filter(it => it && (it.c === 'knife' || it.c === 'gloves') && (it.p || 0) > 0 && !it.ny && G.itemCases && G.itemCases.has(it.id));
       const it = kn[(Math.random() * kn.length) | 0];
-      if (it) { addItem(it.id, 'FT', false, null, null, null); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
+      if (it) { addItem(it.id, 'FT', false, null, null, null, bound); return (it.w || '') + (it.s ? ' | ' + it.s : ''); }
     }
     if (roll < 0.68) {
       const ag = (G.agents || []).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.agents || []).length * 0.35)));
       const a = ag[(Math.random() * ag.length) | 0];
-      if (a) { s.agentsOwned[a.id] = (s.agentsOwned[a.id] || 0) + 1; invUI.tab = 'agents'; return 'Агент · ' + String(a.n || '').split('|')[0].trim(); }
+      if (a) { addStock('agents', a.id, 1, bound); invUI.tab = 'agents'; return 'Агент · ' + String(a.n || '').split('|')[0].trim(); }
     }
     if (roll < 0.78) {
       const mu = (G.music || []).slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, Math.max(1, Math.ceil((G.music || []).length * 0.4)));
       const m = mu[(Math.random() * mu.length) | 0];
-      if (m) { s.musicOwned[m.id] = (s.musicOwned[m.id] || 0) + 1; return 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 30); }
+      if (m) { addStock('music', m.id, 1, bound); return 'Музыка · ' + String(m.n || '').split('|').pop().trim().slice(0, 30); }
     }
     if (roll < 0.88) {
       /* топ-10% наклеек, но без ценовых аномалий (Plopski за 25,7 млн — вне пула) */
@@ -6972,9 +7040,9 @@ function bpGive(reward) {
       const topN = Math.min(stBase.length, Math.max(1, Math.ceil((G.stickers || []).length * 0.1)));
       const stAll = stBase.slice(0, topN);
       const st = stAll[(Math.random() * stAll.length) | 0];
-      if (st) { addSticker(st.id, 1); return 'Наклейка · ' + String(st.n || '').replace(/^Sticker \| /, '').slice(0, 34); }
+      if (st) { addSticker(st.id, 1, bound); return 'Наклейка · ' + String(st.n || '').replace(/^Sticker \| /, '').slice(0, 34); }
     }
-    addMoney(50000);
+    addMoney(50000, bf);
     return '+' + fmtMoney(50000);
   }
   return null;
@@ -7206,8 +7274,10 @@ function renderBattlepass() {
   /* премиум */
   const premBtn = document.querySelector('#bp-prem');
   if (premBtn && !prem) premBtn.onclick = () => {
-    if (!spendMoney(BP_PREMIUM_PRICE)) { toast('Не хватает денег', fmtMoney(BP_PREMIUM_PRICE), 'bad'); return; }
+    const pay = spendMoneyEx(BP_PREMIUM_PRICE);
+    if (!pay) { toast('Не хватает денег', fmtMoney(BP_PREMIUM_PRICE), 'bad'); return; }
     s.bp.premium = true;
+    s.bp.premiumBound = pay.boundUsed > 0;   // куплен за ограниченные деньги — награды Gold ограничены
     saveGame(); Audio2.chime();
     toast('Gold Pass активирован', `Теперь доступны награды Gold на всех ${BP_TIERS} уровнях`, 'gold');
     renderBattlepass(); updateNavBadges(); updateHeaderStats();
@@ -7246,7 +7316,7 @@ function renderBattlepass() {
     const { free, premium } = bpTierRewards(n, n - 1);
     const reward = paid ? premium : free;
     if (!reward) return;
-    const res = bpGive(reward);
+    const res = bpGive(reward, paid && s.bp.premiumBound);
     s.bp.claimed[code] = 1;
     if (!s.bp.rewards || typeof s.bp.rewards !== 'object') s.bp.rewards = {};
     s.bp.rewards[code] = res ? { kind: 'secret', label: res } : Object.assign({}, reward);
@@ -7287,7 +7357,7 @@ function renderBattlepass() {
         const { free, premium } = bpTierRewards(n, n - 1);
         const reward = paid ? premium : free;
         if (!reward) continue;
-        const extra = bpGive(reward);
+        const extra = bpGive(reward, paid && s.bp.premiumBound);
         if (extra) secretNote = extra;
         if (reward.kind === 'agent') agentNote = 'Агенты — в инвентаре, вкладка «Агенты»';
         s.bp.claimed[code] = 1;
@@ -8824,7 +8894,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.2 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.2${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -9350,6 +9420,9 @@ function devExtraInfo(kind, id) {
   } catch (e) {}
   return null;
 }
+function devBoundField(kind) {
+  return { case: 'cases', key: 'keys', cont: 'capsules', agent: 'agents', music: 'music', sticker: 'stickers', misc: 'misc' }[kind] || '';
+}
 function devExtraStock(kind) {
   const s = G.state;
   if (kind === 'case') return s.caseStock || (s.caseStock = {});
@@ -9377,11 +9450,12 @@ function applyAdminCommand(cmd) {
     if (d.mode === 'set') {
       const v = Math.max(0, amount);
       setMoney(v);
+      setBoundMoney(v);   // установленный админом баланс — ограниченные средства
       return { ok: true, msg: 'Баланс установлен: ' + fmtMoney(v) };
     }
     if (!amount) return { skip: true };
     if (amount > 0) {
-      addMoney(amount);
+      addMoney(amount, true);
       return { ok: true, msg: 'Начислено ' + fmtMoney(amount) };
     }
     setMoney(Math.max(0, s.money + amount));
@@ -9395,14 +9469,17 @@ function applyAdminCommand(cmd) {
       const stock = devExtraStock(kind);
       if (!info || !stock) return { skip: true };
       const qty = Math.max(1, Math.min(999, Math.round(Number(d.qty) || 1)));
+      const bf = devBoundField(kind);
       if (act === 'give') {
         stock[info.id] = (stock[info.id] || 0) + qty;
+        if (bf) boundAdd(bf, info.id, qty);
         return { ok: true, msg: 'Выдано: ' + info.name + (qty > 1 ? ' ×' + qty : '') };
       }
       if (act === 'take') {
         const have = Math.round(Number(stock[info.id]) || 0);
         if (!(have > 0)) return { skip: true };
         const take = Math.min(qty, have);
+        if (bf) boundTake(bf, info.id, take);
         stock[info.id] = have - take;
         if (stock[info.id] <= 0) delete stock[info.id];
         if (kind === 'case' && s.caseFree && (s.caseFree[info.id] || 0) > (stock[info.id] || 0)) {
@@ -9419,7 +9496,7 @@ function applyAdminCommand(cmd) {
       const qty = Math.max(1, Math.min(99, Math.round(Number(d.qty) || 1)));
       for (let i = 0; i < qty; i++) {
         addItem(it.id, d.wear || 'FT', !!d.st, d.phase || null,
-          d.pat == null ? null : Number(d.pat), d.flt == null ? null : Number(d.flt));
+          d.pat == null ? null : Number(d.pat), d.flt == null ? null : Number(d.flt), true);
       }
       return { ok: true, msg: 'Выдан предмет: ' + it.w + ' | ' + it.s + (qty > 1 ? ' ×' + qty : '') };
     }
@@ -9517,6 +9594,153 @@ function applyAdminCommand(cmd) {
     try { adminCmdLastTry = 0; } catch (e) {}
     return { ok: true, msg: 'ID изменён: ' + oldId + ' → ' + nid };
   }
+  if (op === 'profile') {
+    const p = s.profile || (s.profile = {});
+    const clean = (v, n) => String(v == null ? '' : v).replace(/[<>&"']/g, '').trim().slice(0, n);
+    if (d.name != null) {
+      const v = clean(d.name, 18) || 'Игрок';
+      if (window.GameAch && window.GameAch.setName) { try { window.GameAch.setName(v); } catch (e) { p.name = v; } }
+      else p.name = v;
+    }
+    if (d.title != null) p.title = clean(d.title, 30);
+    if (d.av != null) p.av = clean(d.av, 60);
+    if (d.frame != null) p.frame = clean(d.frame, 30);
+    if (d.wall != null) p.wall = clean(d.wall, 40);
+    if (Array.isArray(d.medals)) p.medals = d.medals.slice(0, 5).map(x => clean(x, 40)).filter(Boolean);
+    try { onOwnNameChanged(); } catch (e) {}
+    return { ok: true, msg: 'Профиль обновлён администратором' };
+  }
+  if (op === 'level') {
+    if (d.level != null) s.level = clamp(Math.round(Number(d.level) || 1), 1, 999);
+    if (d.xp != null) s.xp = Math.max(0, Math.round(Number(d.xp) || 0));
+    return { ok: true, msg: 'Уровень: ' + s.level + ' · XP ' + s.xp };
+  }
+  if (op === 'stats') {
+    const f = d.fields && typeof d.fields === 'object' ? d.fields : {};
+    if (!s.stats || typeof s.stats !== 'object') s.stats = {};
+    let n = 0;
+    for (const k in f) {
+      if (!Object.prototype.hasOwnProperty.call(f, k)) continue;
+      const v = Number(f[k]);
+      if (!isFinite(v) || v < 0) continue;
+      s.stats[k] = Math.round(v); n++;
+    }
+    if (!n) return { skip: true };
+    return { ok: true, msg: 'Статы обновлены: ' + n };
+  }
+  if (op === 'cosmetics') {
+    const kind = String(d.kind || 'all');
+    const revoke = !!d.revoke;
+    const A = ACH();
+    const p = s.profile || (s.profile = {});
+    let n = 0;
+    const doAch = () => {
+      const defs = (window.GameAch && window.GameAch.defs) || [];
+      if (!s.achievements || typeof s.achievements !== 'object') s.achievements = {};
+      if (revoke) { defs.forEach(a => { if (s.achievements[a.id]) { delete s.achievements[a.id]; n++; } }); }
+      else defs.forEach(a => { if (!s.achievements[a.id]) { s.achievements[a.id] = Date.now(); n++; } });
+    };
+    const doMedals = () => {
+      if (!s.medals || typeof s.medals !== 'object') s.medals = {};
+      if (revoke) { for (const k in s.medals) { if (s.medals[k]) { delete s.medals[k]; n++; } } }
+      else if (A && A.medalList) A.medalList().forEach(m => { if (!(s.medals[m.id] > 0)) { s.medals[m.id] = 1; n++; } });
+    };
+    const doWalls = () => {
+      if (!Array.isArray(p.wallsOwned)) p.wallsOwned = [];
+      const walls = (A && A.walls) || [];
+      if (revoke) {
+        const base = (window.WALL_DATA && window.WALL_DATA[0]) ? window.WALL_DATA[0].id : (p.wallsOwned[0] || 'w-cs2-hero');
+        p.wallsOwned = [base]; if (!walls.some(w => w.id === base)) p.wallsOwned = [];
+        p.wall = base; n++;
+      } else walls.forEach(w => { if (w && w.id && !p.wallsOwned.includes(w.id)) { p.wallsOwned.push(w.id); n++; } });
+    };
+    const doFrames = () => {
+      if (!Array.isArray(p.framesOwned)) p.framesOwned = [];
+      const frames = (A && A.frames) || [];
+      if (revoke) { p.framesOwned = ['f-none']; p.frame = 'f-none'; n++; }
+      else frames.forEach(f => { if (f && f.id && !p.framesOwned.includes(f.id)) { p.framesOwned.push(f.id); n++; } });
+    };
+    if (kind === 'all' || kind === 'achievements') doAch();
+    if (kind === 'all' || kind === 'medals') doMedals();
+    if (kind === 'all' || kind === 'walls') doWalls();
+    if (kind === 'all' || kind === 'frames') doFrames();
+    try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+    return { ok: true, msg: (revoke ? 'Косметика снята' : 'Косметика открыта') + (n ? ' · ' + n : '') };
+  }
+  if (op === 'bound') {
+    const action = String(d.action || '');
+    if (action === 'clear') {
+      s.bound = emptyBound();
+      return { ok: true, msg: 'Ограничения админа сняты — предметы снова можно передавать' };
+    }
+    if (action === 'money') {
+      const b = s.bound || (s.bound = emptyBound());
+      b.money = Math.max(0, Math.round(s.money || 0));
+      return { ok: true, msg: 'Все деньги помечены как выданные админом' };
+    }
+    if (action === 'all') {
+      const b = s.bound || (s.bound = emptyBound());
+      b.money = Math.max(0, Math.round(s.money || 0));
+      BOUND_FIELDS.forEach(f => {
+        const tot = s[BOUND_TOTAL[f]] || {};
+        b[f] = {};
+        for (const k in tot) { const n = Math.round(Number(tot[k]) || 0); if (n > 0) b[f][k] = n; }
+      });
+      return { ok: true, msg: 'Все деньги и предметы помечены как выданные админом' };
+    }
+    return { skip: true };
+  }
+  if (op === 'trade') {
+    if (!s.trades || typeof s.trades !== 'object') s.trades = { applied: {}, banned: false, banReason: '' };
+    if (!s.trades.applied || typeof s.trades.applied !== 'object') s.trades.applied = {};
+    if (typeof d.banned === 'boolean') { s.trades.banned = d.banned; s.trades.banReason = d.banned ? String(d.reason || 'Запрет администратора').slice(0, 120) : ''; }
+    if (d.clearHistory) {
+      let n = 0;
+      const ap = s.trades.applied;
+      for (const k in ap) { if (Object.prototype.hasOwnProperty.call(ap, k)) { delete ap[k]; n++; } }
+      return { ok: true, msg: 'История трейдов очищена: ' + n };
+    }
+    return { ok: true, msg: s.trades.banned ? 'Трейды запрещены: ' + s.trades.banReason : 'Трейды разрешены' };
+  }
+  if (op === 'reset') {
+    const what = String(d.what || '');
+    const wipeMap = m => { if (m && typeof m === 'object') for (const k in m) delete m[k]; };
+    if (what === 'inventory' || what === 'all') {
+      wipeMap(s.inv); wipeMap(s.stickerInv); wipeMap(s.miscInv); wipeMap(s.applied); wipeMap(s.fav);
+      if (s.bound) { if (s.bound.inv) wipeMap(s.bound.inv); if (s.bound.stickers) wipeMap(s.bound.stickers); if (s.bound.misc) wipeMap(s.bound.misc); }
+    }
+    if (what === 'stocks' || what === 'all') {
+      wipeMap(s.caseStock); wipeMap(s.keyStock); wipeMap(s.capsuleStock); wipeMap(s.agentsOwned); wipeMap(s.musicOwned); wipeMap(s.caseFree);
+      if (s.bound) { ['cases', 'keys', 'capsules', 'agents', 'music'].forEach(f => wipeMap(s.bound[f])); }
+    }
+    if (what === 'orders' || what === 'all') { s.orders = []; }
+    if (what === 'market' || what === 'all') { s.market = {}; G._marketReady = false; }
+    if (what === 'cosmetics' || what === 'all') {
+      s.achievements = {}; s.medals = {};
+      if (s.profile) {
+        s.profile.wallsOwned = ['w-cs2-hero']; s.profile.framesOwned = ['f-none'];
+        s.profile.wall = 'w-cs2-hero'; s.profile.frame = 'f-none'; s.profile.medals = []; s.profile.title = '';
+      }
+    }
+    if (what === 'all') {
+      setMoney(0); s.bound = emptyBound();
+      try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+    }
+    return { ok: true, msg: 'Сброшено: ' + what };
+  }
+  if (op === 'notify') {
+    const title = String(d.title || 'Сообщение от администратора').slice(0, 100);
+    const sub = String(d.sub || '').slice(0, 200);
+    addNotification({ title, sub, personal: true });
+    return { ok: true, msg: title + (sub ? ' — ' + sub : '') };
+  }
+  if (op === 'settings') {
+    const st = d.settings && typeof d.settings === 'object' ? d.settings : {};
+    const cfg = s.settings || (s.settings = {});
+    for (const k in st) if (Object.prototype.hasOwnProperty.call(st, k)) cfg[k] = st[k];
+    try { if (window.GameMain && GameMain.applySettings) GameMain.applySettings(); } catch (e) {}
+    return { ok: true, msg: 'Настройки обновлены: ' + Object.keys(st).length };
+  }
   return { skip: true };
 }
 
@@ -9588,6 +9812,43 @@ function devCmdText(c) {
     return 'Выдать доступ: ' + label;
   }
   if (op === 'id') return 'Сменить ID: ' + String(c.to || d.to || '') + ' → ' + String(d.newId || '');
+  if (op === 'profile') {
+    const parts = [];
+    if (d.name != null) parts.push('имя «' + d.name + '»');
+    if (d.title != null) parts.push('звание «' + d.title + '»');
+    if (d.av != null) parts.push('аватар ' + d.av);
+    if (d.frame != null) parts.push('рамка ' + d.frame);
+    if (d.wall != null) parts.push('обои ' + d.wall);
+    if (Array.isArray(d.medals)) parts.push('медали: ' + (d.medals.join(', ') || 'нет'));
+    return 'Профиль: ' + (parts.join(' · ') || '—');
+  }
+  if (op === 'level') {
+    const parts = [];
+    if (d.level != null) parts.push('уровень ' + d.level);
+    if (d.xp != null) parts.push('XP ' + d.xp);
+    return 'Уровень/XP: ' + (parts.join(' · ') || '—');
+  }
+  if (op === 'stats') return 'Статы: ' + Object.keys(d.fields || {}).map(k => k + '=' + d.fields[k]).join(' · ');
+  if (op === 'cosmetics') {
+    const names = { all: 'вся косметика', medals: 'медали', achievements: 'достижения', walls: 'обои', frames: 'рамки' };
+    return (d.revoke ? 'Снять: ' : 'Открыть: ') + (names[d.kind] || d.kind);
+  }
+  if (op === 'bound') {
+    if (d.action === 'clear') return 'Снять ограничения админа';
+    if (d.action === 'money') return 'Пометить все деньги как выданные админом';
+    if (d.action === 'all') return 'Пометить всё имущество как выданное админом';
+    return 'Ограничения';
+  }
+  if (op === 'trade') {
+    if (d.clearHistory && typeof d.banned !== 'boolean') return 'Очистить историю трейдов';
+    return d.banned ? 'Запретить трейды' + (d.reason ? ': ' + d.reason : '') : 'Разрешить трейды';
+  }
+  if (op === 'reset') {
+    const names = { inventory: 'инвентарь', stocks: 'кейсы/ключи/агенты/музыка', orders: 'заявки', market: 'рынок', cosmetics: 'косметика', all: 'ВСЁ (инвентарь, стоки, деньги, заявки, косметика)' };
+    return 'Сброс: ' + (names[d.what] || d.what);
+  }
+  if (op === 'notify') return 'Уведомление: ' + String(d.title || '') + (d.sub ? ' — ' + d.sub : '');
+  if (op === 'settings') return 'Настройки: ' + Object.keys(d.settings || {}).join(', ');
   return String(op || 'Команда');
 }
 
@@ -10817,6 +11078,105 @@ function devCtlHtml(p) {
         </div>
         <div class="dev-ctl-note">Команда применяется у игрока при синхронизации; забрать можно не больше, чем у него есть.</div>
       </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Профиль <span>пустые поля не меняются</span></div>
+        <div class="admin-row">
+          <input class="admin-input" data-ctl-prof-name placeholder="Имя (до 18)" maxlength="18">
+          <input class="admin-input" data-ctl-prof-title placeholder="Звание (до 30)" maxlength="30">
+        </div>
+        <div class="admin-row">
+          <input class="admin-input" data-ctl-prof-av placeholder="Аватар (id)">
+          <input class="admin-input" data-ctl-prof-frame placeholder="Рамка (id)">
+          <input class="admin-input" data-ctl-prof-wall placeholder="Обои (id)">
+        </div>
+        <div class="admin-row">
+          <input class="admin-input" data-ctl-prof-medals placeholder="Медали: id через запятую, «-» — очистить">
+          <button class="btn primary small" data-cmd-profile>Применить профиль</button>
+        </div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Уровень и XP <span>сейчас ур. ${Math.max(1, Math.round(Number(p.level) || 1))}</span></div>
+        <div class="admin-row">
+          <input class="admin-input" type="number" min="1" max="999" step="1" placeholder="Уровень 1–999" data-ctl-level>
+          <input class="admin-input" type="number" min="0" step="1" placeholder="XP" data-ctl-xp>
+          <button class="btn primary small" data-cmd-level>Применить</button>
+        </div>
+        <div class="dev-ctl-note">Уровень от 1 до 999, XP — любое неотрицательное число.</div>
+      </div>
+      <div class="dev-ctl-box dev-ctl-wide">
+        <div class="dev-ctl-t">Статы <span>пусто = не менять</span></div>
+        <div class="dev-ch-grid">
+          ${[['opened', 'Открыто кейсов'], ['earned', 'Заработано'], ['spent', 'Потрачено'], ['upgrades', 'Апгрейды'], ['upWins', 'Апгрейд побед'], ['upLosses', 'Апгрейд поражений'], ['contracts', 'Контракты'], ['bought', 'Куплено'], ['sold', 'Продано'], ['casesBought', 'Кейсов куплено'], ['keysBought', 'Ключей куплено'], ['capsulesOpened', 'Капсул открыто'], ['stickersApplied', 'Наклеек наклеено'], ['miscBought', 'Коллекц. куплено'], ['tasksDone', 'Заданий выполнено'], ['bestDropValue', 'Лучший дроп, ₽']].map(([k, lab]) => `<label class="dev-ch"><span>${lab}</span><input class="admin-input" type="number" min="0" step="1" placeholder="—" data-ctl-stat="${k}"></label>`).join('')}
+        </div>
+        <div class="dev-ctl-btns"><button class="btn primary small" data-cmd-stats>Применить статы</button></div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Косметика <span>достижения, медали, обои, рамки</span></div>
+        <div class="dev-ctl-btns">
+          <button class="btn green small" data-cmd-cos="all:0">Открыть всё</button>
+          <button class="btn red small" data-cmd-cos="all:1">Снять всё</button>
+          <button class="btn ghost small" data-cmd-cos="achievements:0">Достижения</button>
+          <button class="btn ghost small" data-cmd-cos="medals:0">Медали</button>
+          <button class="btn ghost small" data-cmd-cos="walls:0">Обои</button>
+          <button class="btn ghost small" data-cmd-cos="frames:0">Рамки</button>
+          <button class="btn red small" data-cmd-cos="achievements:1">−Достижения</button>
+          <button class="btn red small" data-cmd-cos="medals:1">−Медали</button>
+          <button class="btn red small" data-cmd-cos="walls:1">−Обои</button>
+          <button class="btn red small" data-cmd-cos="frames:1">−Рамки</button>
+        </div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Ограничения админа <span>защита от передачи в трейдах</span></div>
+        <div class="dev-ctl-btns">
+          <button class="btn green small" data-cmd-bound="clear">Снять ограничения</button>
+          <button class="btn ghost small" data-cmd-bound="money">Все деньги — админские</button>
+          <button class="btn red small" data-cmd-bound="all">Всё имущество — админское</button>
+        </div>
+        <div class="dev-ctl-note">Ограниченные предметы и деньги нельзя передавать в трейдах и дарить; «Снять» делает всё свободным.</div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Трейды <span>запрет и история</span></div>
+        <div class="admin-row">
+          <input class="admin-input" data-ctl-trade-reason placeholder="Причина запрета (необязательно)" maxlength="120">
+        </div>
+        <div class="dev-ctl-btns">
+          <button class="btn red small" data-cmd-trade="ban">Запретить трейды</button>
+          <button class="btn green small" data-cmd-trade="allow">Разрешить трейды</button>
+          <button class="btn ghost small" data-cmd-trade="clear">Очистить историю</button>
+        </div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Уведомление игроку</div>
+        <div class="admin-row">
+          <input class="admin-input" data-ctl-notify-title placeholder="Заголовок" maxlength="100">
+          <input class="admin-input" data-ctl-notify-sub placeholder="Текст (необязательно)" maxlength="200">
+          <button class="btn primary small" data-cmd-notify>Отправить</button>
+        </div>
+      </div>
+      <div class="dev-ctl-box">
+        <div class="dev-ctl-t">Сброс и настройки</div>
+        <div class="admin-row">
+          <select class="select" data-ctl-reset style="flex:1;min-width:150px">
+            <option value="inventory">Инвентарь (скины, наклейки, коллекц.)</option>
+            <option value="stocks">Кейсы, ключи, контейнеры, агенты, музыка</option>
+            <option value="orders">Заявки на рынке</option>
+            <option value="market">Цены рынка</option>
+            <option value="cosmetics">Косметика</option>
+            <option value="all">ВСЁ (включая деньги и трейды)</option>
+          </select>
+          <button class="btn red small" data-cmd-reset>Сбросить</button>
+        </div>
+        <div class="dev-ctl-btns">
+          <button class="btn ghost small" data-cmd-set="instantOpen:1">Мгновенное открытие вкл</button>
+          <button class="btn ghost small" data-cmd-set="instantOpen:0">выкл</button>
+          <button class="btn ghost small" data-cmd-set="animations:1">Анимации вкл</button>
+          <button class="btn ghost small" data-cmd-set="animations:0">выкл</button>
+          <button class="btn ghost small" data-cmd-set="sound:1">Звук вкл</button>
+          <button class="btn ghost small" data-cmd-set="sound:0">выкл</button>
+          <button class="btn ghost small" data-cmd-set="compact:1">Компактно вкл</button>
+          <button class="btn ghost small" data-cmd-set="compact:0">выкл</button>
+        </div>
+      </div>
     </div>
   </div>`;
 }
@@ -11153,6 +11513,92 @@ function renderDevPlayersList() {
       const info = devExtraInfo(kind, id);
       const act = b.dataset.cmdOther;
       run(b, 'item', { act, kind, itemId: id, qty }, (act === 'give' ? 'Выдать: ' : 'Забрать: ') + (info ? info.name : id));
+    });
+    /* профиль, уровень, статы, косметика, ограничения, трейды, сброс, уведомления, настройки */
+    const val = sel => String((panel.querySelector(sel) || {}).value || '').trim();
+    const profBtn = panel.querySelector('[data-cmd-profile]');
+    if (profBtn) profBtn.onclick = () => {
+      const payload = {};
+      const name = val('[data-ctl-prof-name]');
+      const title = val('[data-ctl-prof-title]');
+      const av = val('[data-ctl-prof-av]');
+      const frame = val('[data-ctl-prof-frame]');
+      const wall = val('[data-ctl-prof-wall]');
+      const medalsRaw = val('[data-ctl-prof-medals]');
+      if (name) payload.name = name;
+      if (title) payload.title = title;
+      if (av) payload.av = av;
+      if (frame) payload.frame = frame;
+      if (wall) payload.wall = wall;
+      if (medalsRaw === '-') payload.medals = [];
+      else if (medalsRaw) payload.medals = medalsRaw.split(',').map(x => x.trim()).filter(Boolean).slice(0, 5);
+      if (!Object.keys(payload).length) { toast('Пусто', 'Заполни хотя бы одно поле профиля', 'bad'); return; }
+      run(profBtn, 'profile', payload, 'Профиль игрока');
+    };
+    const lvlBtn = panel.querySelector('[data-cmd-level]');
+    if (lvlBtn) lvlBtn.onclick = () => {
+      const payload = {};
+      const lv = readNum(panel.querySelector('[data-ctl-level]'));
+      const xp = readNum(panel.querySelector('[data-ctl-xp]'));
+      if (lv == null && xp == null) { toast('Пусто', 'Укажи уровень или XP', 'bad'); return; }
+      if (lv != null) {
+        if (!isFinite(lv) || lv < 1 || lv > 999) { toast('Неверный уровень', 'От 1 до 999', 'bad'); return; }
+        payload.level = Math.round(lv);
+      }
+      if (xp != null) {
+        if (!isFinite(xp) || xp < 0) { toast('Неверный XP', '', 'bad'); return; }
+        payload.xp = Math.round(xp);
+      }
+      run(lvlBtn, 'level', payload, 'Уровень/XP игрока');
+    };
+    const statsBtn = panel.querySelector('[data-cmd-stats]');
+    if (statsBtn) statsBtn.onclick = () => {
+      const fields = {};
+      panel.querySelectorAll('[data-ctl-stat]').forEach(inp => {
+        const v = readNum(inp);
+        if (v == null) return;
+        if (!isFinite(v) || v < 0) return;
+        fields[inp.dataset.ctlStat] = Math.round(v);
+      });
+      if (!Object.keys(fields).length) { toast('Пусто', 'Заполни хотя бы один стат', 'bad'); return; }
+      run(statsBtn, 'stats', { fields }, 'Статы игрока');
+    };
+    panel.querySelectorAll('[data-cmd-cos]').forEach(b => b.onclick = () => {
+      const [kind, rev] = String(b.dataset.cmdCos || 'all:0').split(':');
+      run(b, 'cosmetics', { kind, revoke: rev === '1' }, (rev === '1' ? 'Снять косметику: ' : 'Открыть косметику: ') + kind);
+    });
+    panel.querySelectorAll('[data-cmd-bound]').forEach(b => b.onclick = () => {
+      const action = b.dataset.cmdBound;
+      const labels = { clear: 'Снять ограничения админа', money: 'Все деньги — админские', all: 'Всё имущество — админское' };
+      if (action !== 'clear' && !confirm(labels[action] + '?\n\nОграниченные предметы и деньги нельзя передавать в трейдах.')) return;
+      run(b, 'bound', { action }, labels[action] || action);
+    });
+    panel.querySelectorAll('[data-cmd-trade]').forEach(b => b.onclick = () => {
+      const act = b.dataset.cmdTrade;
+      const reason = val('[data-ctl-trade-reason]');
+      if (act === 'ban') run(b, 'trade', { banned: true, reason: reason || 'Запрет администратора' }, 'Запретить трейды' + (reason ? ': ' + reason : ''));
+      else if (act === 'allow') run(b, 'trade', { banned: false }, 'Разрешить трейды');
+      else if (act === 'clear') { if (!confirm('Очистить историю трейдов игрока? Это не откатит уже переданные предметы, но позволит повторно применить те же сделки.')) return; run(b, 'trade', { clearHistory: true }, 'Очистить историю трейдов'); }
+    });
+    const notifyBtn = panel.querySelector('[data-cmd-notify]');
+    if (notifyBtn) notifyBtn.onclick = () => {
+      const title = val('[data-ctl-notify-title]');
+      const sub = val('[data-ctl-notify-sub]');
+      if (!title) { toast('Укажи заголовок', '', 'bad'); return; }
+      run(notifyBtn, 'notify', { title, sub }, 'Уведомление: ' + title);
+    };
+    const resetBtn = panel.querySelector('[data-cmd-reset]');
+    if (resetBtn) resetBtn.onclick = () => {
+      const what = val('[data-ctl-reset]') || 'inventory';
+      const names = { inventory: 'инвентарь', stocks: 'кейсы/ключи/контейнеры/агенты/музыка', orders: 'заявки', market: 'цены рынка', cosmetics: 'косметику', all: 'ВСЁ: инвентарь, стоки, заявки, рынок, косметику и ДЕНЬГИ' };
+      if (!confirm('Сбросить ' + (names[what] || what) + ' у игрока ID ' + pid + '?')) return;
+      run(resetBtn, 'reset', { what }, 'Сброс: ' + (names[what] || what));
+    };
+    panel.querySelectorAll('[data-cmd-set]').forEach(b => b.onclick = () => {
+      const [k, v] = String(b.dataset.cmdSet || '').split(':');
+      const payload = {};
+      payload[k] = v === '1';
+      run(b, 'settings', { settings: payload }, 'Настройка: ' + k + ' = ' + (v === '1' ? 'вкл' : 'выкл'));
     });
     renderDevGiveList(pid, gs.q || '');
   });
@@ -12124,7 +12570,7 @@ function bindAdmin() {
   document.querySelector('#adm-money-add').onclick = () => {
     const v = Math.abs(+document.querySelector('#adm-money-in').value || 0);
     if (!v) return;
-    addMoney(v);
+    addMoney(v, true);   // выданные админом деньги — ограниченные
     saveGame(); Audio2.chime();
     toast('Баланс пополнен', '+' + fmtMoney(v), 'gold');
     renderAdmin(); updateHeaderStats();
@@ -12135,17 +12581,17 @@ function bindAdmin() {
     if (raw === 'set') v = Math.abs(+document.querySelector('#adm-money-in').value || 0);
     else v = +raw;
     if (raw === 'set') {
-      G.state.money = v;
+      setMoney(v); setBoundMoney(v);
       toast('Баланс задан', fmtMoney(v), 'gold');
     } else {
-      addMoney(v);
+      addMoney(v, true);
       toast('Баланс пополнен', '+' + fmtMoney(v), 'gold');
     }
     saveGame(); Audio2.chime();
     renderAdmin(); updateHeaderStats();
   });
   document.querySelector('#adm-money-zero').onclick = () => {
-    G.state.money = 0; saveGame(); renderAdmin(); updateHeaderStats();
+    setMoney(0); saveGame(); renderAdmin(); updateHeaderStats();
     toast('Баланс обнулён', '', 'bad');
   };
 
@@ -12221,12 +12667,12 @@ function bindAdmin() {
   sq.oninput = () => renderAdminStickerList(sq.value);
   box.querySelectorAll('[data-stk-give]').forEach(b => b.onclick = () => {
     const n = +(b.dataset.stkGive) * 5;
-    for (let i = 0; i < n; i++) addSticker(pick(G.stickers).id, 1);
+    for (let i = 0; i < n; i++) addSticker(pick(G.stickers).id, 1, true);
     saveGame(); renderAdmin(); updateNavBadges();
     toast('Наклейки выданы', `${n} шт.`, 'good');
   });
   document.querySelector('#adm-stk-rich').onclick = () => {
-    G.stickers.slice(0, 10).forEach(s => addSticker(s.id, 1));
+    G.stickers.slice(0, 10).forEach(s => addSticker(s.id, 1, true));
     saveGame(); renderAdmin(); updateNavBadges();
     toast('Топ-10 наклеек выданы', '', 'gold');
   };
@@ -12237,7 +12683,7 @@ function bindAdmin() {
     const n = clamp(Math.round(+document.querySelector('#adm-case-qty').value || 1), 1, 999);
     const c = G.cases.get(id);
     if (!c) return;
-    G.state.caseStock[id] = (G.state.caseStock[id] || 0) + n;
+    addStock('cases', id, n, true);
     saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
     toast('Кейсы выданы', `${c.nru} × ${n}`, 'gold');
   };
@@ -12246,7 +12692,7 @@ function bindAdmin() {
     const n = clamp(Math.round(+document.querySelector('#adm-case-qty').value || 1), 1, 999);
     const c = G.cases.get(id);
     if (!c) return;
-    G.state.keyStock[id] = (G.state.keyStock[id] || 0) + n;
+    addStock('keys', id, n, true);
     saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
     toast('Ключи выданы', `${c.nru} × ${n}`, 'gold');
   };
@@ -12257,7 +12703,7 @@ function bindAdmin() {
     const n = clamp(Math.round(+document.querySelector('#adm-cont-qty').value || 1), 1, 999);
     const c = containerById(id);
     if (!c) return;
-    G.state.capsuleStock[id] = (G.state.capsuleStock[id] || 0) + n;
+    addStock('capsules', id, n, true);
     saveGame(); renderAdmin(); updateHeaderStats(); updateNavBadges();
     toast('Контейнеры выданы', `${c.n} × ${n}`, 'gold');
   };
@@ -12268,7 +12714,7 @@ function bindAdmin() {
     const n = clamp(Math.round(+document.querySelector('#adm-agent-qty').value || 1), 1, 99);
     const a = G.agentMap.get(id);
     if (!a) return;
-    G.state.agentsOwned[id] = (G.state.agentsOwned[id] || 0) + n;
+    addStock('agents', id, n, true);
     saveGame(); renderAdmin(); updateNavBadges();
     toast('Агент выдан', `${a.n} × ${n}`, 'gold');
   };
@@ -12279,7 +12725,7 @@ function bindAdmin() {
     const n = clamp(Math.round(+document.querySelector('#adm-music-qty').value || 1), 1, 99);
     const m = G.musicMap.get(id);
     if (!m) return;
-    G.state.musicOwned[id] = (G.state.musicOwned[id] || 0) + n;
+    addStock('music', id, n, true);
     saveGame(); renderAdmin(); updateNavBadges();
     toast('Музыка выдана', `${m.n} × ${n}`, 'gold');
   };
@@ -12373,8 +12819,8 @@ function bindAdmin() {
   // сервис
   document.querySelector('#adm-cases-all').onclick = () => {
     G.caseList.forEach(c => {
-      G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 10;
-      if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 10;
+      addStock('cases', c.id, 10, true);
+      if (caseNeedsKey(c)) addStock('keys', c.id, 10, true);
     });
     saveGame(); renderAdmin(); updateHeaderStats();
     toast('Кейсы выданы', 'Все по 10 шт. + ключи', 'good');
@@ -12460,7 +12906,7 @@ function renderAdminGiveList(q) {
     const flt = fltRaw !== '' && isFinite(Number(fltRaw)) ? clamp(Number(fltRaw), 0, 1) : null;
     const gp = window.GamePatterns;
     const phase = gp ? gp.rollPhase(it) : null;
-    const k = addItem(it.id, w, st, phase, pat, flt);
+    const k = addItem(it.id, w, st, phase, pat, flt, true);
     const pk = parseKey(k);
     const pStr = patText(it, w, pk.flt, pk.pat, pk.phase);
     saveGame(); updateNavBadges(); updateHeaderStats();
@@ -12481,7 +12927,7 @@ function renderAdminStickerList(q) {
   </div>`).join('') || `<div class="muted" style="font-size:12px">Ничего не найдено</div>`;
   host.querySelectorAll('[data-stk]').forEach(t => t.onclick = () => {
     const s = G.stickerMap.get(t.dataset.stk);
-    addSticker(s.id, 1);
+    addSticker(s.id, 1, true);
     saveGame(); updateNavBadges();
     Audio2.click();
     toast('Наклейка выдана', s.n, 'gold');
@@ -12788,6 +13234,613 @@ function renderSecret() {
 }
 
 /* =========================================================
+   ТРЕЙДЫ СКИНОВ МЕЖДУ ИГРОКАМИ (Nostr kind 30083)
+   ========================================================= */
+const tradeUI = {
+  tab: 'create', loaded: false, online: false, pack: null, busy: false, err: '',
+  sel: {}, counter: {}, toId: '', lastAt: 0,
+};
+
+function tradePubOf(id) {
+  try {
+    const O = window.GameOnline;
+    if (!O) return '';
+    if (String(id) === String(G.state.playerId)) return O.getPub ? String(O.getPub() || '') : '';
+    const pack = tradeUI.pack;
+    if (!pack || !pack.ids) return '';
+    const r = pack.ids.get(String(id));
+    return r ? String(r.pub || '') : '';
+  } catch (e) { return ''; }
+}
+function tradeNowSec() { return Date.now(); }
+
+/* строки предметов: [id, wear, st(0/1), phase, pat, flt, count] */
+function tradeRowKey(r) {
+  if (!Array.isArray(r) || r.length < 7) return '';
+  const id = String(r[0] || '');
+  if (!G.items.get(id)) return '';
+  const wear = String(r[1] || 'FT').toUpperCase();
+  const st = !!r[2];
+  const phase = r[3] == null || r[3] === '' || r[3] === '-' ? null : String(r[3]);
+  const patN = r[4] == null || r[4] === '' || r[4] === '-' ? null : Number(r[4]);
+  const pat = patN != null && isFinite(patN) ? Math.round(patN) : null;
+  const fltN = r[5] == null || r[5] === '' || r[5] === '-' ? null : Number(r[5]);
+  const flt = fltN != null && isFinite(fltN) ? +Number(fltN).toFixed(6) : null;
+  return invKey(id, wear, st, phase, pat, flt);
+}
+function tradeRowFromKey(k, count) {
+  const p = parseKey(k);
+  return [p.id, p.wear || 'FT', p.st ? 1 : 0, p.phase || null, p.pat == null ? null : p.pat, p.flt == null ? null : p.flt, Math.max(1, Math.round(count) || 1)];
+}
+function tradeRowsEqual(a, b) {
+  try { return JSON.stringify(a || []) === JSON.stringify(b || []); } catch (e) { return false; }
+}
+function tradeSnapHas(offer, accept, items) {
+  try {
+    const pack = tradeUI.pack;
+    const s = pack && pack.snaps ? pack.snaps.get(String(offer.toId)) : null;
+    if (!s || !Array.isArray(s.inv)) return true;
+    if ((Number(s.at) || 0) < (Number(accept.at) || 0)) return true; // снапшот старее принятия — доверяем подписи
+    const have = new Map();
+    for (const r of s.inv) {
+      if (!Array.isArray(r) || r.length < 7) continue;
+      const k = tradeRowKey(r);
+      if (k) have.set(k, (have.get(k) || 0) + (Number(r[6]) || 0));
+    }
+    for (const it of items || []) {
+      const k = tradeRowKey(it);
+      const need = Number(it[6]) || 0;
+      if (!k || (have.get(k) || 0) < need) return false;
+    }
+    return true;
+  } catch (e) { return true; }
+}
+
+/* вычисляет актуальные офферы, статусы и локальные резервы */
+function tradeDerive() {
+  const pack = tradeUI.pack || { ids: new Map(), snaps: new Map(), offers: [], accepts: [], confirms: [], cancels: new Map() };
+  const O = window.GameOnline;
+  const myId = String(G.state.playerId || '');
+  const myPub = (O && O.getPub) ? String(O.getPub() || '') : '';
+  const pubOf = id => {
+    if (String(id) === myId) return myPub;
+    const r = pack.ids && pack.ids.get ? pack.ids.get(String(id)) : null;
+    return r ? String(r.pub || '') : '';
+  };
+  const applied = (G.state.trades && G.state.trades.applied) || {};
+  const now = Date.now();
+  const MAX_AGE = 7 * 24 * 3600 * 1000;
+  const accByOffer = new Map(), cfByOffer = new Map();
+  for (const a of pack.accepts || []) {
+    const prev = accByOffer.get(a.offerId);
+    if (!prev || (a.at || 0) >= (prev.at || 0)) accByOffer.set(a.offerId, a);
+  }
+  for (const c of pack.confirms || []) {
+    const prev = cfByOffer.get(c.offerId);
+    if (!prev || (c.at || 0) >= (prev.at || 0)) cfByOffer.set(c.offerId, c);
+  }
+  const out = [];
+  const reserved = new Map();
+  const addRes = (rows) => {
+    for (const r of rows || []) {
+      const k = tradeRowKey(r);
+      if (k) reserved.set(k, (reserved.get(k) || 0) + (Number(r[6]) || 0));
+    }
+  };
+  for (const o of pack.offers || []) {
+    if (!o || !o.offerId || !Array.isArray(o.items) || !o.items.length) continue;
+    if (now - (o.at || 0) > MAX_AGE) continue;
+    if (String(o.fromPub || '') !== pubOf(o.fromId)) continue;
+    const toPub = pubOf(o.toId);
+    const acc = accByOffer.get(o.offerId);
+    let validAcc = null;
+    if (acc && String(acc.fromId) === String(o.toId) && String(acc.toId) === String(o.fromId)) {
+      if (toPub && String(acc.fromPub || '') === toPub) validAcc = acc;
+      else if (!toPub) validAcc = acc;
+    }
+    const cancels = pack.cancels && pack.cancels.get ? (pack.cancels.get(o.offerId) || []) : [];
+    const cancelled = cancels.some(c =>
+      (String(c.fromId) === String(o.fromId) && String(c.fromPub) === String(o.fromPub)) ||
+      (String(c.fromId) === String(o.toId) && (!toPub || String(c.fromPub) === toPub)));
+    const cf = cfByOffer.get(o.offerId);
+    let validCf = null;
+    if (cf && String(cf.fromId) === String(o.fromId) && String(cf.fromPub) === String(o.fromPub)) {
+      if (!validAcc || tradeRowsEqual(cf.itemsB, validAcc.items)) validCf = cf;
+    }
+    const isA = String(o.fromId) === myId;
+    const isB = String(o.toId) === myId;
+    const app = applied[o.offerId];
+    let status = 'pending';
+    if (app && app.ok !== false) status = 'done';
+    else if (cancelled) status = 'cancelled';
+    else if (validCf && validAcc) status = isA ? 'done' : (isB ? 'confirm' : 'waiting');
+    else if (validAcc) status = isA ? 'ready' : (isB ? 'waiting' : 'pending');
+    else if (!isA && !isB) continue;
+    const item = {
+      offerId: o.offerId, fromId: o.fromId, toId: o.toId, fromPub: o.fromPub,
+      items: o.items, counter: validAcc ? validAcc.items : [], acceptAt: validAcc ? validAcc.at : 0,
+      confirmAt: validCf ? validCf.at : 0, at: o.at, cancelAt: cancels.reduce((m, c) => Math.max(m, c.at || 0), 0),
+      status, isA, isB, role: isA ? 'A' : (isB ? 'B' : ''),
+    };
+    out.push(item);
+    /* резервы: мои предметы в открытых сделках */
+    if (status === 'pending' || status === 'ready') {
+      if (isA) addRes(item.items);
+      if (isB) addRes(item.counter);
+    } else if (status === 'waiting') {
+      if (isA) addRes(item.items);
+      if (isB) addRes(item.counter);
+    }
+  }
+  out.sort((a, b) => (b.at || 0) - (a.at || 0));
+  return { list: out, reserved, myId, myPub, applied };
+}
+
+/* сколько копий этого варианта занято в открытых трейдах (для рынка/продажи) */
+function tradeReservedCount(k) {
+  try {
+    const d = tradeDerive();
+    return d.reserved.get(k) || 0;
+  } catch (e) { return 0; }
+}
+function tradeFreeAvail(k) {
+  try {
+    const d = tradeDerive();
+    return Math.max(0, freeItemCount(k) - (d.reserved.get(k) || 0));
+  } catch (e) { return freeItemCount(k); }
+}
+
+function tradeItemMeta(row) {
+  const it = G.items.get(String(row[0] || ''));
+  return {
+    it,
+    img: it ? itemImg(it) : '',
+    name: it ? (it.w + (it.s ? ' | ' + it.s : '')) : String(row[0] || '?'),
+    sub: [String(row[1] || ''), row[2] ? 'ST' : '', row[3] || ''].filter(Boolean).join(' · '),
+    color: it ? rarityOf(it.r).color : '#8891a5',
+    qty: Number(row[6]) || 1,
+  };
+}
+function tradeRowsHtml(rows, emptyText) {
+  if (!rows || !rows.length) return `<div class="muted tr-empty">${adminEsc(emptyText || 'Пусто')}</div>`;
+  return `<div class="tr-items">${rows.map(r => {
+    const m = tradeItemMeta(r);
+    const pn = r[4] != null && r[4] !== '-' && r[4] !== '' ? `#${r[4]}` : '';
+    return `<div class="tr-item" style="--c:${m.color}">
+      <img src="${m.img}" alt="" loading="lazy" decoding="async">
+      <div class="tr-item-t"><b>${adminEsc(m.name)}</b><span>${adminEsc(m.sub)}${pn ? ' · ' + adminEsc(pn) : ''}</span></div>
+      <em>×${m.qty}</em>
+    </div>`;
+  }).join('')}</div>`;
+}
+function tradeFreeEntries() {
+  return invEntries().filter(e => tradeFreeAvail(e.k) > 0);
+}
+
+function tradeSelRows(map) {
+  const rows = [];
+  for (const k in map) {
+    const n = Math.round(Number(map[k]) || 0);
+    if (!(n > 0)) continue;
+    if (!G.items.get(parseKey(k).id)) continue;
+    rows.push(tradeRowFromKey(k, n));
+  }
+  return rows;
+}
+function tradeSelTotal(map) {
+  return Object.values(map || {}).reduce((a, b) => a + Math.max(0, Number(b) || 0), 0);
+}
+function tradeAddSel(map, k) {
+  const avail = tradeFreeAvail(k);
+  const cur = Math.max(0, Math.round(Number(map[k]) || 0));
+  if (cur >= avail) { toast('Больше нельзя', 'Все свободные копии уже выбраны или в резерве', 'info'); return false; }
+  map[k] = cur + 1;
+  return true;
+}
+
+function tradeCheckRowsFree(rows, skipOfferId) {
+  /* проверка свободных копий без учёта резерва этой же сделки */
+  const d = tradeDerive();
+  const need = new Map();
+  for (const r of rows || []) {
+    const k = tradeRowKey(r);
+    if (!k) return 'Предмет не найден в игре';
+    need.set(k, (need.get(k) || 0) + (Number(r[6]) || 0));
+  }
+  for (const [k, n] of need) {
+    const free = freeItemCount(k);
+    if (free < n) return 'Не хватает свободных копий (ограниченные админом предметы передавать нельзя)';
+  }
+  return '';
+}
+
+/* применить сделку локально: role 'A' — отправитель подтверждает, 'B' — получатель видит подтверждение */
+function tradeApplyLocal(offer, role, counterItems) {
+  const s = G.state;
+  if (!s.trades || typeof s.trades !== 'object') s.trades = { applied: {}, banned: false, banReason: '' };
+  if (!s.trades.applied || typeof s.trades.applied !== 'object') s.trades.applied = {};
+  if (s.trades.applied[offer.offerId]) return { ok: false, msg: 'Сделка уже обработана' };
+  const give = role === 'A' ? offer.items : (counterItems || []);
+  const take = role === 'A' ? (counterItems || []) : offer.items;
+  /* мои отдаваемые предметы: только свободные */
+  const need = new Map();
+  for (const r of give) {
+    const k = tradeRowKey(r);
+    if (!k) return { ok: false, msg: 'Некорректный предмет в сделке' };
+    need.set(k, (need.get(k) || 0) + (Number(r[6]) || 0));
+  }
+  for (const [k, n] of need) {
+    if (freeItemCount(k) < n) return { ok: false, msg: 'Не хватает свободных копий для сделки (ограниченные передавать нельзя)' };
+  }
+  for (const [k, n] of need) {
+    if (!removeFreeItem(k, n)) return { ok: false, msg: 'Не удалось списать предметы' };
+  }
+  const got = [];
+  for (const r of take) {
+    const it = G.items.get(String(r[0] || ''));
+    if (!it) continue;
+    const wear = /^(FN|MW|FT|WW|BS)$/.test(String(r[1] || '')) ? String(r[1]) : 'FT';
+    const st = !!r[2];
+    const phase = r[3] == null || r[3] === '-' || r[3] === '' ? null : String(r[3]);
+    const pat = r[4] == null || r[4] === '-' || r[4] === '' ? null : Number(r[4]);
+    const flt = r[5] == null || r[5] === '-' || r[5] === '' ? null : Number(r[5]);
+    const cnt = Math.max(1, Math.min(99, Math.round(Number(r[6]) || 1)));
+    for (let i = 0; i < cnt; i++) addItem(it.id, wear, st, phase, pat, flt, false);
+    got.push((it.w || '') + (it.s ? ' | ' + it.s : '') + (cnt > 1 ? ' ×' + cnt : ''));
+  }
+  s.trades.applied[offer.offerId] = { role, at: Date.now(), fromId: offer.fromId, toId: offer.toId };
+  saveGame();
+  try { if (window.GameAch) window.GameAch.sync(); } catch (e) {}
+  try { updateHeaderStats(); updateNavBadges(); renderProfile(); } catch (e) {}
+  const otherId = role === 'A' ? offer.toId : offer.fromId;
+  try {
+    addNotification({
+      id: 'tr-' + offer.offerId + '-' + role,
+      title: role === 'A' ? 'Сделка подтверждена' : 'Сделка завершена',
+      sub: `ID ${otherId} · получено: ${got.join(', ') || 'ничего'}`,
+      personal: true,
+    });
+  } catch (e) {}
+  return { ok: true, msg: got.length ? 'Получено: ' + got.join(', ') : 'Сделка завершена' };
+}
+
+async function tradeLoad(force) {
+  const O = window.GameOnline;
+  if (tradeUI.busy) return;
+  if (!force && tradeUI.loaded && Date.now() - tradeUI.lastAt < 12000) return;
+  if (!O || !O.fetchTrades) { tradeUI.online = false; tradeUI.err = 'Модуль трейдов недоступен'; tradeUI.loaded = true; tradeUI.pack = { ids: new Map(), snaps: new Map(), offers: [], accepts: [], confirms: [], cancels: new Map() }; renderTrades(); return; }
+  tradeUI.busy = true;
+  tradeUI.err = '';
+  let res = null;
+  try { res = await O.fetchTrades(); } catch (e) { res = { online: false, error: String(e && e.message || e) }; }
+  tradeUI.busy = false;
+  tradeUI.loaded = true;
+  tradeUI.lastAt = Date.now();
+  if (res && res.online) {
+    tradeUI.online = true;
+    tradeUI.pack = res;
+  } else {
+    tradeUI.online = false;
+    tradeUI.err = (res && res.error === 'offline') ? 'Нет интернета — показываю последние данные' : 'Не удалось получить данные с релеев';
+    if (!tradeUI.pack) tradeUI.pack = res || { ids: new Map(), snaps: new Map(), offers: [], accepts: [], confirms: [], cancels: new Map() };
+  }
+  await tradeProcessRemote();
+  if (currentPage === 'trades') renderTrades();
+}
+
+async function tradeProcessRemote() {
+  /* получатель B применяет сделку, когда увидел подтверждение A */
+  const d = tradeDerive();
+  for (const o of d.list) {
+    if (o.status !== 'confirm' || !o.isB) continue;
+    if (G.state.trades && G.state.trades.applied && G.state.trades.applied[o.offerId]) continue;
+    const r = tradeApplyLocal(o, 'B', o.counter);
+    if (r && r.ok) {
+      try { toast('Трейд завершён', r.msg, 'gold'); Audio2.chime(); } catch (e) {}
+    }
+  }
+}
+
+function tradeBanned() {
+  return !!(G.state.trades && G.state.trades.banned);
+}
+
+async function tradePublish(stage, offerId, body) {
+  const O = window.GameOnline;
+  if (!O || !O.publishTradeEvent) { toast('Трейды недоступны', 'Нет модуля Nostr', 'bad'); return null; }
+  if (tradeBanned()) { toast('Трейды запрещены', (G.state.trades && G.state.trades.banReason) || 'Администратор запретил тебе обмен', 'bad'); return null; }
+  if (tradeUI.busy) return null;
+  tradeUI.busy = true;
+  let r = null;
+  try { r = await O.publishTradeEvent(stage, offerId, body); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  tradeUI.busy = false;
+  if (!r || !r.ok) { toast('Не удалось отправить', (r && r.error) || 'Проверь интернет', 'bad'); return null; }
+  return r;
+}
+
+async function tradeCreate() {
+  const s = G.state;
+  const toId = String(tradeUI.toId || '').replace(/\D/g, '').slice(0, 6);
+  if (!/^\d{6}$/.test(toId)) { toast('Неверный ID', 'ID получателя — 6 цифр', 'bad'); return; }
+  if (toId === s.playerId) { toast('Это твой ID', 'Нельзя отправить предложение самому себе', 'bad'); return; }
+  const rows = tradeSelRows(tradeUI.sel);
+  if (!rows.length) { toast('Выбери предметы', 'Отметь хотя бы один свободный скин из инвентаря', 'bad'); return; }
+  const bad = tradeCheckRowsFree(rows);
+  if (bad) { toast('Нельзя отправить', bad, 'bad'); return; }
+  const O = window.GameOnline;
+  const offerId = O && O.genTradeOfferId ? O.genTradeOfferId() : '';
+  if (!offerId) { toast('Ошибка', 'Не удалось создать сделку', 'bad'); return; }
+  const body = { fromId: s.playerId, toId, items: rows };
+  const r = await tradePublish('offer', offerId, body);
+  if (!r) return;
+  try {
+    if (!tradeUI.pack) tradeUI.pack = { ids: new Map(), snaps: new Map(), offers: [], accepts: [], confirms: [], cancels: new Map() };
+    tradeUI.pack.offers.push({ offerId, fromId: s.playerId, fromPub: (O && O.getPub) ? O.getPub() : '', toId, items: rows, at: r.at || Date.now() });
+  } catch (e) {}
+  tradeUI.sel = {};
+  try { Audio2.chime(); toast('Предложение отправлено', 'ID ' + toId + ' · ждём ответа', 'gold'); } catch (e) {}
+  renderTrades();
+  tradeLoad(true);
+}
+
+async function tradeAccept(offerId, counterRows) {
+  const d = tradeDerive();
+  const o = d.list.find(x => x.offerId === offerId);
+  if (!o || !o.isB || o.status !== 'pending') return;
+  const bad = tradeCheckRowsFree(counterRows, offerId);
+  if (bad) { toast('Нельзя принять', bad, 'bad'); return; }
+  const O = window.GameOnline;
+  const body = { fromId: G.state.playerId, toId: o.fromId, items: counterRows };
+  const r = await tradePublish('accept', offerId, body);
+  if (!r) return;
+  try {
+    tradeUI.pack.accepts.push({ offerId, fromId: G.state.playerId, fromPub: (O && O.getPub) ? O.getPub() : '', toId: o.fromId, items: counterRows, at: r.at || Date.now() });
+  } catch (e) {}
+  tradeUI.counter[offerId] = {};
+  try { Audio2.chime(); toast('Принято', 'Ждём подтверждения от ID ' + o.fromId, 'gold'); } catch (e) {}
+  renderTrades();
+  tradeLoad(true);
+}
+
+async function tradeConfirm(offerId) {
+  const d = tradeDerive();
+  const o = d.list.find(x => x.offerId === offerId);
+  if (!o || !o.isA || o.status !== 'ready') return;
+  const bad = tradeCheckRowsFree(o.items, offerId);
+  if (bad) { toast('Нельзя подтвердить', bad, 'bad'); return; }
+  const acc = (tradeUI.pack.accepts || []).filter(a => a.offerId === offerId).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (!acc || (acc.fromId !== o.toId) || (acc.toId !== o.fromId)) { toast('Нет принятия', 'Получатель ещё не принял предложение', 'bad'); return; }
+  if (!tradeSnapHas(o, acc, acc.items)) {
+    toast('Получатель не подтвердил предметы', 'В его профиле нет встречных предметов — сделка отклонена', 'bad');
+    return;
+  }
+  const O = window.GameOnline;
+  const r = await tradePublish('confirm', offerId, { fromId: G.state.playerId, toId: o.toId, itemsB: acc.items });
+  if (!r) return;
+  const ap = tradeApplyLocal(o, 'A', acc.items);
+  if (!ap.ok) { toast('Сделка не применена', ap.msg, 'bad'); return; }
+  try {
+    tradeUI.pack.confirms.push({ offerId, fromId: G.state.playerId, fromPub: (O && O.getPub) ? O.getPub() : '', itemsB: acc.items, at: r.at || Date.now() });
+  } catch (e) {}
+  try { Audio2.chime(); toast('Сделка подтверждена', ap.msg, 'gold'); } catch (e) {}
+  renderTrades();
+  tradeLoad(true);
+}
+
+async function tradeCancel(offerId) {
+  const d = tradeDerive();
+  const o = d.list.find(x => x.offerId === offerId);
+  if (!o || (!o.isA && !o.isB) || o.status === 'done' || o.status === 'cancelled' || o.status === 'confirm') return;
+  const O = window.GameOnline;
+  const r = await tradePublish('cancel', offerId, { fromId: G.state.playerId, toId: o.isA ? o.toId : o.fromId });
+  if (!r) return;
+  try {
+    if (!tradeUI.pack.cancels) tradeUI.pack.cancels = new Map();
+    const arr = tradeUI.pack.cancels.get(offerId) || [];
+    arr.push({ offerId, fromId: G.state.playerId, fromPub: (O && O.getPub) ? O.getPub() : '', at: r.at || Date.now() });
+    tradeUI.pack.cancels.set(offerId, arr);
+  } catch (e) {}
+  try { toast(o.isA ? 'Предложение отменено' : 'Сделка отклонена', '', 'info'); } catch (e) {}
+  renderTrades();
+  tradeLoad(true);
+}
+
+function tradeStatusText(o) {
+  if (o.status === 'done') return 'Завершена';
+  if (o.status === 'cancelled') return 'Отменена';
+  if (o.status === 'ready') return 'Ждёт твоего подтверждения';
+  if (o.status === 'confirm') return 'Подтверждена — применяется';
+  if (o.status === 'waiting') return o.isA ? 'Получатель принял — ждёт твоего подтверждения' : 'Ты принял — ждёт подтверждения';
+  return o.isA ? 'Ждёт ответа получателя' : 'Новое входящее предложение';
+}
+
+function renderTrades() {
+  const box = document.querySelector('#p-trades');
+  if (!box) return;
+  const s = G.state;
+  const d = tradeDerive();
+  const list = d.list;
+  const incoming = list.filter(o => o.isB && o.status === 'pending');
+  const ready = list.filter(o => o.isA && o.status === 'ready');
+  const waitingB = list.filter(o => o.isB && o.status === 'waiting');
+  const outgoing = list.filter(o => o.isA && (o.status === 'pending' || o.status === 'ready' || o.status === 'waiting'));
+  const history = list.filter(o => o.status === 'done' || o.status === 'cancelled');
+  if (tradeUI.tab === 'confirm' && !ready.length && waitingB.length) tradeUI.tab = 'outgoing';
+
+  const tabs = [
+    ['create', 'Создать', ''],
+    ['incoming', 'Входящие', incoming.length || ''],
+    ['confirm', 'Подтвердить', ready.length || ''],
+    ['outgoing', 'Мои предложения', outgoing.length || ''],
+    ['history', 'История', ''],
+  ];
+  const banned = tradeBanned();
+  let inner = '';
+
+  if (banned) {
+    inner = `<div class="tr-banned"><b>Трейды запрещены администратором</b><span>${adminEsc((s.trades && s.trades.banReason) || 'Обмен скинами с другими игроками для тебя временно недоступен.')}</span></div>`;
+  } else if (tradeUI.tab === 'create') {
+    const entries = tradeFreeEntries().slice(0, 120);
+    const selCnt = tradeSelTotal(tradeUI.sel);
+    inner = `
+      <div class="tr-card">
+        <h3 class="tr-h">Новое предложение</h3>
+        <p class="muted tr-note">Выбери свободные скины из инвентаря и укажи ID игрока, которому хочешь их предложить. Получатель сможет принять сделку и добавить встречные скины, а ты — подтвердить обмен. Скины, полученные от администратора или купленные за выданные им деньги, передавать нельзя — они помечены и не участвуют в трейдах.</p>
+        <div class="admin-row tr-to-row">
+          <input class="admin-input" id="tr-to" placeholder="ID получателя (6 цифр)" maxlength="6" inputmode="numeric" value="${adminEsc(tradeUI.toId)}" autocomplete="off" spellcheck="false">
+          <button class="btn primary" id="tr-send" ${selCnt ? '' : 'disabled'}>Отправить предложение${selCnt ? ` (${selCnt})` : ''}</button>
+        </div>
+        ${selCnt ? `<div class="tr-sel"><div class="tr-sel-head"><span>В предложении</span><button class="btn ghost small" id="tr-sel-clear">Очистить</button></div>${tradeRowsHtml(tradeSelRows(tradeUI.sel), 'Ничего не выбрано')}</div>` : ''}
+        <div class="tr-sub">Твои свободные скины <span class="muted">${entries.length ? 'клик по карточке — добавить копию' : ''}</span></div>
+        <div class="tr-grid">
+          ${entries.map(e => {
+            const rr = rarityOf(e.it.r);
+            const avail = tradeFreeAvail(e.k);
+            const picked = Math.max(0, Number(tradeUI.sel[e.k]) || 0);
+            return `<button type="button" class="tr-card-item${picked ? ' on' : ''}" style="--c:${rr.color}" data-tr-pick="create:${encodeURIComponent(e.k)}" ${avail > picked ? '' : 'disabled'}>
+              ${e.st ? '<i class="st-tag">ST</i>' : ''}
+              <span class="tr-avail">${picked ? picked + ' / ' : ''}${avail}</span>
+              <img src="${itemImg(e.it)}" alt="" loading="lazy" decoding="async">
+              <b>${adminEsc(e.it.w)}</b><span>${adminEsc(e.it.s)}${e.phase ? ' · ' + adminEsc(e.phase) : ''}</span>
+            </button>`;
+          }).join('') || `<div class="empty-state">Нет свободных скинов для трейда. Открой кейс или купи скин на рынке — админские подарки передавать нельзя.</div>`}
+        </div>
+      </div>`;
+  } else if (tradeUI.tab === 'incoming') {
+    inner = incoming.length ? incoming.map(o => {
+      const cmap = tradeUI.counter[o.offerId] || {};
+      const rows = tradeSelRows(cmap);
+      const entries = tradeFreeEntries().slice(0, 120);
+      return `<div class="tr-card tr-offer">
+        <div class="tr-offer-head">
+          <div><b>Входящее предложение</b><span class="muted">от ID ${adminEsc(o.fromId)} · ${tradeTimeText(o.at)}</span></div>
+          <div class="tr-offer-btns">
+            <button class="btn green small" data-tr-accept="${adminEsc(o.offerId)}">Принять${rows.length ? ` (+${tradeSelTotal(cmap)})` : ''}</button>
+            <button class="btn red small" data-tr-cancel="${adminEsc(o.offerId)}">Отклонить</button>
+          </div>
+        </div>
+        <div class="tr-col2">
+          <div><div class="tr-sub">Тебе предлагают</div>${tradeRowsHtml(o.items)}</div>
+          <div><div class="tr-sub">Твои встречные скины <span class="muted">необязательно</span></div>${rows.length ? tradeRowsHtml(rows) : '<div class="muted tr-empty">Без встречных предметов — просто подарок</div>'}</div>
+        </div>
+        <div class="tr-sub">Добавить свои свободные скины во встречное предложение</div>
+        <div class="tr-grid">
+          ${entries.map(e => {
+            const rr = rarityOf(e.it.r);
+            const avail = tradeFreeAvail(e.k);
+            const picked = Math.max(0, Number(cmap[e.k]) || 0);
+            return `<button type="button" class="tr-card-item${picked ? ' on' : ''}" style="--c:${rr.color}" data-tr-pick="inc:${adminEsc(o.offerId)}:${encodeURIComponent(e.k)}" ${avail > picked ? '' : 'disabled'}>
+              ${e.st ? '<i class="st-tag">ST</i>' : ''}
+              <span class="tr-avail">${picked ? picked + ' / ' : ''}${avail}</span>
+              <img src="${itemImg(e.it)}" alt="" loading="lazy" decoding="async">
+              <b>${adminEsc(e.it.w)}</b><span>${adminEsc(e.it.s)}${e.phase ? ' · ' + adminEsc(e.phase) : ''}</span>
+            </button>`;
+          }).join('') || '<div class="empty-state">Нет свободных скинов для встречного предложения</div>'}
+        </div>
+      </div>`;
+    }).join('') : `<div class="tr-card"><div class="empty-state">Входящих предложений нет. Твой ID: <b>${adminEsc(s.playerId)}</b> — покажи его другу, чтобы он отправил тебе трейд.</div></div>`;
+  } else if (tradeUI.tab === 'confirm') {
+    inner = ready.length ? ready.map(o => `<div class="tr-card tr-offer">
+      <div class="tr-offer-head">
+        <div><b>Подтверждение сделки</b><span class="muted">получатель ID ${adminEsc(o.toId)} принял · ${tradeTimeText(o.acceptAt || o.at)}</span></div>
+        <div class="tr-offer-btns">
+          <button class="btn primary small" data-tr-confirm="${adminEsc(o.offerId)}">Подтвердить сделку</button>
+          <button class="btn red small" data-tr-cancel="${adminEsc(o.offerId)}">Отменить</button>
+        </div>
+      </div>
+      <div class="tr-col2">
+        <div><div class="tr-sub">Ты отдаёшь</div>${tradeRowsHtml(o.items)}</div>
+        <div><div class="tr-sub">Ты получаешь</div>${tradeRowsHtml(o.counter, 'Без встречных предметов')}</div>
+      </div>
+    </div>`).join('') : `<div class="tr-card"><div class="empty-state">Нет сделок, ожидающих твоего подтверждения</div></div>`;
+  } else if (tradeUI.tab === 'outgoing') {
+    inner = (outgoing.length || waitingB.length) ? outgoing.concat(waitingB).map(o => `<div class="tr-card tr-offer">
+      <div class="tr-offer-head">
+        <div><b>${o.isA ? 'Твоё предложение' : 'Ты принял предложение'} · ID ${adminEsc(o.isA ? o.toId : o.fromId)}</b><span class="muted">${tradeStatusText(o)} · ${tradeTimeText(o.at)}</span></div>
+        <div class="tr-offer-btns">
+          ${o.isA && o.status === 'ready' ? `<button class="btn primary small" data-tr-confirm="${adminEsc(o.offerId)}">Подтвердить</button>` : ''}
+          <button class="btn red small" data-tr-cancel="${adminEsc(o.offerId)}">${o.isA ? 'Отменить' : 'Отклонить'}</button>
+        </div>
+      </div>
+      <div class="tr-col2">
+        <div><div class="tr-sub">${o.isA ? 'Ты отдаёшь' : 'Ты получаешь'}</div>${tradeRowsHtml(o.items)}</div>
+        <div><div class="tr-sub">${o.isA ? 'Ты получаешь' : 'Ты отдаёшь'}${o.counter.length ? '' : ' (встречные не выбраны)'}</div>${tradeRowsHtml(o.counter, 'Пока ничего')}</div>
+      </div>
+    </div>`).join('') : `<div class="tr-card"><div class="empty-state">Открытых предложений нет</div></div>`;
+  } else {
+    inner = history.length ? history.map(o => `<div class="tr-card tr-offer">
+      <div class="tr-offer-head">
+        <div><b>${o.isA ? 'Ты → ID ' + adminEsc(o.toId) : 'ID ' + adminEsc(o.fromId) + ' → Ты'}</b><span class="muted">${tradeStatusText(o)} · ${tradeTimeText(o.at)}</span></div>
+      </div>
+      <div class="tr-col2">
+        <div><div class="tr-sub">От ID ${adminEsc(o.fromId)}</div>${tradeRowsHtml(o.items)}</div>
+        <div><div class="tr-sub">От ID ${adminEsc(o.toId)}</div>${tradeRowsHtml(o.counter, 'Ничего')}</div>
+      </div>
+    </div>`).join('') : `<div class="tr-card"><div class="empty-state">История пуста</div></div>`;
+  }
+
+  box.innerHTML = `
+    <div class="tr-head">
+      <div class="tr-id">Твой ID: <b>${adminEsc(s.playerId)}</b> <button class="btn ghost small" id="tr-copy-id">Копировать</button></div>
+      <div class="tr-head-r">
+        <span class="tr-online ${tradeUI.online ? 'on' : ''}">${tradeUI.busy ? 'Обмен с релеями…' : tradeUI.online ? 'На связи' : (tradeUI.err || 'Нет сети')}</span>
+        <button class="btn ghost small" id="tr-refresh">${tradeUI.loaded ? 'Обновить' : 'Загрузить'}</button>
+      </div>
+    </div>
+    <div class="chips tr-tabs">
+      ${tabs.map(([k, label, badge]) => `<button type="button" class="chip ${tradeUI.tab === k ? 'on' : ''}" data-tr-tab="${k}">${label}${badge ? ` <b>${badge}</b>` : ''}</button>`).join('')}
+    </div>
+    ${inner}
+  `;
+
+  box.querySelector('#tr-copy-id').onclick = () => copyPlayerId();
+  box.querySelector('#tr-refresh').onclick = () => tradeLoad(true);
+  box.querySelectorAll('[data-tr-tab]').forEach(b => b.onclick = () => { tradeUI.tab = b.dataset.trTab; renderTrades(); });
+  const toInp = box.querySelector('#tr-to');
+  if (toInp) toInp.oninput = () => {
+    const v = String(toInp.value || '').replace(/\D/g, '').slice(0, 6);
+    if (toInp.value !== v) toInp.value = v;
+    tradeUI.toId = v;
+  };
+  const sendBtn = box.querySelector('#tr-send');
+  if (sendBtn) sendBtn.onclick = () => tradeCreate();
+  const clearBtn = box.querySelector('#tr-sel-clear');
+  if (clearBtn) clearBtn.onclick = () => { tradeUI.sel = {}; renderTrades(); };
+  box.querySelectorAll('[data-tr-pick]').forEach(b => b.onclick = () => {
+    const parts = String(b.dataset.trPick || '').split(':');
+    const mode = parts[0];
+    let map = null;
+    if (mode === 'create') {
+      map = tradeUI.sel;
+      const k = decodeURIComponent(parts.slice(1).join(':'));
+      if (tradeAddSel(map, k)) renderTrades();
+    } else if (mode === 'inc') {
+      const oid = parts[1];
+      const k = decodeURIComponent(parts.slice(2).join(':'));
+      if (!/^[a-z0-9]{8,40}$/.test(oid)) return;
+      if (!tradeUI.counter[oid]) tradeUI.counter[oid] = {};
+      map = tradeUI.counter[oid];
+      if (tradeAddSel(map, k)) renderTrades();
+    }
+  });
+  box.querySelectorAll('[data-tr-accept]').forEach(b => b.onclick = () => {
+    const oid = b.dataset.trAccept;
+    const rows = tradeSelRows(tradeUI.counter[oid] || {});
+    tradeAccept(oid, rows);
+  });
+  box.querySelectorAll('[data-tr-confirm]').forEach(b => b.onclick = () => tradeConfirm(b.dataset.trConfirm));
+  box.querySelectorAll('[data-tr-cancel]').forEach(b => b.onclick = () => tradeCancel(b.dataset.trCancel));
+  if (!tradeUI.loaded && !tradeUI.busy) setTimeout(() => { try { tradeLoad(true); } catch (e) {} }, 20);
+}
+
+function tradeTimeText(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!isFinite(d.getTime()) || !ts) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* =========================================================
    ОБЩИЕ ОБРАБОТЧИКИ
    ========================================================= */
 function bindCommon(root) {
@@ -12821,6 +13874,7 @@ const PAGE_RENDERERS = {
   music: renderMusic,
   misc: renderMisc,
   inventory: renderInventory,
+  trades: renderTrades,
   upgrade: renderUpgrade,
   contracts: renderContracts,
   wheel: renderWheel,
@@ -12842,7 +13896,7 @@ const PAGE_RENDERERS = {
 window.GamePages = {
   go, renderHome, renderCases, renderKeys, renderMarket, renderSkins, renderStickers,
   renderCapsules, renderAgents, renderMusic, renderMisc,
-  renderInventory, renderUpgrade, renderContracts, renderWheel, renderTasks,
+  renderInventory, renderTrades, renderUpgrade, renderContracts, renderWheel, renderTasks,
   renderBattlepass, renderAdvent, renderSecret, renderNotifications, renderPromos,
   renderTops, renderRating, renderAch, renderMedals, renderProfilePage,
   renderSettings, renderAdmin,
@@ -12850,6 +13904,7 @@ window.GamePages = {
   showItem, showCaseContents, openCaseFlow, openOverlay, closeOverlay,
   renderProfile, updateHeaderStats, updateNavBadges, bindCommon,
   PAGE_RENDERERS, drawItemChart, refreshTradeUI, askQty,
+  tradeLoad, tradeReservedCount, tradeDerive, renderTrades,
   musicBarSync, musicBarTick, showMusicDetail, applyUiScale,
   containerById, buyCapsuleFlow, openCapsuleFlow, openContainers, showCapsuleDetail,
   buyKeysFlow, confirmHardReset,

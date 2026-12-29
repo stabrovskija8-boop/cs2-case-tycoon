@@ -320,7 +320,114 @@ function newState() {
     usedPromos: {},       // code -> timestamp (активированные промокоды)
     promosSeen: {},       // code -> timestamp (о каких промокодах уже уведомили)
     promoLog: {},         // code -> { at, parts, source } — история ввода и полученных наград
+    bound: emptyBound(),  // ограниченные админом средства и предметы (нельзя передавать в трейдах)
+    trades: { applied: {}, banned: false, banReason: '' },  // применённые трейды (защита от повтора), запрет трейдов
   };
+}
+
+/* ---------- происхождение (provenance): ограниченные админом средства ----------
+   bound хранит, сколько денег/предметов/стоков получено от администратора или
+   куплено за выданные им деньги. Такие скины нельзя передавать в трейдах. */
+const BOUND_FIELDS = ['inv', 'stickers', 'misc', 'agents', 'music', 'cases', 'keys', 'capsules'];
+const BOUND_TOTAL = {
+  inv: 'inv', stickers: 'stickerInv', misc: 'miscInv', agents: 'agentsOwned',
+  music: 'musicOwned', cases: 'caseStock', keys: 'keyStock', capsules: 'capsuleStock',
+};
+function emptyBound() {
+  const b = { money: 0 };
+  BOUND_FIELDS.forEach(f => { b[f] = {}; });
+  return b;
+}
+function normalizeBound(raw, st) {
+  const out = emptyBound();
+  if (!raw || typeof raw !== 'object') return out;
+  const money = Math.max(0, Math.round(Number(raw.money) || 0));
+  out.money = Math.min(money, Math.max(0, Math.round(Number(st.money) || 0)));
+  BOUND_FIELDS.forEach(f => {
+    const src = raw[f];
+    if (!src || typeof src !== 'object') return;
+    const tot = st[BOUND_TOTAL[f]] || {};
+    for (const k in src) {
+      const n = Math.max(0, Math.round(Number(src[k]) || 0));
+      const t = Math.max(0, Math.round(Number(tot[k]) || 0));
+      if (n > 0 && t > 0) out[f][k] = Math.min(n, t);
+    }
+  });
+  return out;
+}
+/* ленивая нормализация структуры bound (без полного пересчёта) */
+function B() {
+  const s = G.state;
+  if (!s.bound || typeof s.bound !== 'object') s.bound = emptyBound();
+  const b = s.bound;
+  if (typeof b.money !== 'number' || !isFinite(b.money) || b.money < 0) b.money = 0;
+  for (const f of BOUND_FIELDS) {
+    if (!b[f] || typeof b[f] !== 'object') b[f] = {};
+  }
+  if (b.money > (s.money || 0)) b.money = Math.max(0, Math.round(s.money || 0));
+  return b;
+}
+function boundTotal(field, id) {
+  const tf = BOUND_TOTAL[field];
+  const m = tf ? G.state[tf] : null;
+  return m ? Math.max(0, Number(m[id]) || 0) : 0;
+}
+function boundCount(field, id) {
+  const b = B();
+  const n = Number(b[field] && b[field][id]) || 0;
+  return Math.max(0, Math.min(n, boundTotal(field, id)));
+}
+function boundAdd(field, id, n) {
+  n = Math.max(0, Math.round(Number(n) || 0));
+  if (!n || !BOUND_TOTAL[field]) return 0;
+  const b = B();
+  if (!b[field]) b[field] = {};
+  const cur = Math.max(0, Number(b[field][id]) || 0);
+  const next = Math.min(boundTotal(field, id), cur + n);
+  if (next > 0) b[field][id] = next; else delete b[field][id];
+  return next - cur;
+}
+function boundTake(field, id, n) {
+  n = Math.max(0, Math.round(Number(n) || 0));
+  if (!n || !BOUND_TOTAL[field]) return 0;
+  const b = B();
+  const cur = Math.max(0, Math.min(Number(b[field] && b[field][id]) || 0, boundTotal(field, id)));
+  const take = Math.min(cur, n);
+  if (take > 0) {
+    const left = cur - take;
+    if (left > 0) b[field][id] = left; else delete b[field][id];
+  }
+  return take;
+}
+/* сколько копий НЕ ограничено (можно передавать в трейдах) */
+function freeCount(field, id) {
+  return Math.max(0, boundTotal(field, id) - boundCount(field, id));
+}
+function isBoundMoney() { return B().money > 0; }
+function setBoundMoney(v) {
+  const b = B();
+  b.money = Math.max(0, Math.min(Math.round(Number(v) || 0), Math.max(0, Math.round(G.state.money || 0))));
+  return b.money;
+}
+/* списать со стока: ограниченные копии уходят первыми; null — не хватает */
+function takeStock(field, id, n) {
+  const tf = BOUND_TOTAL[field];
+  const m = G.state[tf];
+  const have = m ? (Number(m[id]) || 0) : 0;
+  if (have < n) return null;
+  const boundUsed = boundTake(field, id, n);
+  const left = have - n;
+  if (left > 0) m[id] = left; else delete m[id];
+  return { ok: true, boundUsed };
+}
+/* добавить в сток; bound=true — пометить как ограниченный */
+function addStock(field, id, n, bound) {
+  n = Math.max(1, Math.round(Number(n) || 1));
+  const tf = BOUND_TOTAL[field];
+  const m = G.state[tf];
+  m[id] = (m[id] || 0) + n;
+  if (bound) boundAdd(field, id, n);
+  return m[id];
 }
 
 function saveGame() {
@@ -468,12 +575,18 @@ function mergeSave(s, defaults) {
   if (!out.bp || typeof out.bp !== 'object') out.bp = { claimed: {}, premium: false };
   if (!out.bp.claimed || typeof out.bp.claimed !== 'object') out.bp.claimed = {};
   if (typeof out.bp.premium !== 'boolean') out.bp.premium = false;
+  if (typeof out.bp.premiumBound !== 'boolean') out.bp.premiumBound = false;
   if (!out.advent || typeof out.advent !== 'object') out.advent = { claimed: {} };
   if (!out.advent.claimed || typeof out.advent.claimed !== 'object') out.advent.claimed = {};
   if (!Array.isArray(out.notifications)) out.notifications = [];
   if (!out.usedPromos || typeof out.usedPromos !== 'object') out.usedPromos = {};
   if (!out.promosSeen || typeof out.promosSeen !== 'object') out.promosSeen = {};
   if (!out.promoLog || typeof out.promoLog !== 'object') out.promoLog = {};
+  if (!out.trades || typeof out.trades !== 'object') out.trades = { applied: {}, banned: false, banReason: '' };
+  if (!out.trades.applied || typeof out.trades.applied !== 'object') out.trades.applied = {};
+  if (typeof out.trades.banned !== 'boolean') out.trades.banned = false;
+  if (typeof out.trades.banReason !== 'string') out.trades.banReason = '';
+  out.bound = normalizeBound(s.bound, out);
   return out;
 }
 
@@ -536,8 +649,9 @@ function parseKey(k) {
   };
 }
 
-/* каждый новый экземпляр получает шаблон 0–999 и float; фаза Doppler роллится сама */
-function addItem(id, wear, st, phase, pat, flt) {
+/* каждый новый экземпляр получает шаблон 0–999 и float; фаза Doppler роллится сама.
+   bound=true — предмет помечается как ограниченный (нельзя передавать в трейдах) */
+function addItem(id, wear, st, phase, pat, flt, bound) {
   const it = G.items.get(id);
   if (it && window.GamePatterns) {
     if (pat == null || pat === '' || !isFinite(Number(pat))) pat = GamePatterns.rollTemplate();
@@ -548,15 +662,35 @@ function addItem(id, wear, st, phase, pat, flt) {
   }
   const k = invKey(id, wear, st, phase, pat, flt);
   G.state.inv[k] = (G.state.inv[k] || 0) + 1;
+  if (bound) boundAdd('inv', k, 1);
   G.state.stats.ownedIds = G.state.stats.ownedIds || {};
   G.state.stats.ownedIds[id] = 1;
   return k;
 }
 
-function removeItem(k, n = 1) {
+/* списывает n копий; ограниченные уходят первыми. null — не хватает копий */
+function removeItemEx(k, n = 1) {
   const c = G.state.inv[k] || 0;
-  if (c < n) return false;
+  if (c < n) return null;
+  const boundUsed = boundTake('inv', k, n);
   G.state.inv[k] = c - n;
+  if (G.state.inv[k] <= 0) delete G.state.inv[k];
+  return { ok: true, boundUsed };
+}
+function removeItem(k, n = 1) {
+  const r = removeItemEx(k, n);
+  return !!(r && r.ok);
+}
+/* сколько свободных (не ограниченных админом) копий этого варианта */
+function freeItemCount(k) {
+  return Math.max(0, (G.state.inv[k] || 0) - boundCount('inv', k));
+}
+/* списывает только свободные копии (для трейдов): ограниченные остаются в инвентаре */
+function removeFreeItem(k, n = 1) {
+  const total = G.state.inv[k] || 0;
+  const b = boundCount('inv', k);
+  if (total - b < n) return false;
+  G.state.inv[k] = total - n;
   if (G.state.inv[k] <= 0) delete G.state.inv[k];
   return true;
 }
@@ -594,16 +728,23 @@ function invCount() {
 }
 
 /* ---------- наклейки ---------- */
-function addSticker(id, n = 1) {
+function addSticker(id, n = 1, bound) {
   G.state.stickerInv[id] = (G.state.stickerInv[id] || 0) + n;
+  if (bound) boundAdd('stickers', id, n);
 }
-function removeSticker(id, n = 1) {
+function removeStickerEx(id, n = 1) {
   const c = G.state.stickerInv[id] || 0;
-  if (c < n) return false;
+  if (c < n) return null;
+  const boundUsed = boundTake('stickers', id, n);
   G.state.stickerInv[id] = c - n;
   if (G.state.stickerInv[id] <= 0) delete G.state.stickerInv[id];
-  return true;
+  return { ok: true, boundUsed };
 }
+function removeSticker(id, n = 1) {
+  const r = removeStickerEx(id, n);
+  return !!(r && r.ok);
+}
+function freeStickerCount(id) { return freeCount('stickers', id); }
 function stickerEntries() {
   const out = [];
   for (const id in G.state.stickerInv) {
@@ -648,17 +789,24 @@ function miscList(kind) {
     : kind === 'pins' ? G.pins : [];
 }
 
-function addMisc(id, n = 1) {
+function addMisc(id, n = 1, bound) {
   G.state.miscInv[id] = (G.state.miscInv[id] || 0) + n;
+  if (bound) boundAdd('misc', id, n);
 }
 
-function removeMisc(id, n = 1) {
+function removeMiscEx(id, n = 1) {
   const c = G.state.miscInv[id] || 0;
-  if (c < n) return false;
+  if (c < n) return null;
+  const boundUsed = boundTake('misc', id, n);
   G.state.miscInv[id] = c - n;
   if (G.state.miscInv[id] <= 0) delete G.state.miscInv[id];
-  return true;
+  return { ok: true, boundUsed };
 }
+function removeMisc(id, n = 1) {
+  const r = removeMiscEx(id, n);
+  return !!(r && r.ok);
+}
+function freeMiscCount(id) { return freeCount('misc', id); }
 
 function miscEntries(kind) {
   const want = MIS_KIND_OF[kind] || kind;
@@ -1393,6 +1541,9 @@ function toast(text, sub, kind) {
 /* ---------- анимация денег ---------- */
 function setMoney(v) {
   G.state.money = Math.max(0, Math.round(v));
+  if (G.state.bound && typeof G.state.bound === 'object' && G.state.bound.money > G.state.money) {
+    G.state.bound.money = G.state.money;
+  }
   const st = G.state.stats;
   if (G.state.money > (st.maxMoney || 0)) st.maxMoney = G.state.money;
   if (G.state.money === 0 && (st.earned > 5000)) st.wentBroke = true;
@@ -1404,15 +1555,40 @@ function setMoney(v) {
   }
   updateHeaderStats();
 }
-function addMoney(v) {
+/* v > 0; boundPart — сколько из начисленного помечается ограниченным (true = всё) */
+function addMoney(v, boundPart) {
+  v = Math.round(Number(v) || 0);
   if (v > 0) G.state.stats.earned += v;
   setMoney(G.state.money + v);
+  if (v > 0 && boundPart) {
+    const bp = boundPart === true ? v : Math.max(0, Math.min(v, Math.round(Number(boundPart) || 0)));
+    if (bp > 0) { const b = B(); b.money = Math.min(G.state.money, b.money + bp); }
+  }
 }
-function spendMoney(v) {
-  if (G.state.money < v) { toast('Недостаточно средств', `Нужно ${fmtMoney(v)}`, 'bad'); return false; }
+/* возврат замороженных средств (отмена заявки и т.п.) — без накрутки stats.earned */
+function refundMoney(total, boundPart) {
+  total = Math.max(0, Math.round(Number(total) || 0));
+  if (!total) return;
+  setMoney(G.state.money + total);
+  const bp = Math.max(0, Math.min(total, Math.round(Number(boundPart) || 0)));
+  if (bp > 0) { const b = B(); b.money = Math.min(G.state.money, b.money + bp); }
+}
+/* списывает v; ограниченные деньги тратятся первыми.
+   Возвращает { ok, spent, boundUsed, freeUsed } или null при нехватке средств */
+function spendMoneyEx(v) {
+  v = Math.max(0, Math.round(Number(v) || 0));
+  if (G.state.money < v) return null;
+  const b = B();
+  const bm = Math.min(b.money, G.state.money);
+  const boundUsed = Math.min(bm, v);
   G.state.money -= v;
   G.state.stats.spent += v;
+  b.money = bm - boundUsed;
   setMoney(G.state.money);
+  return { ok: true, spent: v, boundUsed, freeUsed: v - boundUsed };
+}
+function spendMoney(v) {
+  if (!spendMoneyEx(v)) { toast('Недостаточно средств', `Нужно ${fmtMoney(v)}`, 'bad'); return false; }
   return true;
 }
 
@@ -1511,11 +1687,13 @@ async function initCore() {
 window.GameCore = {
   G, SEP, $, $$, el, clamp, rand, pick, fmt, fmtMoney, fmtShort,
   genPlayerId, adminHash, DEFAULT_ADMIN_HASH,
-  invKey, parseKey, addItem, removeItem, invEntries, invValue, invCount,
-  addSticker, removeSticker, stickerEntries, stickerInvCount, stickerInvValue,
+  invKey, parseKey, addItem, removeItem, removeItemEx, freeItemCount, removeFreeItem, invEntries, invValue, invCount,
+  addSticker, removeSticker, removeStickerEx, freeStickerCount, stickerEntries, stickerInvCount, stickerInvValue,
   appliedStickers, appliedValue,
-  MISC_TABS, miscList, miscEntries, miscInvCount, miscInvValue, addMisc, removeMisc,
-  addXP, xpNeed, addMoney, spendMoney, toast, saveGame, incTask,
+  MISC_TABS, miscList, miscEntries, miscInvCount, miscInvValue, addMisc, removeMisc, removeMiscEx, freeMiscCount,
+  addXP, xpNeed, addMoney, refundMoney, setMoney, spendMoney, spendMoneyEx, toast, saveGame, incTask,
+  BOUND_FIELDS, BOUND_TOTAL, emptyBound, normalizeBound, boundCount, boundAdd, boundTake, freeCount,
+  takeStock, addStock, isBoundMoney, setBoundMoney, boundTotal,
   mergeSave, newState, todayKey, defaultTasks, refreshDailyTasks, ensureNYTasks, nyTaskDefs, hardReset,
   Audio2, MusicPlayer, Ambient, initCore, renderProfile: () => {}, updateNavBadges: () => {}, updateHeaderStats: () => {},
 };

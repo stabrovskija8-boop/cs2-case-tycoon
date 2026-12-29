@@ -163,18 +163,21 @@ function placeSell(id, wear, st, phase, count, price, pat, flt) {
   const k = invKey(id, wear, st, phase, pat, flt);
   if (typeof isFavKey === 'function' && isFavKey(k)) { toast('Предмет в избранном', 'Убери его из избранного, чтобы продать', 'bad'); return false; }
   const have = G.state.inv[k] || 0;
-  count = Math.min(count || 1, have);
-  if (count <= 0) { toast('Нет предметов', 'Этого варианта нет в инвентаре', 'bad'); return false; }
+  const rsv = typeof tradeReservedCount === 'function' ? tradeReservedCount(k) : 0;
+  const freeForSale = Math.max(0, have - rsv);
+  count = Math.min(count || 1, freeForSale);
+  if (count <= 0) { toast('Нет предметов', rsv > 0 ? 'Предмет зарезервирован в трейде — дождись завершения или отмени сделку' : 'Этого варианта нет в инвентаре', 'bad'); return false; }
 
   const ref = marketSellPrice(id, wear, st, phase, pat, flt);
   const p = Math.max(1, Math.round(price || ref));
   if (p <= ref) return doSell(id, wear, st, phase, count, p, pat, flt);
 
-  removeItem(k, count);
+  const rm = removeItemEx(k, count);
+  if (!rm) { toast('Нет предметов', 'Этого варианта нет в инвентаре', 'bad'); return false; }
   myOrders().push({
     oid: newOrderId(), kind: 'sell', id, wear: wear || null,
     st: !!st, phase: phase || null, pat: pat != null ? pat : null, flt: flt != null ? flt : null,
-    price: p, count, at: Date.now(),
+    price: p, count, bound: rm.boundUsed, at: Date.now(),
   });
   saveGame();
   const maxOk = Math.round(ref * (1 + ORDER.MAX_PREMIUM));
@@ -196,11 +199,12 @@ function placeBuy(id, wear, st, phase, count, price) {
   if (p >= ref) return doBuy(id, wear, st, phase, count);
 
   const total = p * count;
-  if (G.state.money < total) { toast('Недостаточно средств', `Нужно ${fmtMoney(total)}`, 'bad'); return false; }
-  spendMoney(total);
+  const pay = spendMoneyEx(total);
+  if (!pay) { toast('Недостаточно средств', `Нужно ${fmtMoney(total)}`, 'bad'); return false; }
   myOrders().push({
     oid: newOrderId(), kind: 'buy', id, wear: wear || null,
-    st: !!st, phase: phase || null, price: p, count, at: Date.now(),
+    st: !!st, phase: phase || null, price: p, count,
+    boundMoney: pay.boundUsed, at: Date.now(),
   });
   saveGame();
   const minOk = Math.ceil(ref / (1 + ORDER.MAX_PREMIUM));
@@ -219,9 +223,11 @@ function cancelOrder(oid) {
   const o = list[i];
   const it = G.items.get(o.id);
   if (o.kind === 'sell') {
-    for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt);
+    const nb = Math.min(o.count, Number(o.bound) || 0);
+    for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt, n < nb);
   } else {
-    setMoney(G.state.money + o.price * o.count);   // возврат замороженных денег
+    const total = o.price * o.count;
+    refundMoney(total, Math.min(total, Number(o.boundMoney) || 0));
   }
   list.splice(i, 1);
   saveGame();
@@ -240,8 +246,13 @@ function processOrders() {
     const it = G.items.get(o.id);
     if (!it) { list.splice(i, 1); continue; }
     if (it.nm) {
-      if (o.kind === 'sell') { for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt); }
-      else { setMoney(G.state.money + o.price * o.count); }
+      if (o.kind === 'sell') {
+        const nb = Math.min(o.count, Number(o.bound) || 0);
+        for (let n = 0; n < o.count; n++) addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt, n < nb);
+      } else {
+        const total = o.price * o.count;
+        refundMoney(total, Math.min(total, Number(o.boundMoney) || 0));
+      }
       list.splice(i, 1);
       saveGame();
       continue;
@@ -253,7 +264,10 @@ function processOrders() {
 
     const m = marketGet(o.id);
     if (o.kind === 'sell') {
-      addMoney(o.price);
+      /* ограниченные копии лота (их продаём первыми) дают ограниченные деньги */
+      const bUnit = (Number(o.bound) || 0) > 0 ? 1 : 0;
+      if (bUnit) o.bound = Math.max(0, (Number(o.bound) || 0) - 1);
+      addMoney(o.price, bUnit ? o.price : 0);
       G.state.stats.sold = (G.state.stats.sold || 0) + 1;
       if (o.price > (G.state.stats.bestSell || 0)) G.state.stats.bestSell = o.price;
       m.pressure = clamp((m.pressure || 0) - MARKET.IMPACT_SELL * 2.1, -0.45, 1.4);
@@ -262,7 +276,11 @@ function processOrders() {
       try { incTask('sellsum', o.price); } catch (e) {}
       toast('Лот продан', `${it.w}${it.s ? ' | ' + it.s : ''} · +${fmtMoney(o.price)}`, 'good');
     } else {
-      addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt);
+      /* заявка тратит замороженные ограниченные деньги первыми */
+      const bAvail = Math.max(0, Number(o.boundMoney) || 0);
+      const bUse = bAvail > 0 ? Math.min(bAvail, o.price) : 0;
+      if (bUse > 0) o.boundMoney = bAvail - bUse;
+      addItem(o.id, o.wear, o.st, o.phase, o.pat, o.flt, bUse > 0);
       G.state.stats.bought = (G.state.stats.bought || 0) + 1;
       m.pressure = clamp((m.pressure || 0) + MARKET.IMPACT * 1.9, -0.45, 1.4);
       m.mult = clamp(m.mult * 1.0022, 0.6, 2.2);
@@ -288,16 +306,24 @@ function doBuy(id, wear, st, phase, count = 1) {
   if (it.nm) { toast('Не продаётся на рынке', 'Этот предмет нельзя купить на рынке', 'bad'); return false; }
   // цена растёт по мере покупки: каждая следующая копия дороже
   let total = 0, unitAtStart = 0;
+  const units = [];
   const m0 = marketGet(id);
   for (let i = 0; i < count; i++) {
     const unit = Math.round(priceOf(it, wear, st, phase) * (1 + i * MARKET.IMPACT));
     if (i === 0) unitAtStart = unit;
+    units.push(unit);
     total += unit;
   }
-  if (G.state.money < total) { toast('Недостаточно средств', `Нужно ${fmtMoney(total)}`, 'bad'); return false; }
-  spendMoney(total);
-  /* каждая купленная копия получает свой шаблон и float */
-  for (let i = 0; i < count; i++) addItem(id, wear, st, phase);
+  const pay = spendMoneyEx(total);
+  if (!pay) { toast('Недостаточно средств', `Нужно ${fmtMoney(total)}`, 'bad'); return false; }
+  /* каждая купленная копия получает свой шаблон и float;
+     ограниченные деньги (тратятся первыми) помечают первые оплаченные ими копии */
+  let acc = 0;
+  for (let i = 0; i < count; i++) {
+    const isB = pay.boundUsed > acc;
+    acc += units[i];
+    addItem(id, wear, st, phase, null, null, isB);
+  }
 
   // покупка поднимает цену тем сильнее, чем больше куплено
   m0.pressure = clamp((m0.pressure || 0) + MARKET.IMPACT * Math.sqrt(count) * 1.9, -0.45, 1.4);
@@ -321,21 +347,29 @@ function doSell(id, wear, st, phase, count = 1, price = 0, pat, flt) {
   const k = invKey(id, wear, st, phase, pat, flt);
   if (typeof isFavKey === 'function' && isFavKey(k)) { toast('Предмет в избранном', 'Убери его из избранного, чтобы продать', 'bad'); return false; }
   const have = G.state.inv[k] || 0;
-  count = Math.min(count, have);
-  if (count <= 0) { toast('Нет предметов', '', 'bad'); return false; }
+  const rsv = typeof tradeReservedCount === 'function' ? tradeReservedCount(k) : 0;
+  count = Math.min(count, Math.max(0, have - rsv));
+  if (count <= 0) { toast('Нет предметов', rsv > 0 ? 'Предмет зарезервирован в трейде' : '', 'bad'); return false; }
 
   // цена: по умолчанию рыночная (минус комиссия), иначе — своя, но не выше рынка
   const ref = Math.round(priceOf(it, wear, st, phase, pat, flt) * (1 - MARKET.FEE_SELL));
   const at = price > 0 ? Math.min(Math.round(price), ref) : ref;
 
   // продажа давит цену вниз: каждая следующая копия дешевле
+  const units = [];
   let total = 0;
   for (let i = 0; i < count; i++) {
-    total += Math.round(at * (1 - i * MARKET.IMPACT_SELL));
+    const u = Math.round(at * (1 - i * MARKET.IMPACT_SELL));
+    units.push(u);
+    total += u;
   }
   const unit = Math.round(total / count);
-  removeItem(k, count);
-  addMoney(total);
+  const rm = removeItemEx(k, count);
+  if (!rm) { toast('Нет предметов', '', 'bad'); return false; }
+  /* ограниченные копии списываются первыми и приносят ограниченные деньги */
+  let boundMoney = 0;
+  for (let i = 0; i < rm.boundUsed && i < units.length; i++) boundMoney += units[i];
+  addMoney(total, boundMoney);
 
   const m = marketGet(id);
   m.pressure = clamp((m.pressure || 0) - MARKET.IMPACT_SELL * Math.sqrt(count) * 2.1, -0.45, 1.4);
