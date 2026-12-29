@@ -94,10 +94,31 @@ function caseDiscount(c) {
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return [10, 15, 20, 25][h % 4];
 }
+function caseTotalDiscount(c) {
+  return clamp(caseDiscount(c) + primeShopDiscount(), 0, 90);
+}
 function casePriceNow(c) {
   if (!c) return 0;
-  const d = caseDiscount(c);
+  const d = caseTotalDiscount(c);
   return d ? Math.max(1, Math.round(c.price * (100 - d) / 100)) : c.price;
+}
+/* цена покупки в магазине со скидкой Prime / Prime Elite (не влияет на продажу и оценку) */
+function shopUnitPrice(base) {
+  base = Math.max(0, Number(base) || 0);
+  const d = primeShopDiscount();
+  return d ? Math.max(1, Math.round(base * (100 - d) / 100)) : base;
+}
+function shopPriceHtml(base, money, noOld) {
+  const d = primeShopDiscount();
+  const f = money ? fmtMoney : fmt;
+  if (!d) return f(base);
+  if (noOld) return `<b class="case-now">${f(shopUnitPrice(base))}</b> <span class="prime-sale-tag">−${d}%</span>`;
+  return `<s class="case-old">${f(base)}</s> <b class="case-now">${f(shopUnitPrice(base))}</b> <span class="prime-sale-tag">−${d}%</span>`;
+}
+function shopDiscountBanner() {
+  const d = primeShopDiscount();
+  if (!d) return '';
+  return `<div class="shop-prime-sale">${primeBadgeHtml(primeTier())}<span>Скидка ${d}% в магазине: кейсы, ключи, контейнеры, агенты, музыка, наклейки и коллекционное</span></div>`;
 }
 
 /* награды адвент-календаря: 31 день, один подарок в день.
@@ -221,18 +242,26 @@ function primeModalPerks(tier) {
   if (tier >= 2) {
     return [
       'Всё из PRIME + анимированный бейдж PRIME ELITE',
-      'Рамка Prime Elite и 2 своих обоев (плюс обои Prime)',
+      '2 рамки Prime Elite и 3 своих обоев (плюс 2 рамки и 3 обоев Prime)',
       'Медаль «Prime Elite» и 7 слотов медалей (вместо 5)',
       '+10% XP и +2 бонусных спина колеса в неделю',
+      'Ежедневно +3 задания (11 вместо 8, не считая сезонных), +20% к наградам и бонусу за все задания',
+      'Апгрейд: +1,5 п.п. к шансу успеха',
+      'Ежедневный кейс: шанс редких кейсов ×2',
+      'Магазин: постоянная скидка 5% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное',
       'Доступ ко всей косметике и музыке обоих уровней',
     ];
   }
   if (tier === 1) {
     return [
       'Бейдж PRIME и золотая подсветка ника',
-      'Рамка Prime и 2 эксклюзивных обоев',
+      '2 рамки Prime и 3 эксклюзивных обоев',
       'Медаль «Prime» и 6 слотов медалей (вместо 5)',
       '+5% XP и +1 бонусный спин колеса в неделю',
+      'Ежедневно +1 задание (9 вместо 8, не считая сезонных), +10% к наградам и бонусу за все задания',
+      'Апгрейд: +0,5 п.п. к шансу успеха',
+      'Ежедневный кейс: шанс редких кейсов ×1,5',
+      'Магазин: постоянная скидка 3% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное',
       'Личная строка-статус и музыкальный набор Prime',
     ];
   }
@@ -265,7 +294,7 @@ function renderPrimeModal() {
       isUp
         ? `Доплата разницы до <b>PRIME ELITE</b> — <b>${fmtMoney(cost)}</b>. Всего за статус: ${fmtMoney(PRIME_PRICE[2])}.`
         : `Разовая покупка навсегда — <b>${fmtMoney(cost)}</b>.`)}
-      <div class="prime-modal-note">Статус и косметика: без скидок, бонусных денег, кейсов, ключей и влияния на шансы и рейтинг. После покупки деньги спишутся сразу, статус останется навсегда.</div>
+      <div class="prime-modal-note">Покупка разовая и навсегда: после подтверждения деньги спишутся сразу, статус и все бонусы останутся с тобой.</div>
       <div class="prime-modal-btns">
         <button class="btn ghost" data-prime-cancel>Отмена</button>
         <button class="btn primary ${t === 2 ? 'elite-btn' : ''}" data-prime-confirm="${t}">Подтвердить · ${fmtMoney(cost)}</button>
@@ -275,7 +304,7 @@ function renderPrimeModal() {
     if (tier >= 2) {
       body = `<div class="prime-modal-active elite">
           <div class="pma-title">PRIME ELITE активен${sinceTxt ? ' · ' + sinceTxt : ''}</div>
-          <div class="pma-sub">Максимальный статус навсегда: анимированный бейдж, лучшая косметика, 7 слотов медалей, +10% XP и 2 бонусных спина в неделю.</div>
+          <div class="pma-sub">Максимальный статус навсегда: анимированный бейдж, лучшая косметика, 7 слотов медалей, +10% XP, 2 бонусных спина в неделю, +3 задания, +1,5 п.п. к апгрейду, шанс редких кейсов ×2 и скидка 5% в магазине.</div>
           <ul class="prime-modal-list">${primeModalPerks(2).map(x => `<li>${x}</li>`).join('')}</ul>
         </div>`;
     } else if (tier === 1) {
@@ -283,7 +312,7 @@ function renderPrimeModal() {
       const lack = Math.max(0, upCost - money);
       body = `<div class="prime-modal-active">
           <div class="pma-title">PRIME активен${sinceTxt ? ' · ' + sinceTxt : ''}</div>
-          <div class="pma-sub">Статус навсегда: бейдж, подсветка ника, косметика, медаль и бонусы уже работают.</div>
+          <div class="pma-sub">Статус навсегда: бейдж, подсветка ника, косметика, медаль, скидка 3% в магазине, +1 задание, +0,5 п.п. к апгрейду и выше шанс редких кейсов.</div>
           <ul class="prime-modal-list">${primeModalPerks(1).map(x => `<li>${x}</li>`).join('')}</ul>
         </div>
         <div class="prime-modal-plan elite prime-modal-up">
@@ -324,14 +353,14 @@ function renderPrimeModal() {
           <button class="btn ghost" data-prime-close>Позже</button>
         </div>`
       : `<div class="prime-modal-foot">
-          <span class="prime-modal-hint">Только статус, косметика и мягкие бонусы — без влияния на шансы, цены и рейтинг.</span>
+          <span class="prime-modal-hint">Статус, косметика и бонусы Prime / Prime Elite. Рейтинг и топы считаются по общим правилам.</span>
           <span class="prime-modal-foot-btns">
             <button class="btn ghost" data-prime-close>Закрыть</button>
             <button class="btn primary" data-prime-profile>Открыть профиль</button>
           </span>
         </div>`;
     box.innerHTML = `${head('СТАТУС · CS2 CASE TYCOON', 'PRIME <em>и</em> PRIME ELITE',
-      'Бейдж, эксклюзивная косметика и приятные бонусы — один раз и навсегда. Без скидок, бесплатных денег и влияния на рейтинг.')}
+      'Бейдж, эксклюзивная косметика и расширенные бонусы — один раз и навсегда.')}
       ${tier === 0 ? `<div class="prime-modal-badges">${primeBadgeHtml(1)}${primeBadgeHtml(2)}</div>` : ''}
       ${body}
       ${foot}`;
@@ -378,8 +407,7 @@ function refreshPrimeUi() {
   try { renderProfile(); } catch (e) {}
   try { updateHeaderStats(); } catch (e) {}
   try { updateNavBadges(); } catch (e) {}
-  if (currentPage === 'profile') { try { renderProfilePage(); } catch (e) {} }
-  if (currentPage === 'home') { try { renderHome(); } catch (e) {} }
+  try { if (typeof PAGE_RENDERERS !== 'undefined' && PAGE_RENDERERS[currentPage]) PAGE_RENDERERS[currentPage](); } catch (e) {}
 }
 
 function openPrimeShop() {
@@ -1402,10 +1430,10 @@ function renderHome() {
           ? 'PRIME активен — доступна доплата до PRIME ELITE'
           : 'Статус PRIME и PRIME ELITE — бейдж, косметика и бонусы навсегда';
       const sub = tier >= 2
-        ? `Анимированный бейдж, 7 слотов медалей, +10% XP и 2 бонусных спина колеса в неделю${sinceTxt ? ' · ' + sinceTxt : ''}`
+        ? `Анимированный бейдж, 7 слотов медалей, +10% XP, 2 спина колеса, +3 задания и +20% к наградам, +1,5 п.п. к апгрейду, редкие кейсы ×2 и скидка 5% в магазине${sinceTxt ? ' · ' + sinceTxt : ''}`
         : tier === 1
-          ? `Доплати ${fmtMoney(primeCostFor(2))} и получи анимированный бейдж, 7 слотов медалей, +10% XP и 2 бонусных спина в неделю`
-          : `Разовая покупка навсегда: PRIME — ${fmtMoney(PRIME_PRICE[1])}, PRIME ELITE — ${fmtMoney(PRIME_PRICE[2])}. Без скидок и влияния на шансы и рейтинг.`;
+          ? `Доплати ${fmtMoney(primeCostFor(2))} и получи +10% XP, 2 спина колеса, +3 задания и +20% к наградам, +1,5 п.п. к апгрейду, редкие кейсы ×2 и скидку 5%`
+          : `Разовая покупка навсегда: PRIME — ${fmtMoney(PRIME_PRICE[1])} (+1 задание, +0,5 п.п. к апгрейду, скидка 3%), PRIME ELITE — ${fmtMoney(PRIME_PRICE[2])} (+3 задания, +1,5 п.п., шанс редких кейсов ×2, скидка 5%).`;
       const btn = tier >= 2 ? 'Подробнее' : tier === 1 ? `До PRIME ELITE · ${fmtMoney(primeCostFor(2))}` : 'Выбрать статус';
       return `<div class="prime-home-strip ${tier >= 2 ? 'elite' : tier === 1 ? 'on' : ''}">
         <div class="phs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg></div>
@@ -1591,11 +1619,12 @@ function renderCases() {
     const needsKey = caseNeedsKey(c);
     const keys = needsKey ? (G.state.keyStock[c.id] || 0) : 0;
     const freeN = caseFreeCnt(c.id);
-    const disc = caseDiscount(c);
+    const nyDisc = caseDiscount(c);
+    const disc = caseTotalDiscount(c);
     const nowPrice = casePriceNow(c);
     return `<div class="case-card ${c.donate ? 'donate' : ''} ${needsKey ? '' : 'free-case'} ${disc ? 'sale' : ''}" data-case="${c.id}" ${c.donate ? `style="--don:${c.donateTone || '#ffb020'}"` : ''}>
       <div class="case-tags">
-        ${disc ? `<div class="case-sale" title="Новогодняя скидка">−${disc}%</div>` : ''}
+        ${disc ? `<div class="case-sale" title="${nyDisc && primeShopDiscount() ? 'Скидка Нового года и статуса' : nyDisc ? 'Новогодняя скидка' : 'Скидка статуса Prime'}">−${disc}%</div>` : ''}
         ${have ? `<div class="case-have">×${have}</div>` : ''}
         ${keys ? `<div class="case-keys" title="Ключи в инвентаре">${ISVG('key')}${keys}</div>` : ''}
         ${c.donate ? `<div class="case-donat">${ISVG('star') || ''}Донат</div>` : ''}
@@ -1612,7 +1641,7 @@ function renderCases() {
       </div>
       <div class="case-buy-row">
         ${needsKey
-          ? `<button class="btn ghost mini" data-case-buykey="${c.id}" title="Купить только ключ">Ключ · ${fmt(c.keyPrice)}</button>`
+          ? `<button class="btn ghost mini" data-case-buykey="${c.id}" title="Купить только ключ">Ключ · ${fmt(shopUnitPrice(c.keyPrice))}</button>`
           : ''}
         <button class="btn primary mini" data-case-buy="${c.id}">Купить</button>
       </div>
@@ -1620,6 +1649,7 @@ function renderCases() {
   };
 
   box.innerHTML = `
+    ${shopDiscountBanner()}
     <div class="toolbar">
       <div class="search">
         <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
@@ -1643,7 +1673,7 @@ function renderCases() {
       <div class="ks-r">
         <select class="select" id="key-case">
           ${G.caseList.filter(caseNeedsKey).slice().sort((a, b) => a.keyPrice - b.keyPrice).map(c =>
-            `<option value="${c.id}">${c.nru.replace(/^Кейс /, '')} — ${fmt(c.keyPrice)} ₽</option>`).join('')}
+            `<option value="${c.id}">${c.nru.replace(/^Кейс /, '')} — ${fmt(shopUnitPrice(c.keyPrice))} ₽</option>`).join('')}
         </select>
         <button class="btn ghost mini" data-keybuy="1">1 ключ</button>
         <button class="btn ghost mini" data-keybuy="5">5</button>
@@ -1739,10 +1769,11 @@ function renderKeys() {
         <div><span>Ключей на складе</span><b>${fmt(totalKeys)}</b></div>
         <div><span>Их стоимость</span><b class="gold">${fmtMoney(keysVal)}</b></div>
         <div><span>Видов ключей</span><b>${fmt(uniqueKeys)}</b></div>
-        <div><span>Самый дешёвый</span><b>${cheapest ? fmt(cheapest.keyPrice) + ' ₽' : '—'}</b></div>
+        <div><span>Самый дешёвый</span><b>${cheapest ? shopPriceHtml(cheapest.keyPrice, false, true) + ' ₽' : '—'}</b></div>
       </div>
     </div>
 
+    ${shopDiscountBanner()}
     <div class="toolbar">
       <div class="search">
         <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
@@ -1765,7 +1796,7 @@ function renderKeys() {
           const n = s.keyStock[id];
           return `<div class="kh-card" data-key-open="${id}" title="Открыть кейс этим ключом">
             <div class="kh-img"><img src="${keyImgOf(c)}" alt="" decoding="async"></div>
-            <div class="kh-info"><b>${c.nru.replace(/^Кейс /, '')}</b><span>${fmt(c.keyPrice)} ₽ за ключ</span></div>
+            <div class="kh-info"><b>${c.nru.replace(/^Кейс /, '')}</b><span>${shopPriceHtml(c.keyPrice, false, true)} ₽ за ключ</span></div>
             <div class="kh-have">×${n}</div>
           </div>`;
         }).join('')}
@@ -1782,7 +1813,7 @@ function renderKeys() {
           <div class="kc-img"><img src="${keyImgOf(c)}" alt="" decoding="async"></div>
           <div class="kc-nm">${c.keyName || ('Ключ · ' + c.nru.replace(/^Кейс /, ''))}</div>
           <div class="kc-case">${c.nru.replace(/^Кейс /, '')}</div>
-          <div class="kc-price">${fmt(c.keyPrice)} ₽</div>
+          <div class="kc-price">${shopPriceHtml(c.keyPrice, false, true)} ₽</div>
           <div class="kc-sub">${cases ? `кейсов на складе: ${cases}` : 'кейса нет — купи в «Кейсах»'}</div>
           <div class="kc-btns">
             <button class="btn ghost mini" data-key-buy="${c.id}" data-n="1">×1</button>
@@ -1833,14 +1864,15 @@ function buyKeysFlow(caseId, count = 1) {
     return;
   }
   const n = Math.max(1, Math.floor(count));
-  const total = c.keyPrice * n;
+  const unit = shopUnitPrice(c.keyPrice);
+  const total = unit * n;
   const pay = spendMoneyEx(total);
   if (!pay) {
     toast('Не хватает денег', `Нужно ${fmtMoney(total)}`, 'bad');
     return;
   }
   G.state.keyStock[caseId] = (G.state.keyStock[caseId] || 0) + n;
-  const bq = boundUnits(n, c.keyPrice, pay.boundUsed);
+  const bq = boundUnits(n, unit, pay.boundUsed);
   if (bq) boundAdd('keys', caseId, bq);
   G.state.stats.keysBought = (G.state.stats.keysBought || 0) + n;
   Audio2.purchase ? Audio2.purchase() : Audio2.click();
@@ -1859,13 +1891,14 @@ function buyCaseFlow(caseId, withKey = true) {
   if (!c) return;
   const needsKey = caseNeedsKey(c);
   const addKey = withKey && needsKey;
-  const disc = caseDiscount(c);
+  const disc = caseTotalDiscount(c);
   const base = casePriceNow(c);
-  const unit = base + (addKey ? c.keyPrice : 0);
+  const keyUnit = addKey ? shopUnitPrice(c.keyPrice) : 0;
+  const unit = base + keyUnit;
   const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: addKey ? 'Сколько кейсов с ключами?' : 'Сколько кейсов купить?',
-    info: `<b style="color:#fff">${c.nru}</b><br>кейс ${disc ? `<s class="case-old">${fmtMoney(c.price)}</s> <b class="case-now">${fmtMoney(base)}</b> <span class="case-sale-inline">−${disc}%</span>` : fmtMoney(base)}${addKey ? ` + ключ ${fmtMoney(c.keyPrice)}` : needsKey ? '' : ' · ключ не нужен'}`,
+    info: `<b style="color:#fff">${c.nru}</b><br>кейс ${disc ? `<s class="case-old">${fmtMoney(c.price)}</s> <b class="case-now">${fmtMoney(base)}</b> <span class="case-sale-inline">−${disc}%</span>` : fmtMoney(base)}${addKey ? ` + ключ ${fmtMoney(keyUnit)}` : needsKey ? '' : ' · ключ не нужен'}`,
     unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => buyCase(caseId, n, withKey),
@@ -1878,7 +1911,7 @@ function buyCase(caseId, count = 1, withKey = true) {
   const needsKey = caseNeedsKey(c);
   const addKey = withKey && needsKey;
   const caseUnit = casePriceNow(c);
-  const unit = caseUnit + (addKey ? c.keyPrice : 0);
+  const unit = caseUnit + (addKey ? shopUnitPrice(c.keyPrice) : 0);
   const total = unit * count;
   const pay = spendMoneyEx(total);
   if (!pay) return;
@@ -1923,8 +1956,10 @@ function showCaseContents(caseId) {
   document.querySelector('#cm-img').src = 'assets/img/' + c.img;
   document.querySelector('#cm-title').textContent = c.nru;
   const totalItems = c.pool.reduce((a, p) => a + p.items.length, 0);
+  const nyDiscC = caseDiscount(c);
+  const prDiscC = primeShopDiscount();
   document.querySelector('#cm-sub').textContent =
-    `${totalItems} скинов · ${c.date}${caseDiscount(c) ? ` · новогодняя скидка −${caseDiscount(c)}%` : ''}${have ? ` · в инвентаре: ${have}` : ''}${keys ? ` · ключей: ${keys}` : ''}${freeN ? ` · бесплатных: ${freeN}` : ''}${c.desc ? ' · ' + c.desc : ''}`;
+    `${totalItems} скинов · ${c.date}${nyDiscC ? ` · новогодняя скидка −${nyDiscC}%` : ''}${prDiscC ? ` · скидка статуса −${prDiscC}%` : ''}${have ? ` · в инвентаре: ${have}` : ''}${keys ? ` · ключей: ${keys}` : ''}${freeN ? ` · бесплатных: ${freeN}` : ''}${c.desc ? ' · ' + c.desc : ''}`;
   document.querySelector('#cm-odds').innerHTML = order.filter(r => groups[r]).map(r => {
     const rr = rarityOf(r);
     return `<span class="pill" style="color:${rr.color};border-color:${rr.color}44;background:${rr.color}10">${rr.ru} · ${groups[r].pct.toFixed(groups[r].pct < 1 ? 2 : 1)}%</span>`;
@@ -1956,7 +1991,8 @@ function showCaseContents(caseId) {
 
   const btn = document.querySelector('#cm-open');
   const needsKey = caseNeedsKey(c);
-  const priceFull = casePriceNow(c) + (needsKey ? c.keyPrice : 0);
+  const keyUnit = needsKey ? shopUnitPrice(c.keyPrice) : 0;
+  const priceFull = casePriceNow(c) + keyUnit;
   btn.textContent = openable > 0
     ? `Открыть · ${openable} шт.`
     : `Купить и открыть · ${fmt(priceFull)} ₽`;
@@ -2474,6 +2510,7 @@ function renderStickers() {
     </div>
 
     ${stkUI.tab === 'apply' ? renderStickerApply() : `
+      ${stkUI.tab === 'catalog' ? shopDiscountBanner() : ''}
       ${targetHtml}
       <div class="toolbar" style="margin-top:14px">
         <div class="search" style="max-width:360px">
@@ -2539,7 +2576,7 @@ function stkTile(e) {
     <div class="stk-nm">${stkNameRu(s)}</div>
     <div class="stk-meta">${STK_KIND_RU[s.tru] || s.tru}${s.tour ? ' · ' + s.tour : ''}</div>
     <div class="stk-foot">
-      <span class="stk-price">${fmt(s.p)} ₽</span>
+      <span class="stk-price">${own ? fmt(s.p) + ' ₽' : shopPriceHtml(s.p, false, true) + ' ₽'}</span>
       ${foot}
     </div>
   </div>`;
@@ -2668,10 +2705,10 @@ function showStickerDetail(s) {
       <button class="icon-btn" data-close="ov-sticker">${ISVG('cross')}</button>
     </div>
     <div class="stk-d-body">
-      <div class="stk-d-price">${fmtMoney(s.p)}</div>
+      <div class="stk-d-price">${shopPriceHtml(s.p, true)}</div>
       ${`<p class="muted" style="font-size:11.5px;line-height:1.6;margin-top:8px">${stkDescRu(s)}</p>`}
       <div class="stk-d-actions">
-        <button class="btn primary" id="stk-buy">${canApply ? 'Купить и наклеить' : 'Купить'} · ${fmtMoney(s.p)}</button>
+        <button class="btn primary" id="stk-buy">${canApply ? 'Купить и наклеить' : 'Купить'} · ${fmtMoney(shopUnitPrice(s.p))}</button>
         ${count ? `<button class="btn ghost" id="stk-sell">Продать · ${fmtMoney(Math.round(s.p * 0.75))}</button>` : ''}
       </div>
     </div>`;
@@ -2696,18 +2733,19 @@ function showStickerDetail(s) {
 /* покупка наклеек пачкой */
 function buyStickerFlow(s, canApply) {
   closeOverlay('ov-sticker');
-  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, s.p)));
+  const unit = shopUnitPrice(s.p);
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: 'Сколько наклеек купить?',
-    info: `<b style="color:#fff">${stkNameRu(s)}</b><br>${fmtMoney(s.p)} за штуку${canApply ? '<br><span style="color:#2fd16b">Одна сразу ляжет на скин</span>' : ''}`,
-    unit: s.p,
+    info: `<b style="color:#fff">${stkNameRu(s)}</b><br>${shopPriceHtml(s.p, true)} за штуку${canApply ? '<br><span style="color:#2fd16b">Одна сразу ляжет на скин</span>' : ''}`,
+    unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
-      const total = s.p * n;
+      const total = unit * n;
       const pay = spendMoneyEx(total);
       if (!pay) return;
       addSticker(s.id, n);
-      const bq = boundUnits(n, s.p, pay.boundUsed);
+      const bq = boundUnits(n, unit, pay.boundUsed);
       if (bq) boundAdd('stickers', s.id, bq);
       saveGame(); Audio2.click();
       incTask('buy', n);
@@ -2986,6 +3024,7 @@ function renderCapsules() {
   const uniq = new Set(all.flatMap(c => (c.pool || []).flatMap(g => g.items))).size;
 
   box.innerHTML = `
+    ${shopDiscountBanner()}
     <div class="toolbar">
       <div class="search" style="max-width:320px">
         <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
@@ -3018,7 +3057,7 @@ function renderCapsules() {
           <div class="cap-name">${c.n}</div>
           <div class="cap-sub">${containerCount(c)} ${plural(containerCount(c), 'предмет', 'предмета', 'предметов')}${c.date ? ' · ' + String(c.date).split('/')[0] : ''}</div>
           <div class="cap-foot">
-            <div class="case-price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg>${fmt(c.p)}</div>
+            <div class="case-price"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 8.4h4.8M9.6 11.2h4.8M12 8.4v7.2" stroke-linecap="round"/></svg>${shopPriceHtml(c.p, false, true)} ₽</div>
             <div class="cap-btns">
               <button class="btn ghost mini" data-cap-buy="${c.id}" title="Купить">
                 <svg viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6.2 5l1.5 8.4a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 5z" fill="currentColor"/></svg>
@@ -3066,18 +3105,19 @@ function renderCapsules() {
 function buyCapsuleFlow(id) {
   const c = containerById(id);
   if (!c) return;
-  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, c.p)));
+  const unit = shopUnitPrice(c.p);
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: 'Сколько купить?',
-    info: `<b style="color:#fff">${c.n}</b> · ${fmtMoney(c.p)} за штуку`,
-    unit: c.p,
+    info: `<b style="color:#fff">${c.n}</b> · ${shopPriceHtml(c.p, true)} за штуку`,
+    unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
-      const total = c.p * n;
+      const total = unit * n;
       const pay = spendMoneyEx(total);
       if (!pay) return;
       G.state.capsuleStock[id] = (G.state.capsuleStock[id] || 0) + n;
-      const bq = boundUnits(n, c.p, pay.boundUsed);
+      const bq = boundUnits(n, unit, pay.boundUsed);
       if (bq) boundAdd('capsules', id, bq);
       G.state.stats.capsulesBought = (G.state.stats.capsulesBought || 0) + n;
       saveGame(); Audio2.click();
@@ -3333,7 +3373,7 @@ function showCapsuleDetail(id) {
 
   document.querySelector('#pack-modal').innerHTML = `
     <div class="pm-head">
-      <div class="pm-case"><img src="assets/img/${c.img}" alt=""><div><h2>${c.n}</h2><p>${items.length} ${plural(items.length, 'предмет', 'предмета', 'предметов')} · ${fmtMoney(c.p)}${have ? ` · в инвентаре: ${have}` : ''}</p></div></div>
+      <div class="pm-case"><img src="assets/img/${c.img}" alt=""><div><h2>${c.n}</h2><p>${items.length} ${plural(items.length, 'предмет', 'предмета', 'предметов')} · ${shopPriceHtml(c.p, true)}${have ? ` · в инвентаре: ${have}` : ''}</p></div></div>
       <button class="icon-btn" data-close="ov-pack">${ISVG('cross')}</button>
     </div>
     <div class="pm-body">
@@ -3371,11 +3411,11 @@ function showCapsuleDetail(id) {
     <div class="pm-foot">
       <div class="pm-odds">
         <span class="pill">Предметов: ${items.length}</span>
-        <span class="pill" style="color:#ffb020;border-color:#ffb02044">Цена: ${fmtMoney(c.p)}</span>
+        <span class="pill" style="color:#ffb020;border-color:#ffb02044">Цена: ${shopPriceHtml(c.p, true)}</span>
       </div>
       <div class="pm-btns">
         <button class="btn ghost" data-close="ov-pack">Закрыть</button>
-        <button class="btn ghost" id="pack-buy">Купить${c.p ? ' · ' + fmt(c.p) : ''}</button>
+        <button class="btn ghost" id="pack-buy">Купить${c.p ? ' · ' + fmt(shopUnitPrice(c.p)) : ''}</button>
         <button class="btn primary" id="pack-open">${have ? `Открыть · ${have} шт.` : 'Купить'}</button>
       </div>
     </div>`;
@@ -3471,6 +3511,7 @@ function renderAgents() {
   const wornAgent = curAva && curAva.agent ? curAva.agent : '';
 
   box.innerHTML = `
+    ${shopDiscountBanner()}
     <div class="toolbar">
       <div class="search" style="max-width:320px">
         <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
@@ -3501,7 +3542,7 @@ function renderAgents() {
           <div class="agent-coll">${a.n.split(' | ')[1] || a.coll || ''}</div>
           <div class="agent-rar" style="color:${a.col}">${a.rar}</div>
           <div class="agent-foot">
-            <div class="case-price">${fmt(a.p)} ₽</div>
+            <div class="case-price">${shopPriceHtml(a.p, false, true)} ₽</div>
             ${have
               ? `<button class="btn ${worn ? 'ghost' : 'primary'} mini" data-ag-wear="${a.id}">${worn ? 'Надет' : 'Надеть'}</button>`
               : `<button class="btn primary mini" data-ag-buy="${a.id}">Купить</button>`}
@@ -3542,18 +3583,19 @@ function renderAgents() {
 function buyAgentFlow(id) {
   const a = G.agentMap.get(id);
   if (!a) return;
-  const afford = Math.max(1, Math.floor(G.state.money / a.p));
+  const unit = shopUnitPrice(a.p);
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: 'Сколько агентов купить?',
-    info: `<b style="color:#fff">${a.n}</b> · ${fmtMoney(a.p)} за штуку`,
-    unit: a.p,
+    info: `<b style="color:#fff">${a.n}</b> · ${shopPriceHtml(a.p, true)} за штуку`,
+    unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
-      const total = a.p * n;
+      const total = unit * n;
       const pay = spendMoneyEx(total);
       if (!pay) return;
       G.state.agentsOwned[id] = (G.state.agentsOwned[id] || 0) + n;
-      const bq = boundUnits(n, a.p, pay.boundUsed);
+      const bq = boundUnits(n, unit, pay.boundUsed);
       if (bq) boundAdd('agents', id, bq);
       saveGame(); Audio2.click();
       toast(`Куплено ×${n}`, `${a.n} · −${fmtMoney(total)}`, 'good');
@@ -3586,7 +3628,7 @@ function showAgentDetail(id) {
             ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
           </div>
           ${`<p class="muted" style="font-size:11.5px;line-height:1.65;margin-top:10px">${agentDescRu(a)}</p>`}
-          <div class="db-p" style="margin-top:14px">${fmtMoney(a.p)}</div>
+          <div class="db-p" style="margin-top:14px">${shopPriceHtml(a.p, true)}</div>
         </div>
       </div>
     </div>
@@ -3690,6 +3732,7 @@ function renderMusic() {
   const shown = list.slice(0, muUI.page * 60);
 
   box.innerHTML = `
+    ${shopDiscountBanner()}
     <div class="toolbar">
       <div class="search" style="max-width:320px">
         <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
@@ -3732,7 +3775,7 @@ function renderMusic() {
           <div class="music-name">${m.n.replace(/^StatTrak™ Music Kit \| /, '').replace(/^Music Kit \| /, '')}</div>
           <div class="music-sub">${primeKit ? (primeOk ? 'Музыкальный набор · Prime' : (needTier >= 2 ? 'Только для Prime Elite' : 'Только для Prime')) : m.ny ? (freeNow ? 'Новогодний набор · бесплатно в сезон' : 'Новогодний набор · музыка') : m.st ? 'StatTrak™ · музыка' : 'Музыкальный набор'}</div>
           <div class="agent-foot">
-            <div class="case-price">${primeKit ? (primeOk ? '<span class="prime-free">Включён в статус</span>' : (needTier >= 2 ? 'Prime Elite' : 'Prime')) : freeNow && !have ? '<span class="ny-free">Бесплатно</span>' : fmt(m.p) + ' ₽'}</div>
+            <div class="case-price">${primeKit ? (primeOk ? '<span class="prime-free">Включён в статус</span>' : (needTier >= 2 ? 'Prime Elite' : 'Prime')) : freeNow && !have ? '<span class="ny-free">Бесплатно</span>' : shopPriceHtml(m.p, false, true) + ' ₽'}</div>
             ${primeKit
               ? (primeOk
                   ? `<button class="btn primary mini" data-mu-play="${m.id}">${playing ? 'Стоп' : (isMobMusic() ? 'Фоном' : 'Слушать')}</button>`
@@ -3805,18 +3848,19 @@ function buyMusicFlow(id) {
     toast('Только по статусу', m.prime >= 2 ? 'Набор доступен с PRIME ELITE' : 'Набор доступен с PRIME', 'bad');
     return;
   }
-  const afford = Math.max(1, Math.floor(G.state.money / m.p));
+  const unit = shopUnitPrice(m.p);
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: 'Сколько наборов купить?',
-    info: `<b style="color:#fff">${m.n}</b> · ${fmtMoney(m.p)} за штуку`,
-    unit: m.p,
+    info: `<b style="color:#fff">${m.n}</b> · ${shopPriceHtml(m.p, true)} за штуку`,
+    unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
-      const total = m.p * n;
+      const total = unit * n;
       const pay = spendMoneyEx(total);
       if (!pay) return;
       G.state.musicOwned[id] = (G.state.musicOwned[id] || 0) + n;
-      const bq = boundUnits(n, m.p, pay.boundUsed);
+      const bq = boundUnits(n, unit, pay.boundUsed);
       if (bq) boundAdd('music', id, bq);
       saveGame(); Audio2.click();
       toast(`Куплено ×${n}`, `${m.n} · −${fmtMoney(total)}`, 'good');
@@ -3859,7 +3903,7 @@ function showMusicDetail(id) {
             ${freeNow ? `<span class="pill ny-pill">Бесплатно в Новый год</span>` : ''}
             ${have && !primeKit ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
           </div>
-          <div class="db-p" style="margin-top:14px">${primeKit ? (primeOk ? 'Включён в статус' : (needTier >= 2 ? 'Доступно с PRIME ELITE' : 'Доступно с PRIME')) : freeNow ? 'Бесплатно в новогодний сезон' : fmtMoney(m.p)}</div>
+          <div class="db-p" style="margin-top:14px">${primeKit ? (primeOk ? 'Включён в статус' : (needTier >= 2 ? 'Доступно с PRIME ELITE' : 'Доступно с PRIME')) : freeNow ? 'Бесплатно в новогодний сезон' : shopPriceHtml(m.p, true)}</div>
         </div>
       </div>
     </div>
@@ -4094,6 +4138,7 @@ function renderMisc() {
       </div>
     </div>
 
+    ${misUI.tab === 'own' ? '' : shopDiscountBanner()}
     <div class="toolbar" style="margin-top:12px">
       <div class="seg" id="mis-tabs">
         <button data-t="catalog" class="${misUI.tab === 'catalog' ? 'on' : ''}">Каталог</button>
@@ -4125,7 +4170,7 @@ function renderMisc() {
           <div class="mis-nm">${misShortName(it)}</div>
           <div class="mis-rar" style="color:${it.col}">${it.rar}</div>
           <div class="mis-foot">
-            <div class="mis-price">${fmt(it.p)} ₽</div>
+            <div class="mis-price">${misUI.tab === 'own' ? fmt(it.p) + ' ₽' : shopPriceHtml(it.p, false, true) + ' ₽'}</div>
             <button class="btn primary mini" data-mi-buy="${it.id}">Купить</button>
           </div>
         </div>`;
@@ -4177,18 +4222,19 @@ function misShortName(it) {
 function buyMiscFlow(id) {
   const it = G.miscMap.get(id);
   if (!it) return;
-  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, it.p)));
+  const unit = shopUnitPrice(it.p);
+  const afford = Math.max(1, Math.floor(G.state.money / Math.max(1, unit)));
   askQty({
     title: 'Сколько купить?',
-    info: `<b style="color:#fff">${it.n}</b> · ${fmtMoney(it.p)} за штуку`,
-    unit: it.p,
+    info: `<b style="color:#fff">${it.n}</b> · ${shopPriceHtml(it.p, true)} за штуку`,
+    unit,
     max: Math.min(999, Math.max(1, afford)),
     onBuy: n => {
-      const total = it.p * n;
+      const total = unit * n;
       const pay = spendMoneyEx(total);
       if (!pay) return;
       addMisc(id, n);
-      const bq = boundUnits(n, it.p, pay.boundUsed);
+      const bq = boundUnits(n, unit, pay.boundUsed);
       if (bq) boundAdd('misc', id, bq);
       G.state.stats.miscBought = (G.state.stats.miscBought || 0) + n;
       saveGame(); Audio2.click();
@@ -4223,7 +4269,7 @@ function showMiscDetail(id) {
             ${have ? `<span class="pill" style="color:var(--green);border-color:rgba(47,209,107,.4)">В коллекции: ${have}</span>` : ''}
           </div>
           <p class="muted" style="font-size:11.5px;line-height:1.65;margin-top:10px">${it.s}</p>
-          <div class="db-p" style="margin-top:14px">${fmtMoney(it.p)}</div>
+          <div class="db-p" style="margin-top:14px">${shopPriceHtml(it.p, true)}</div>
         </div>
       </div>
     </div>
@@ -5230,7 +5276,7 @@ function upValue(e) {
 const upSrcValue = () => upValue(upg.src);
 const upTgtValue = () => upValue(upg.tgt);
 /* шанс = отношение цен (без «пола»): дешёвый вход не может фармить дорогую цель */
-const upChance = (a, b) => clamp((a / Math.max(1, b)) * 100, 0, 92);
+const upChance = (a, b) => clamp((a / Math.max(1, b)) * 100 + primeUpgradeBonus(), 0, 92);
 const UP_MAX_MULT = 50;   // максимальная разница цен «цель / источник»
 /* апгрейд имеет смысл только вверх по цене и не дальше ×50 */
 const upReady = () => {
@@ -5496,6 +5542,7 @@ function renderUpgrade() {
           <span class="win"><i></i>${ready ? chance.toFixed(1) : '0'}%</span>
           <span class="lose"><i></i>${ready ? (100 - chance).toFixed(1) : '100'}%</span>
         </div>
+        ${primeUpgradeBonus() > 0 ? `<div class="upg-prime-bonus">${primeBadgeHtml(primeTier())} +${String(primeUpgradeBonus()).replace('.', ',')} п.п. к шансу</div>` : ''}
         <div class="uga-mults" id="up-mults">
           ${UP_MULTS.map(m => `<button class="uga-multbtn" data-upmult="${m}" ${upg.src ? '' : 'disabled'}>×${fmtMult(m)}</button>`).join('')}
         </div>
@@ -6656,6 +6703,8 @@ function applyWheelPrize(p, bound) {
    ========================================================= */
 const TASK_ALL_BONUS = 7500;
 const TASK_ALL_CASE = 'crate-4001';   // фиксированный топовый кейс (не зависит от сортировки по цене)
+function taskReward(t) { return Math.round((Number(t && t.reward) || 0) * primeTaskMult()); }
+function taskAllBonus() { return Math.round(TASK_ALL_BONUS * primeTaskMult()); }
 
 function renderTasks() {
   const box = document.querySelector('#p-tasks');
@@ -6664,25 +6713,29 @@ function renderTasks() {
   const allDone = done === tasks.length;
   const allClaimed = G.state.taskAllDay === todayKey();
   const allCase = G.cases.get(TASK_ALL_CASE) || G.caseList[G.caseList.length - 1];
+  const tMult = primeTaskMult();
+  const tBonusPct = Math.round((tMult - 1) * 100);
+  const allBonus = taskAllBonus();
 
   box.innerHTML = `
     <div class="tasks-grid">
       <div>
-        <div class="section-title"><h2>Ежедневные задания</h2><span class="hint">${done} / ${tasks.length} выполнено</span></div>
+        <div class="section-title"><h2>Ежедневные задания</h2><span class="hint">${done} / ${tasks.length} выполнено${tMult > 1 ? ` · <b class="prime-task-bonus">${primeBadgeHtml(primeTier())} +${tBonusPct}% к наградам</b>` : ''}</span></div>
         <div class="task-list">
         ${tasks.map(t => {
           const pct = clamp((t.prog / t.target) * 100, 0, 100);
           const complete = t.prog >= t.target;
-          return `<div class="task ${complete ? 'done' : ''} ${t.ny ? 'ny-task' : ''}">
+          const rw = taskReward(t);
+          return `<div class="task ${complete ? 'done' : ''} ${t.ny ? 'ny-task' : ''} ${t.prime ? 'prime-task' : ''}">
             <div class="task-icon">${ICO(t.icon)}</div>
             <div class="task-body">
-              <div class="task-name">${t.name}${t.ny ? ' <span class="ny-task-tag">Новый год</span>' : ''}</div>
+              <div class="task-name">${t.name}${t.ny ? ' <span class="ny-task-tag">Новый год</span>' : ''}${t.prime ? ` <span class="prime-task-tag">${t.prime >= 2 ? 'Prime Elite' : 'Prime'}</span>` : ''}</div>
               <div class="task-desc">${t.desc}</div>
               <div class="task-bar"><i style="width:${pct}%"></i></div>
               <div class="task-prog">${Math.min(t.prog, t.target)} / ${t.target}</div>
             </div>
             <div class="task-right">
-              <div class="task-rw">+${fmt(t.reward)}</div>
+              <div class="task-rw">+${fmt(rw)}${tMult > 1 ? `<span class="prime-task-mult">+${tBonusPct}%</span>` : ''}</div>
               <button class="btn ${complete && !t.claimed ? 'primary' : 'ghost'}" data-task="${t.id}" ${!complete || t.claimed ? 'disabled' : ''} style="padding:8px 14px;font-size:11.5px">
                 ${t.claimed ? 'Получено' : complete ? 'Забрать' : 'В процессе'}
               </button>
@@ -6695,7 +6748,7 @@ function renderTasks() {
         <div class="muted" style="font-size:10.5px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase">Награда за всё</div>
         <img src="assets/img/${allCase.img}" alt="">
         <h4>${allCase.nru}</h4>
-        <div class="sub">Выполни все задания и получи ${allCase.nru} и ${fmt(TASK_ALL_BONUS)} ₽</div>
+        <div class="sub">Выполни все задания и получи ${allCase.nru} и ${fmt(allBonus)} ₽${tMult > 1 ? ` <span class="prime-task-mult">+${tBonusPct}%</span>` : ''}</div>
         <div class="daily-bar"><i style="width:${(done / tasks.length) * 100}%"></i></div>
         <div class="daily-cnt">${done} / ${tasks.length}</div>
         <button class="btn ${allDone && !allClaimed ? 'primary' : 'ghost'} full" style="margin-top:14px" id="task-all" ${!allDone || allClaimed ? 'disabled' : ''}>${allClaimed ? 'Получено сегодня' : 'Забрать награду'}</button>
@@ -6707,14 +6760,15 @@ function renderTasks() {
     const t = tasks.find(x => x.id === b.dataset.task);
     if (!t || t.claimed || t.prog < t.target) return;
     t.claimed = true;
-    addMoney(t.reward);
+    const rw = taskReward(t);
+    addMoney(rw);
     addXP(15);
     G.state.stats.tasksDone = (G.state.stats.tasksDone || 0) + 1;
     if (t.ny) G.state.stats.nyTasks = (G.state.stats.nyTasks || 0) + 1;
     saveGame();
     renderTasks();
     updateNavBadges(); updateHeaderStats(); renderProfile();
-    toast('Награда получена', `+${fmtMoney(t.reward)}`, 'good');
+    toast('Награда получена', `+${fmtMoney(rw)}`, 'good');
     if (window.GameAch) window.GameAch.sync();
   });
 
@@ -6727,11 +6781,11 @@ function renderTasks() {
     const c = allCase;
     G.state.caseStock[c.id] = (G.state.caseStock[c.id] || 0) + 1;
     if (caseNeedsKey(c)) G.state.keyStock[c.id] = (G.state.keyStock[c.id] || 0) + 1;
-    addMoney(TASK_ALL_BONUS);
+    addMoney(allBonus);
     saveGame();
     renderTasks();
     updateNavBadges(); updateHeaderStats();
-    toast('Все задания выполнены!', `${c.nru} + ${fmt(TASK_ALL_BONUS)} ₽`, 'gold');
+    toast('Все задания выполнены!', `${c.nru} + ${fmt(allBonus)} ₽`, 'gold');
   };
 }
 
@@ -8953,9 +9007,20 @@ function renderProfilePage() {
   const tierName = tier >= 2 ? 'PRIME ELITE' : 'PRIME';
   const primePerks = [
     'Бейдж и золотая подсветка ника в профиле, рейтинге и топах',
-    'Эксклюзивная рамка аватара и 2 своих обоев профиля',
+    'Эксклюзивные рамки аватара и свои обои профиля (у Prime Elite — больше всего)',
     'Статусная медаль, личная строка-статус и музыкальный набор Prime',
-    tier >= 2 ? '+2 слота медалей (7 вместо 5), +10% XP, +2 бонусных спина колеса в неделю' : '+1 слот медалей (6 вместо 5), +5% XP, +1 бонусный спин колеса в неделю',
+    tier >= 2
+      ? '+2 слота медалей (7 вместо 5), +10% XP, +2 бонусных спина колеса в неделю'
+      : '+1 слот медалей (6 вместо 5), +5% XP, +1 бонусный спин колеса в неделю',
+    tier >= 2
+      ? 'Ежедневно +3 задания (11 вместо 8, не считая сезонных), +20% к наградам и бонусу за все задания'
+      : 'Ежедневно +1 задание (9 вместо 8, не считая сезонных), +10% к наградам и бонусу за все задания',
+    tier >= 2
+      ? 'Апгрейд: +1,5 п.п. к шансу успеха; ежедневный кейс: шанс редких кейсов ×2'
+      : 'Апгрейд: +0,5 п.п. к шансу успеха; ежедневный кейс: шанс редких кейсов ×1,5',
+    tier >= 2
+      ? 'Магазин: постоянная скидка 5% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное'
+      : 'Магазин: постоянная скидка 3% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное',
   ];
   const primeCard = tier
     ? `<div class="pf-prime-card on ${tier >= 2 ? 'elite' : ''}">
@@ -8977,7 +9042,7 @@ function renderProfilePage() {
         <div class="pf-prime-head">
           <div>
             <div class="pf-prime-title">Prime / Prime Elite ${primeBadgeHtml(1)}${primeBadgeHtml(2)}</div>
-            <div class="pf-prime-sub">Разовая покупка навсегда · статус и косметика, без влияния на шансы, скидки и место в рейтинге</div>
+            <div class="pf-prime-sub">Разовая покупка навсегда · статус, косметика и бонусы: задания, апгрейд, ежедневный кейс и скидка в магазине. Рейтинг считается по общим правилам</div>
           </div>
           <div class="pf-prime-buyrow">
             <button class="btn primary small" data-buy-prime="1" ${s.money < PRIME_PRICE[1] ? 'disabled' : ''}>PRIME · ${fmtMoney(PRIME_PRICE[1])}</button>
@@ -8985,7 +9050,7 @@ function renderProfilePage() {
           </div>
         </div>
         <ul class="pf-prime-benefits">${primePerks.map(x => `<li>${x}</li>`).join('')}
-          <li>Prime Elite: анимированный бейдж, отдельная рамка, 2 своих обоев + доступ к обоям Prime, медаль «Prime Elite», 7 слотов медалей, +10% XP, +2 бонусных спина в неделю</li>
+          <li>Prime Elite: анимированный бейдж, 2 рамки Prime Elite и 3 своих обоев + доступ ко всей косметике Prime, медаль «Prime Elite», 7 слотов медалей, +10% XP, +2 бонусных спина в неделю, +3 задания, +20% к наградам, +1,5 п.п. к апгрейду, шанс редких кейсов ×2 и скидка 5% в магазине</li>
         </ul>
       </div>`;
 
@@ -9137,7 +9202,7 @@ function renderProfilePage() {
     const q = t === 2 && cur >= 1
       ? `Доплатить ${fmtMoney(cost)} и получить статус PRIME ELITE?\n\nВсего за статус: ${fmtMoney(PRIME_PRICE[2])}.`
       : `Получить статус ${t === 2 ? 'PRIME ELITE' : 'PRIME'} за ${fmtMoney(cost)}?\n\nПокупка разовая и навсегда.`;
-    if (!confirm(`${q}\n\nЭто статус и косметика: без скидок, бонусных денег/кейсов и влияния на шансы и рейтинг.\nПродолжить?`)) return;
+    if (!confirm(`${q}\n\nЭто статус, косметика и бонусы: больше заданий и выше награды, бонус к апгрейду, выше шанс редких кейсов в ежедневном подарке и скидка в магазине. Рейтинг считается по общим правилам.\nПродолжить?`)) return;
     if (A.buyPrime(t)) { updateHeaderStats(); updateNavBadges(); renderProfile(); renderProfilePage(); }
   });
   const stIn = box.querySelector('#pf-status');
@@ -9418,7 +9483,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7.4 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.4${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.5 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.5${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -13477,9 +13542,18 @@ const DAILY_CASES_NY = [
   ['crate-4818', 8],    // Сны и кошмары
 ];
 function dailyCaseList() { return isNY() ? DAILY_CASES_NY : DAILY_CASES; }
+/* веса ежедневного кейса: статус Prime / Prime Elite повышает шанс редких кейсов
+   (всё, что легче самого частого кейса): ×1,5 Prime, ×2 Prime Elite.
+   Для игроков без статуса веса не меняются. */
+function dailyCaseWeights() {
+  const list = dailyCaseList();
+  const mult = primeDailyRareMult();
+  const maxW = list.reduce((a, x) => Math.max(a, x[1]), 0);
+  return list.map(([id, w]) => [id, (mult > 1 && w < maxW) ? w * mult : w]);
+}
 
 function dailyCaseRoll() {
-  const list = dailyCaseList();
+  const list = dailyCaseWeights();
   const total = list.reduce((a, x) => a + x[1], 0);
   let r = Math.random() * total;
   for (const [id, w] of list) {
@@ -13508,7 +13582,7 @@ function claimDailyCase() {
 
 const DAILY_ODDS = { 'crate-4904': '70%', 'crate-4698': '22%', 'crate-4818': '8%', 'crate-ny2027': '10%' };
 function dailyCaseOdds(id) {
-  const list = dailyCaseList();
+  const list = dailyCaseWeights();
   const total = list.reduce((a, x) => a + x[1], 0) || 1;
   const it = list.find(x => x[0] === id);
   return it ? Math.round(it[1] / total * 100) + '%' : (DAILY_ODDS[id] || '');
@@ -13528,6 +13602,7 @@ function showDailyCase(c) {
     <div class="daily-img"><img src="assets/img/${c.img}" alt=""></div>
     <h3 class="daily-name">${c.nru}</h3>
     <p class="daily-sub">${ny ? 'Зимний сюрприз под ёлкой: ' : 'Сегодня тебе выпал '}${dailyCaseOdds(c.id)} шанс на этот кейс. Ключ не нужен — открывай сразу.</p>
+    ${primeDailyRareMult() > 1 ? `<div class="daily-prime-note">${primeBadgeHtml(primeTier())} Бонус статуса: шанс редких кейсов ×${String(primeDailyRareMult()).replace('.', ',')}</div>` : ''}
     <div class="daily-meta">
       <div><span>Дней подряд</span><b>${streak}</b></div>
       <div><span>Кейсов на складе</span><b>${G.state.caseStock[c.id] || 1}</b></div>
