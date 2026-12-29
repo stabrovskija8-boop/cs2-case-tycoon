@@ -67,6 +67,7 @@ const RU_WEAPON = {
   'USP-S': 'USP-S',
   'Ursus Knife': 'Нож «Урсус»',
   'XM1014': 'XM1014',
+  'Zeus x27': 'Zeus x27',
 };
 
 const RU_FINISH = {
@@ -984,6 +985,11 @@ const RU_FINISH = {
   "Lichen Dashed": "Лишайниковый пунктир",
   "Swamp DDPAT": "Болотный DDPAT",
   "Electric Blue": "Электрик",
+  "Earth Mandala": "Мандала земли",
+  "Tosai": "Тосай",
+  "Charged Up": "Заряженный",
+  "Olympus": "Олимп",
+  "Dragon Snore": "Драконий храп",
   "Bamboo Forest": "Бамбуковый лес",
   "Hades": "Аид",
   "Orange Murano": "Оранжевый мурань",
