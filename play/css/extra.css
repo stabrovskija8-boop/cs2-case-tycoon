@@ -2297,6 +2297,8 @@ body.is-browser .tb-logo{font-style:normal}
 
 .dev-ctl{border-top:1px solid var(--line);padding:11px;background:linear-gradient(180deg,rgba(94,161,255,.045),#0a0e14 120px)}
 .dev-ctl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.dev-ctl-prime{border-color:rgba(255,209,92,.32);background:radial-gradient(110% 100% at 0% 0%,rgba(255,209,92,.09),transparent 60%),#0d121a}
+.dev-player-main b .prime-badge{font-size:8px;padding:1px 5px;letter-spacing:.6px;margin-left:4px}
 .dev-ctl-box{
   background:#0d121a;border:1px solid #1c2534;border-radius:10px;padding:10px;
   display:flex;flex-direction:column;gap:8px;min-width:0;
