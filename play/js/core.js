@@ -587,9 +587,19 @@ function mergeSave(s, defaults) {
      (только за сегодня; вчерашние и так сбросятся refreshDailyTasks) */
   if (out.tasksDay === todayKey()) {
     const have = new Set(out.tasks.map(t => t && t.id));
-    for (const d of defaultTasks()) {
-      if (!have.has(d.id)) out.tasks.push(Object.assign({}, d, { prog: 0, claimed: false }));
-    }
+    const addDef = d => {
+      if (have.has(d.id)) return;
+      out.tasks.push(Object.assign({}, d, { prog: 0, claimed: false }));
+      have.add(d.id);
+    };
+    for (const d of defaultTasks()) addDef(d);
+    /* задания статуса Prime / Prime Elite: доливаем по текущему уровню и убираем лишние */
+    const pdefs = primeTaskDefs();
+    out.tasks = out.tasks.filter(t => {
+      const d = t && pdefs.find(x => x.id === t.id);
+      return !d || out.prime.tier >= d.prime;
+    });
+    for (const d of pdefs) if (out.prime.tier >= d.prime) addDef(d);
   }
   if (typeof out.taskAllDay !== 'string') out.taskAllDay = '';
   /* накопительный счётчик выполненных заданий: старые сейвы не должны терять прогресс пасса */
@@ -637,7 +647,9 @@ function xpNeed(level) { return Math.round(100 * Math.pow(level, 1.45)); }
 
 /* ---------- Prime / Prime Elite ----------
    Разовая покупка навсегда: 3 000 000 ₽ (Prime) и 10 000 000 ₽ (Prime Elite).
-   Даёт только статус, косметику и мягкие бонусы (+XP, бонусные спины колеса). */
+   Даёт статус, косметику и бонусы: +XP, спины колеса, больше ежедневных заданий
+   и выше награды, бонус к апгрейду, выше шансы редких кейсов в ежедневном
+   подарке и скидку в магазине. */
 const PRIME_PRICE = { 1: 3000000, 2: 10000000 };
 function primeTier() {
   const t = G.state && G.state.prime ? Number(G.state.prime.tier) || 0 : 0;
@@ -646,6 +658,31 @@ function primeTier() {
 function primeXpMult() {
   const t = primeTier();
   return t === 2 ? 1.10 : t === 1 ? 1.05 : 1;
+}
+/* сколько дополнительных ежедневных заданий даёт статус: +1 Prime, +3 Prime Elite */
+function primeTaskCount() {
+  const t = primeTier();
+  return t === 2 ? 3 : t === 1 ? 1 : 0;
+}
+/* множитель награды за ежедневные задания: +10% Prime, +20% Prime Elite */
+function primeTaskMult() {
+  const t = primeTier();
+  return t === 2 ? 1.20 : t === 1 ? 1.10 : 1;
+}
+/* бонус к шансу апгрейда в процентных пунктах: +0.5 Prime, +1.5 Prime Elite */
+function primeUpgradeBonus() {
+  const t = primeTier();
+  return t === 2 ? 1.5 : t === 1 ? 0.5 : 0;
+}
+/* скидка в магазине: 3% Prime, 5% Prime Elite (всегда, суммируется с сезонной на кейсы) */
+function primeShopDiscount() {
+  const t = primeTier();
+  return t === 2 ? 5 : t === 1 ? 3 : 0;
+}
+/* множитель веса редких кейсов в ежедневном подарке: ×1.5 Prime, ×2 Prime Elite */
+function primeDailyRareMult() {
+  const t = primeTier();
+  return t === 2 ? 2 : t === 1 ? 1.5 : 1;
 }
 function weekKey() {
   const d = new Date();
@@ -1670,6 +1707,39 @@ function nyTaskDefs() {
     { id: 'ny-case', type: 'nycase', ny: true, name: 'Новогодний охотник', desc: 'Открой 3 кейса в новогодний сезон', target: 3, prog: 0, reward: 3000, claimed: false, icon: '🎄' },
   ];
 }
+/* ---------- задания статуса Prime / Prime Elite ----------
+   Prime получает 1 дополнительное задание, Prime Elite — все 3.
+   Награда за обычные задания считается с множителем primeTaskMult(). */
+function primeTaskDefs() {
+  return [
+    { id: 'p-open10', type: 'open', prime: 1, name: 'Открыть 10 кейсов', desc: 'Prime-задание: откройте любые кейсы', target: 10, prog: 0, reward: 1600, claimed: false, icon: '📦' },
+    { id: 'p-sellsum2', type: 'sellsum', prime: 2, name: 'Продать скинов на 15 000 ₽', desc: 'Prime Elite-задание: продажи на рынке или через «Продать всё»', target: 15000, prog: 0, reward: 2400, claimed: false, icon: '💰' },
+    { id: 'p-rare2', type: 'rare', prime: 2, name: 'Получить 2 редких скина', desc: 'Prime Elite-задание: скины Тайного качества или лучше', target: 2, prog: 0, reward: 3600, claimed: false, icon: '⭐' },
+  ];
+}
+/* добавляет/убирает задания статуса в текущий список (по уровню Prime) */
+function ensurePrimeTasks(silent) {
+  const s = G.state;
+  if (!s) return false;
+  if (!Array.isArray(s.tasks)) s.tasks = defaultTasks();
+  const tier = primeTier();
+  let changed = false;
+  for (const d of primeTaskDefs()) {
+    const has = s.tasks.some(t => t && t.id === d.id);
+    if (tier >= d.prime) {
+      if (!has) { s.tasks.push(Object.assign({}, d, { prog: 0, claimed: false })); changed = true; }
+    } else if (has) {
+      s.tasks = s.tasks.filter(t => !(t && t.id === d.id));
+      changed = true;
+    }
+  }
+  if (changed) {
+    if (!silent) saveGame();
+    try { updateNavBadges(); } catch (e) {}
+  }
+  return changed;
+}
+
 /* добавляет новогодние задания в сезон и убирает их вне сезона */
 function ensureNYTasks(silent) {
   const s = G.state;
@@ -1699,6 +1769,7 @@ function refreshDailyTasks(silent) {
   const today = todayKey();
   if (s.tasksDay === today) return false;
   s.tasks = defaultTasks();
+  for (const d of primeTaskDefs()) if (primeTier() >= d.prime) s.tasks.push(Object.assign({}, d));
   if (coreNY()) {
     for (const d of nyTaskDefs()) s.tasks.push(Object.assign({}, d));
   }
@@ -1732,6 +1803,7 @@ async function initCore() {
   // новый день — новые задания
   try { refreshDailyTasks(false); } catch (e) {}
   try { ensureNYTasks(true); } catch (e) {}
+  try { ensurePrimeTasks(true); } catch (e) {}
 }
 
 window.GameCore = {
@@ -1742,9 +1814,9 @@ window.GameCore = {
   appliedStickers, appliedValue,
   MISC_TABS, miscList, miscEntries, miscInvCount, miscInvValue, addMisc, removeMisc, removeMiscEx, freeMiscCount,
   addXP, xpNeed, addMoney, refundMoney, setMoney, spendMoney, spendMoneyEx, toast, saveGame, incTask,
-  PRIME_PRICE, primeTier, primeXpMult, weekKey,
+  PRIME_PRICE, primeTier, primeXpMult, primeTaskCount, primeTaskMult, primeUpgradeBonus, primeShopDiscount, primeDailyRareMult, weekKey,
   BOUND_FIELDS, BOUND_TOTAL, emptyBound, normalizeBound, boundCount, boundAdd, boundTake, freeCount,
   takeStock, addStock, isBoundMoney, setBoundMoney, boundTotal,
-  mergeSave, newState, todayKey, defaultTasks, refreshDailyTasks, ensureNYTasks, nyTaskDefs, hardReset,
+  mergeSave, newState, todayKey, defaultTasks, refreshDailyTasks, ensureNYTasks, nyTaskDefs, primeTaskDefs, ensurePrimeTasks, hardReset,
   Audio2, MusicPlayer, Ambient, initCore, renderProfile: () => {}, updateNavBadges: () => {}, updateHeaderStats: () => {},
 };

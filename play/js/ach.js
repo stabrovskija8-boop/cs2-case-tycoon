@@ -292,6 +292,14 @@ WALL_DEFS.push({
   id: 'w-prime-elite-2', name: 'Аметист Elite', price: 0, img: '', prime: 2,
   css: 'radial-gradient(100% 90% at 80% 0%,rgba(170,90,255,.40),transparent 60%),radial-gradient(100% 90% at 15% 100%,rgba(255,170,40,.24),transparent 55%),linear-gradient(160deg,#150a26,#08060f 65%,#04030a)',
 });
+WALL_DEFS.push({
+  id: 'w-prime-3', name: 'Изумруд Prime', price: 0, img: '', prime: 1,
+  css: 'radial-gradient(100% 90% at 20% 0%,rgba(60,220,150,.36),transparent 60%),radial-gradient(100% 100% at 90% 100%,rgba(255,200,70,.26),transparent 55%),linear-gradient(160deg,#07201a,#06110f 65%,#030807)',
+});
+WALL_DEFS.push({
+  id: 'w-prime-elite-3', name: 'Пламя Elite', price: 0, img: '', prime: 2,
+  css: 'radial-gradient(100% 90% at 85% 0%,rgba(255,110,50,.40),transparent 60%),radial-gradient(100% 100% at 15% 100%,rgba(215,60,140,.34),transparent 58%),linear-gradient(160deg,#260a0a,#12060a 65%,#070305)',
+});
 
 /* готовое значение background для элемента */
 function wallCss(w) {
@@ -311,7 +319,9 @@ const FRAME_DEFS = [
   { id: 'f-plasma', name: 'Плазма', price: 8000000, css: '0 0 0 2px #9b6bff,0 0 24px rgba(155,107,255,.7)' },
   { id: 'f-ny-frost', name: 'Снежная', price: 0, ny: true, css: '0 0 0 2px #8ecbff,0 0 22px rgba(142,203,255,.75),0 0 44px rgba(110,180,255,.35)' },
   { id: 'f-prime', name: 'Prime', price: 0, prime: 1, css: '0 0 0 2px #ffd15c,0 0 22px rgba(255,196,64,.72),0 0 44px rgba(94,214,255,.38)' },
+  { id: 'f-prime-cyan', name: 'Лазурь Prime', price: 0, prime: 1, css: '0 0 0 2px #5ad8ff,0 0 22px rgba(90,216,255,.72),0 0 44px rgba(255,207,77,.42)' },
   { id: 'f-prime-elite', name: 'Prime Elite', price: 0, prime: 2, css: '0 0 0 2px #c084fc,0 0 22px rgba(192,132,252,.78),0 0 46px rgba(255,72,112,.48)' },
+  { id: 'f-prime-elite-gold', name: 'Корона Elite', price: 0, prime: 2, css: '0 0 0 2px #ffd15c,0 0 22px rgba(255,190,60,.8),0 0 46px rgba(192,132,252,.55)' },
 ];
 
 /* ---------- аватары ---------- */
@@ -761,6 +771,8 @@ const Ach = (() => {
     const first = cur === 0;
     s.prime = { tier, since: first ? Date.now() : ((s.prime && s.prime.since) || Date.now()) };
     if (s.primeOffer && typeof s.primeOffer === 'object') s.primeOffer.never = true;
+    /* статус добавляет ежедневные задания Prime / Prime Elite */
+    try { ensurePrimeTasks(true); } catch (e) {}
     if (!s.medals || typeof s.medals !== 'object') s.medals = {};
     if (tier >= 1) s.medals['m-prime'] = 1;
     if (tier >= 2) s.medals['m-prime-elite'] = 1;

@@ -3621,3 +3621,25 @@ body.ny #p-wheel .wp-coins .ic-svg{width:34px;height:34px}
 .prime-modal-foot .btn{padding:8px 14px;font-size:12px;font-weight:900;border-radius:9px}
 .prime-never-btn{background:none;border:none;padding:6px 2px;font:inherit;font-size:11px;font-weight:700;color:var(--muted2);text-decoration:underline;cursor:pointer;transition:color .15s}
 .prime-never-btn:hover{color:#fff}
+
+/* ---------- Prime: бонусы заданий, апгрейда, ежедневного кейса и скидка в магазине (v3.7.5) ---------- */
+.prime-sale-tag{display:inline-block;background:rgba(90,216,255,.14);border:1px solid rgba(90,216,255,.42);color:#8ce4ff;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:5px;vertical-align:middle;white-space:nowrap}
+.prime-task-bonus{display:inline-flex;align-items:center;gap:4px;color:#ffd166;font-weight:900}
+.prime-task-bonus .prime-badge{transform:scale(.82);transform-origin:left center}
+.prime-task-tag{display:inline-block;background:linear-gradient(135deg,rgba(255,209,92,.18),rgba(90,216,255,.14));border:1px solid rgba(255,209,92,.45);color:#ffd166;font-size:9px;font-weight:900;letter-spacing:.4px;padding:1px 6px;border-radius:5px;vertical-align:middle;margin-left:4px}
+.task.prime-task{border-color:rgba(255,209,92,.28)}
+.task.prime-task .task-icon{box-shadow:inset 0 0 0 1px rgba(255,209,92,.25)}
+.prime-task-mult{display:inline-block;margin-left:4px;padding:1px 5px;border-radius:5px;background:rgba(255,209,92,.16);border:1px solid rgba(255,209,92,.4);color:#ffd166;font-size:9.5px;font-weight:900;vertical-align:middle}
+.upg-prime-bonus{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:6px;font-size:10.5px;font-weight:900;color:#ffd166}
+.upg-prime-bonus .prime-badge{transform:scale(.82);transform-origin:center}
+.daily-prime-note{display:flex;align-items:center;justify-content:center;gap:6px;margin:8px auto 0;max-width:420px;padding:7px 12px;border-radius:10px;background:rgba(255,209,92,.1);border:1px solid rgba(255,209,92,.35);color:#ffe0a0;font-size:11px;font-weight:800;line-height:1.35}
+.daily-prime-note .prime-badge{transform:scale(.82);transform-origin:center}
+.shop-prime-sale{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:linear-gradient(100deg,rgba(255,209,92,.12),rgba(90,216,255,.08));border:1px solid rgba(255,209,92,.34);color:#ffe1a3;font-size:11.5px;font-weight:800;line-height:1.4}
+.shop-prime-sale .prime-badge{transform:scale(.86);transform-origin:left center}
+.case-price .prime-sale-tag,.agent-foot .prime-sale-tag,.stk-price .prime-sale-tag,.mis-price .prime-sale-tag{font-size:8.5px;padding:0 4px}
+.case-price:has(.prime-sale-tag),.agent-foot .case-price:has(.prime-sale-tag){flex-wrap:wrap;gap:3px}
+.stk-foot{flex-wrap:wrap}
+@media (max-width:640px){
+  .shop-prime-sale{font-size:10.5px;padding:8px 10px}
+  .prime-task-mult{margin-left:0}
+}
