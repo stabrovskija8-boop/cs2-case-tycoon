@@ -1058,6 +1058,8 @@ window.GameOnline = (() => {
     lsSet(K_APPLIED, JSON.stringify(a));
   }
 
+  const CMD_OPS = ['money', 'item', 'chances', 'block', 'access', 'id', 'profile', 'level', 'stats', 'cosmetics', 'bound', 'trade', 'reset', 'notify', 'settings'];
+
   function parseCmdEvents(events, allowedPubs) {
     const out = new Map();
     for (const ev of events || []) {
@@ -1074,7 +1076,7 @@ window.GameOnline = (() => {
       const op = String(data.op || '');
       if (!CMD_RE.test(id) || d !== D_CMD + id) continue;
       if (!ID_RE.test(to)) continue;
-      if (op !== 'money' && op !== 'item' && op !== 'chances' && op !== 'block' && op !== 'access' && op !== 'id') continue;
+      if (!CMD_OPS.includes(op)) continue;
       const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
       const prev = out.get(id);
       if (!prev || at >= prev.at) out.set(id, { id, to, op, at, data, ev });
@@ -1085,7 +1087,7 @@ window.GameOnline = (() => {
   function readCmdsCache() {
     try {
       const c = JSON.parse(lsGet(K_CMDS, 'null'));
-      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && (x.op === 'money' || x.op === 'item' || x.op === 'chances' || x.op === 'block' || x.op === 'access' || x.op === 'id'));
+      if (c && Array.isArray(c.commands)) return c.commands.filter(x => x && CMD_RE.test(String(x.id || '')) && ID_RE.test(String(x.to || '')) && CMD_OPS.includes(x.op));
     } catch (e) {}
     return [];
   }
@@ -1181,6 +1183,78 @@ window.GameOnline = (() => {
       if (!ID_RE.test(newId)) return { ok: false, error: 'Новый ID — 6 цифр' };
       if (newId === toId) return { ok: false, error: 'Новый ID совпадает с текущим' };
       body.newId = newId;
+    } else if (op === 'profile') {
+      const clean = (v, n) => String(v == null ? '' : v).replace(/[<>&"']/g, '').trim().slice(0, n);
+      let any = false;
+      if (payload.name != null) { const v = clean(payload.name, 18); if (!v) return { ok: false, error: 'Имя не может быть пустым' }; body.name = v; any = true; }
+      if (payload.title != null) { body.title = clean(payload.title, 30); any = true; }
+      if (payload.av != null) { body.av = clean(payload.av, 60); any = true; }
+      if (payload.frame != null) { body.frame = clean(payload.frame, 30); any = true; }
+      if (payload.wall != null) { body.wall = clean(payload.wall, 40); any = true; }
+      if (Array.isArray(payload.medals)) {
+        body.medals = payload.medals.slice(0, 5).map(x => clean(x, 40)).filter(Boolean);
+        any = true;
+      }
+      if (!any) return { ok: false, error: 'Нет полей профиля' };
+    } else if (op === 'level') {
+      if (payload.level != null) {
+        const lv = Math.round(Number(payload.level));
+        if (!isFinite(lv) || lv < 1 || lv > 999) return { ok: false, error: 'Уровень 1–999' };
+        body.level = lv;
+      }
+      if (payload.xp != null) {
+        const xp = Math.round(Number(payload.xp));
+        if (!isFinite(xp) || xp < 0 || xp > 1e12) return { ok: false, error: 'Неверный XP' };
+        body.xp = xp;
+      }
+      if (body.level == null && body.xp == null) return { ok: false, error: 'Укажи уровень или XP' };
+    } else if (op === 'stats') {
+      const OK = ['opened', 'earned', 'spent', 'upgrades', 'contracts', 'upWins', 'upLosses', 'bought', 'sold', 'casesBought', 'capsulesOpened', 'keysBought', 'stickersApplied', 'miscBought', 'tasksDone', 'bestDropValue', 'bestUpValue', 'bestSell', 'bursts', 'knives', 'gloves', 'stattrak', 'phases', 'nyAdvent', 'nyRewards'];
+      const fields = {};
+      if (payload.fields && typeof payload.fields === 'object') {
+        for (const k of OK) {
+          if (payload.fields[k] == null) continue;
+          const v = Math.round(Number(payload.fields[k]));
+          if (!isFinite(v) || v < 0 || v > 1e12) continue;
+          fields[k] = v;
+        }
+      }
+      if (!Object.keys(fields).length) return { ok: false, error: 'Нет допустимых статов' };
+      body.fields = fields;
+    } else if (op === 'cosmetics') {
+      const kind = String(payload.kind || 'all');
+      if (!['all', 'medals', 'achievements', 'walls', 'frames'].includes(kind)) return { ok: false, error: 'Неверный вид косметики' };
+      body.kind = kind;
+      body.revoke = !!payload.revoke;
+    } else if (op === 'bound') {
+      const action = String(payload.action || '');
+      if (!['clear', 'money', 'all'].includes(action)) return { ok: false, error: 'Неверное действие ограничений' };
+      body.action = action;
+    } else if (op === 'trade') {
+      let any = false;
+      if (typeof payload.banned === 'boolean') { body.banned = payload.banned; any = true; }
+      if (payload.reason != null) { body.reason = String(payload.reason).replace(/[<>]/g, '').slice(0, 120); any = true; }
+      if (payload.clearHistory === true) { body.clearHistory = true; any = true; }
+      if (!any) return { ok: false, error: 'Нет параметров трейдов' };
+    } else if (op === 'reset') {
+      const what = String(payload.what || '');
+      if (!['inventory', 'stocks', 'orders', 'market', 'cosmetics', 'all'].includes(what)) return { ok: false, error: 'Неверный раздел сброса' };
+      body.what = what;
+    } else if (op === 'notify') {
+      const title = String(payload.title || '').replace(/[<>]/g, '').trim().slice(0, 100);
+      const sub = String(payload.sub || '').replace(/[<>]/g, '').trim().slice(0, 200);
+      if (!title) return { ok: false, error: 'Укажи заголовок' };
+      body.title = title; body.sub = sub;
+    } else if (op === 'settings') {
+      const s = {};
+      for (const k of ['sound', 'music', 'animations', 'instantOpen', 'confirmBuy', 'compact', 'ruNames', 'realMusic', 'ambient']) {
+        if (typeof payload[k] === 'boolean') s[k] = payload[k];
+      }
+      for (const k of ['soundVol', 'musicVol', 'ambientVol']) {
+        if (payload[k] != null && isFinite(Number(payload[k]))) s[k] = Math.max(0, Math.min(100, Math.round(Number(payload[k]))));
+      }
+      if (!Object.keys(s).length) return { ok: false, error: 'Нет настроек' };
+      body.settings = s;
     } else {
       return { ok: false, error: 'Неизвестная команда' };
     }
@@ -1509,6 +1583,157 @@ window.GameOnline = (() => {
     return { ok: true, code, at: now, promo: r.promo, uses: uses + 1 };
   }
 
+  /* ---------- трейды скинов между игроками (kind 30083) ----------
+     Событие подписывается ключом игрока; привязка ID ↔ ключ проверяется по
+     подписанному снапшоту игрока (kind 30078, d=cs2tycoon-lb-v2): в снапшоте
+     id игрока и pub = автор события. Стадии: offer (A → B), accept (B → A
+     со встречными предметами), confirm (A подтверждает сделку), cancel. */
+  const KIND_TRADE = 30083;
+  const D_TRADE = 'cs2tycoon-trade-v1:';
+  const T_TRADE = 'cs2tycoon-trade';
+
+  function normTradeRow(row) {
+    if (!Array.isArray(row) || row.length < 7) return null;
+    const id = String(row[0] || '');
+    if (!/^[a-z0-9_-]{3,40}$/i.test(id)) return null;
+    if (G && G.items && !G.items.get(id)) return null;
+    const wear = String(row[1] || '').toUpperCase();
+    if (!/^(FN|MW|FT|WW|BS)$/.test(wear)) return null;
+    const st = row[2] ? 1 : 0;
+    const ph = row[3];
+    const phase = ph == null || ph === '-' || ph === '' ? null : String(ph).slice(0, 24);
+    const patN = row[4] == null || row[4] === '-' || row[4] === '' ? null : Number(row[4]);
+    const pat = patN != null && isFinite(patN) ? Math.max(0, Math.min(999, Math.round(patN))) : null;
+    const fltN = row[5] == null || row[5] === '-' || row[5] === '' ? null : Number(row[5]);
+    const flt = fltN != null && isFinite(fltN) ? Math.max(0, Math.min(1, fltN)) : null;
+    const count = Math.max(1, Math.min(99, Math.round(Number(row[6]) || 1)));
+    return [id, wear, st, phase, pat, flt, count];
+  }
+  function normTradeRows(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    let total = 0;
+    for (const r of raw) {
+      const row = normTradeRow(r);
+      if (!row) continue;
+      total += row[6];
+      if (total > 100) return null;
+      out.push(row);
+      if (out.length >= 40) break;
+    }
+    return out;
+  }
+  function genTradeOfferId() {
+    return 'tr' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  async function publishTradeEvent(stage, offerId, body) {
+    if (!hasNostr()) return { ok: false, error: 'Нет модуля Nostr' };
+    if (!['offer', 'accept', 'confirm', 'cancel'].includes(stage)) return { ok: false, error: 'Неизвестная стадия сделки' };
+    offerId = String(offerId || '');
+    if (!/^[a-z0-9]{8,40}$/.test(offerId)) return { ok: false, error: 'Неверный ID сделки' };
+    const sk = getSecret();
+    if (!sk) return { ok: false, error: 'Нет ключа игрока' };
+    const pub = getPub();
+    const now = Date.now();
+    const content = Object.assign({}, body || {}, { v: 1, t: 'trade', stage, offerId, fromPub: pub, at: now });
+    let d = D_TRADE + stage + ':' + offerId;
+    if (stage === 'cancel') d += ':' + String(content.fromId || '');
+    let ev;
+    try {
+      ev = window.NostrTools.finalizeEvent({
+        kind: KIND_TRADE,
+        created_at: Math.floor(now / 1000),
+        tags: [['d', d], ['t', T_TRADE]],
+        content: JSON.stringify(content),
+      }, sk);
+    } catch (e) { return { ok: false, error: 'Не удалось подписать: ' + (e && e.message || e) }; }
+    const r = await publishEvent(ev);
+    if (!r.ok) return { ok: false, error: 'Не удалось отправить в релеи. Проверь интернет и попробуй ещё раз.' };
+    return { ok: true, at: now, eventId: ev.id };
+  }
+
+  function parseTradePack(events) {
+    const ids = new Map();
+    const snaps = new Map();
+    const offers = new Map(), accepts = new Map(), confirms = new Map(), cancels = new Map();
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND) continue;
+      if (!verifyEv(ev)) continue;
+      if (tagD(ev) !== D_TAG) continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || !ID_RE.test(String(data.id || ''))) continue;
+      const pk = String(ev.pubkey || '').toLowerCase();
+      if (String(data.pub || '').toLowerCase() !== pk) continue;
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      const prev = ids.get(String(data.id));
+      if (!prev || at >= prev.at) { ids.set(String(data.id), { pub: pk, at }); snaps.set(String(data.id), data); }
+    }
+    const idPub = id => { const r = ids.get(String(id)); return r ? r.pub : ''; };
+    for (const ev of events || []) {
+      if (!ev || ev.kind !== KIND_TRADE) continue;
+      if (!verifyEv(ev)) continue;
+      const d = tagD(ev);
+      if (!d.startsWith(D_TRADE)) continue;
+      const parts = d.slice(D_TRADE.length).split(':');
+      const stage = parts[0], offerId = parts[1] || '';
+      if (!/^[a-z0-9]{8,40}$/.test(offerId)) continue;
+      if (stage !== 'offer' && stage !== 'accept' && stage !== 'confirm' && stage !== 'cancel') continue;
+      let data; try { data = JSON.parse(ev.content); } catch (e) { continue; }
+      if (!data || data.t !== 'trade' || data.stage !== stage || data.offerId !== offerId) continue;
+      const pk = String(ev.pubkey || '').toLowerCase();
+      if (String(data.fromPub || '').toLowerCase() !== pk) continue;
+      const fromId = String(data.fromId || '');
+      if (!ID_RE.test(fromId)) continue;
+      if (idPub(fromId) !== pk) continue;   // ID и ключ подписи должны совпадать по снапшоту
+      const at = Number(data.at) || (Number(ev.created_at) * 1000) || 0;
+      if (stage === 'offer') {
+        const toId = String(data.toId || '');
+        if (!ID_RE.test(toId) || toId === fromId) continue;
+        const items = normTradeRows(data.items);
+        if (!items || !items.length) continue;
+        const prev = offers.get(offerId);
+        if (!prev || at >= prev.at) offers.set(offerId, { offerId, fromId, fromPub: pk, toId, items, at });
+      } else if (stage === 'accept') {
+        const items = normTradeRows(data.items);
+        if (!items) continue;
+        const prev = accepts.get(offerId);
+        if (!prev || at >= prev.at) accepts.set(offerId, { offerId, fromId, fromPub: pk, toId: String(data.toId || ''), items, at });
+      } else if (stage === 'confirm') {
+        const prev = confirms.get(offerId);
+        if (!prev || at >= prev.at) confirms.set(offerId, { offerId, fromId, fromPub: pk, itemsB: normTradeRows(data.itemsB) || [], at });
+      } else if (stage === 'cancel') {
+        if (parts[2] && parts[2] !== fromId) continue;
+        const arr = cancels.get(offerId) || [];
+        if (!arr.some(c => c.fromId === fromId && c.fromPub === pk)) arr.push({ offerId, fromId, fromPub: pk, at });
+        cancels.set(offerId, arr);
+      }
+    }
+    return {
+      ids,
+      snaps,
+      offers: [...offers.values()],
+      accepts: [...accepts.values()],
+      confirms: [...confirms.values()],
+      cancels,
+    };
+  }
+
+  async function fetchTrades() {
+    const empty = { online: false, ids: new Map(), snaps: new Map(), offers: [], accepts: [], confirms: [], cancels: new Map(), error: '' };
+    if (!hasNostr()) return Object.assign(empty, { error: 'no-nostr' });
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!online) return Object.assign(empty, { error: 'offline' });
+    const res = await queryEvents([
+      { kinds: [KIND_TRADE], '#t': [T_TRADE], limit: 500 },
+      { kinds: [KIND], '#d': [D_TAG], limit: 500 },
+    ]);
+    if (!res.online) return Object.assign(empty, { error: res.error || 'offline' });
+    const pack = parseTradePack(res.events);
+    pack.online = true;
+    return pack;
+  }
+
   /* ---------- друзья по ID ---------- */
   function friendsList() {
     try {
@@ -1541,6 +1766,7 @@ window.GameOnline = (() => {
     normCode, normGrantCode, genCode, genGrantCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
     publishDelegation, publishDelegRequest, publishDelegUsed, findMyDelegation, fetchDelegations,
     publishCommand, fetchCommands, fetchMyCommands, appliedCmds, markCmdApplied,
+    KIND_TRADE, D_TRADE, T_TRADE, normTradeRows, genTradeOfferId, publishTradeEvent, fetchTrades, parseTradePack,
     KIND_PROMO, KIND_PROMO_REDEEM, sanitizePromoReward, sanitizePromo,
     publishPromo, fetchPromos, fetchMyPromos, findPromo, redeemPromo, readPromoCache, writePromoCache,
     friendsList, addFriend, removeFriend,

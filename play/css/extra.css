@@ -3292,3 +3292,49 @@ body.ny #p-wheel .wp-coins .ic-svg{width:34px;height:34px}
 .fav-btn:hover{color:#ffb020;transform:scale(1.15)}
 .fav-btn.on{color:#ffb020;text-shadow:0 0 8px rgba(255,176,32,.45)}
 .dev-inv-sub{margin:8px 0 2px;font-size:10px;font-weight:900;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+
+/* ---------- Трейды скинов (v3.7.2) ---------- */
+.tr-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.tr-id{font-size:14px;color:var(--muted2)}
+.tr-id b{color:#fff;font-size:16px;letter-spacing:.5px}
+.tr-head-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tr-online{font-size:12px;font-weight:700;color:var(--muted2)}
+.tr-online.on{color:var(--green)}
+.tr-tabs{margin-bottom:12px;flex-wrap:wrap}
+.tr-card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px;margin-bottom:14px}
+.tr-h{margin:0 0 6px;font-size:17px}
+.tr-note{font-size:12.5px;line-height:1.5;margin:0 0 12px}
+.tr-to-row{margin-bottom:10px}
+.tr-to-row .admin-input{max-width:220px}
+.tr-sub{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted2);margin:12px 0 7px}
+.tr-sub .muted{font-weight:500;text-transform:none;letter-spacing:0}
+.tr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.tr-card-item{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px 8px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025);color:inherit;cursor:pointer;text-align:center;font:inherit;transition:border-color .15s,transform .15s,background .15s}
+.tr-card-item:hover:not(:disabled){border-color:var(--c);transform:translateY(-1px)}
+.tr-card-item.on{border-color:var(--acc);background:rgba(255,176,32,.1);box-shadow:0 0 0 1px rgba(255,176,32,.35) inset}
+.tr-card-item:disabled{opacity:.4;cursor:not-allowed}
+.tr-card-item img{width:76px;height:56px;object-fit:contain}
+.tr-card-item b{font-size:11.5px;line-height:1.2}
+.tr-card-item span{font-size:10.5px;color:var(--muted2);line-height:1.2}
+.tr-card-item .tr-avail{position:absolute;top:5px;left:6px;font-size:10px;font-weight:800;color:var(--acc)}
+.tr-card-item .st-tag{position:absolute;top:5px;right:5px;font-size:9px;font-style:normal;background:#ff8a4c;color:#1a1208;border-radius:4px;padding:1px 4px;font-weight:900}
+.tr-items{display:flex;flex-direction:column;gap:5px}
+.tr-item{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.02);border-left:3px solid var(--c)}
+.tr-item img{width:54px;height:38px;object-fit:contain;flex-shrink:0}
+.tr-item-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.tr-item-t b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-item-t span{font-size:11px;color:var(--muted2)}
+.tr-item em{font-style:normal;font-weight:800;color:var(--acc);font-size:13px}
+.tr-empty{font-size:12.5px;padding:8px 0}
+.tr-offer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tr-offer-head>div:first-child{display:flex;flex-direction:column;gap:2px}
+.tr-offer-head .muted{font-size:12px}
+.tr-offer-btns{display:flex;gap:6px;flex-wrap:wrap}
+.tr-col2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:800px){.tr-col2{grid-template-columns:1fr}.tr-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
+.tr-sel{margin-bottom:8px}
+.tr-sel-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;color:var(--muted2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px}
+.tr-banned{padding:18px;border-radius:14px;border:1px solid rgba(255,80,80,.4);background:rgba(255,80,80,.08);display:flex;flex-direction:column;gap:4px}
+.tr-banned b{color:#ff8080;font-size:15px}
+.tr-banned span{font-size:13px;color:var(--muted2)}
+.bound-tag{position:absolute;left:6px;top:34px;font-size:9px;font-weight:800;color:#ffb020;background:rgba(20,15,5,.78);border:1px solid rgba(255,176,32,.45);border-radius:5px;padding:1px 4px;pointer-events:none;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -15,7 +15,7 @@
     if (window.GameOnline && window.GameOnline.isDevBuild && window.GameOnline.isDevBuild()) {
       const vb = document.querySelector('#tb-version');
       if (vb) {
-        vb.textContent = 'v3.7 · DEV';
+        vb.textContent = 'v3.7.2 · DEV';
         vb.title = 'Версия разработчика (админка по паролю)';
         vb.style.background = '#3a2a12';
         vb.style.color = '#ffc247';
@@ -253,6 +253,12 @@
     setInterval(() => {
       if (document.hidden) return;
       try { P.syncPromos(false); } catch (e) {}
+    }, 25000);
+    // трейды: проверка входящих и подтверждений каждые 25 секунд
+    setTimeout(() => { try { P.tradeLoad(false); } catch (e) {} }, 5200);
+    setInterval(() => {
+      if (document.hidden) return;
+      try { P.tradeLoad(false); } catch (e) {}
     }, 25000);
   }
   // авто-обновление «Топов» и «Рейтинга», пока страница открыта
