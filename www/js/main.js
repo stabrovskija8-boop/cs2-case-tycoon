@@ -15,7 +15,7 @@
     if (window.GameOnline && window.GameOnline.isDevBuild && window.GameOnline.isDevBuild()) {
       const vb = document.querySelector('#tb-version');
       if (vb) {
-        vb.textContent = 'v3.7.3 · DEV';
+        vb.textContent = 'v3.7.4 · DEV';
         vb.title = 'Версия разработчика (админка по паролю)';
         vb.style.background = '#3a2a12';
         vb.style.color = '#ffc247';
@@ -80,6 +80,11 @@
   });
   const topTour = $('#top-tour');
   if (topTour) topTour.onclick = () => { try { P.startGameTour(); } catch (e) {} };
+  // заметные кнопки статуса Prime в шапке и меню
+  const topPrime = $('#top-prime');
+  if (topPrime) topPrime.onclick = () => { try { P.openPrimeShop(); } catch (e) {} };
+  const sidePrime = $('#side-prime');
+  if (sidePrime) sidePrime.onclick = () => { try { P.openPrimeShop(); } catch (e) {} };
   $$('.nav-group').forEach(g => {
     let open = false;
     try { open = localStorage.getItem('navg_' + g.dataset.g) === '1'; } catch (e) {}
@@ -221,6 +226,17 @@
   setTimeout(() => {
     try { P.checkDailyCase(); } catch (e) {}
   }, 600);
+
+  // промо-окно статуса Prime при запуске (не больше 3 показов за всю игру)
+  setTimeout(() => {
+    try { P.maybeStartPrimeOffer(); } catch (e) {}
+  }, 2200);
+
+  // внутри игры: предложить статус, когда баланс впервые позволяет купить Prime / Elite
+  setInterval(() => {
+    if (document.hidden) return;
+    try { P.primeOfferMoneyTick(); } catch (e) {}
+  }, 5000);
 
   // вернулся в приложение после полуночи — тоже дарим кейс
   let dailyTick = 0;

@@ -177,6 +177,287 @@ function primePlayersInfo(tier) {
   return { total: list.length, place };
 }
 
+/* ---------- Prime / Prime Elite: промо-окно, витрина и покупка ---------- */
+const PRIME_OFFER_MAX = 3;
+let primeUI = { pending: 0, mode: '' };
+let primeOfferAutoTries = 0;
+
+function primeOfferState() {
+  const s = G.state;
+  if (!s.primeOffer || typeof s.primeOffer !== 'object') {
+    s.primeOffer = { shown: 0, never: false, last: 0, afford: false, rich: false };
+  }
+  const o = s.primeOffer;
+  o.shown = Math.max(0, Math.min(PRIME_OFFER_MAX, Math.round(Number(o.shown) || 0)));
+  if (typeof o.never !== 'boolean') o.never = !!o.never;
+  o.last = Math.max(0, Number(o.last) || 0);
+  if (typeof o.afford !== 'boolean') o.afford = !!o.afford;
+  if (typeof o.rich !== 'boolean') o.rich = !!o.rich;
+  return o;
+}
+function primeOfferCan() {
+  const o = primeOfferState();
+  return primeTier() === 0 && !o.never && o.shown < PRIME_OFFER_MAX;
+}
+function primeOfferMarkShown() {
+  const o = primeOfferState();
+  o.shown = Math.min(PRIME_OFFER_MAX, o.shown + 1);
+  o.last = Date.now();
+  const m = G.state.money || 0;
+  if (m >= PRIME_PRICE[1]) o.afford = true;
+  if (m >= PRIME_PRICE[2]) o.rich = true;
+  saveGame();
+}
+function primeOfferDismiss() {
+  const o = primeOfferState();
+  o.never = true;
+  saveGame();
+  closeOverlay('ov-prime');
+  toast('Больше не показывать', 'Окно статуса Prime больше не появится', 'info');
+}
+
+function primeModalPerks(tier) {
+  tier = Number(tier) || 0;
+  if (tier >= 2) {
+    return [
+      'Всё из PRIME + анимированный бейдж PRIME ELITE',
+      'Рамка Prime Elite и 2 своих обоев (плюс обои Prime)',
+      'Медаль «Prime Elite» и 7 слотов медалей (вместо 5)',
+      '+10% XP и +2 бонусных спина колеса в неделю',
+      'Доступ ко всей косметике и музыке обоих уровней',
+    ];
+  }
+  if (tier === 1) {
+    return [
+      'Бейдж PRIME и золотая подсветка ника',
+      'Рамка Prime и 2 эксклюзивных обоев',
+      'Медаль «Prime» и 6 слотов медалей (вместо 5)',
+      '+5% XP и +1 бонусный спин колеса в неделю',
+      'Личная строка-статус и музыкальный набор Prime',
+    ];
+  }
+  return [];
+}
+
+function renderPrimeModal() {
+  const box = document.querySelector('#prime-modal');
+  if (!box) return;
+  const s = G.state;
+  const tier = primeTier();
+  const money = s.money || 0;
+  const pending = primeUI.pending;
+  const promo = primeUI.mode === 'promo';
+  const sinceTxt = primeSinceText(s.prime && s.prime.since);
+  const head = (eyebrow, title, sub) => `<div class="prime-modal-head">
+      <div class="prime-modal-crown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg></div>
+      <div class="prime-modal-eyebrow">${eyebrow}</div>
+      <h3>${title}</h3>
+      <p class="prime-modal-sub">${sub}</p>
+      <div class="prime-modal-bal">Баланс: <b>${fmtMoney(money)}</b></div>
+    </div>`;
+
+  if (pending) {
+    const t = pending === 2 ? 2 : 1;
+    const cost = primeCostFor(t);
+    const label = t === 2 ? 'PRIME ELITE' : 'PRIME';
+    const isUp = tier >= 1 && t === 2;
+    box.innerHTML = `${head('ПОДТВЕРЖДЕНИЕ ПОКУПКИ', label,
+      isUp
+        ? `Доплата разницы до <b>PRIME ELITE</b> — <b>${fmtMoney(cost)}</b>. Всего за статус: ${fmtMoney(PRIME_PRICE[2])}.`
+        : `Разовая покупка навсегда — <b>${fmtMoney(cost)}</b>.`)}
+      <div class="prime-modal-note">Статус и косметика: без скидок, бонусных денег, кейсов, ключей и влияния на шансы и рейтинг. После покупки деньги спишутся сразу, статус останется навсегда.</div>
+      <div class="prime-modal-btns">
+        <button class="btn ghost" data-prime-cancel>Отмена</button>
+        <button class="btn primary ${t === 2 ? 'elite-btn' : ''}" data-prime-confirm="${t}">Подтвердить · ${fmtMoney(cost)}</button>
+      </div>`;
+  } else {
+    let body = '';
+    if (tier >= 2) {
+      body = `<div class="prime-modal-active elite">
+          <div class="pma-title">PRIME ELITE активен${sinceTxt ? ' · ' + sinceTxt : ''}</div>
+          <div class="pma-sub">Максимальный статус навсегда: анимированный бейдж, лучшая косметика, 7 слотов медалей, +10% XP и 2 бонусных спина в неделю.</div>
+          <ul class="prime-modal-list">${primeModalPerks(2).map(x => `<li>${x}</li>`).join('')}</ul>
+        </div>`;
+    } else if (tier === 1) {
+      const upCost = primeCostFor(2);
+      const lack = Math.max(0, upCost - money);
+      body = `<div class="prime-modal-active">
+          <div class="pma-title">PRIME активен${sinceTxt ? ' · ' + sinceTxt : ''}</div>
+          <div class="pma-sub">Статус навсегда: бейдж, подсветка ника, косметика, медаль и бонусы уже работают.</div>
+          <ul class="prime-modal-list">${primeModalPerks(1).map(x => `<li>${x}</li>`).join('')}</ul>
+        </div>
+        <div class="prime-modal-plan elite prime-modal-up">
+          <div class="pmp-badge-top">СЛЕДУЮЩИЙ УРОВЕНЬ</div>
+          <div class="pmp-head"><b>PRIME ELITE</b></div>
+          <div class="pmp-price">${fmtMoney(upCost)} <small>доплата</small></div>
+          <div class="pmp-once">всего за статус ${fmtMoney(PRIME_PRICE[2])} · навсегда</div>
+          <ul class="pmp-list">${primeModalPerks(2).map(x => `<li>${x}</li>`).join('')}</ul>
+          <button class="btn primary elite-btn pmp-btn" data-prime-buy="2" ${money < upCost ? 'disabled' : ''}>Доплатить и получить PRIME ELITE</button>
+          ${money < upCost ? `<div class="pmp-lack">Не хватает ${fmtMoney(lack)}</div>` : ''}
+        </div>`;
+    } else {
+      const lack1 = Math.max(0, PRIME_PRICE[1] - money);
+      const lack2 = Math.max(0, PRIME_PRICE[2] - money);
+      body = `<div class="prime-modal-plans">
+        <div class="prime-modal-plan">
+          <div class="pmp-head"><b>PRIME</b></div>
+          <div class="pmp-price">${fmtMoney(PRIME_PRICE[1])}</div>
+          <div class="pmp-once">разово · навсегда</div>
+          <ul class="pmp-list">${primeModalPerks(1).map(x => `<li>${x}</li>`).join('')}</ul>
+          <button class="btn primary pmp-btn" data-prime-buy="1" ${money < PRIME_PRICE[1] ? 'disabled' : ''}>Купить PRIME</button>
+          ${lack1 > 0 ? `<div class="pmp-lack">Не хватает ${fmtMoney(lack1)}</div>` : `<div class="pmp-have">Можно купить прямо сейчас</div>`}
+        </div>
+        <div class="prime-modal-plan elite">
+          <div class="pmp-badge-top">МАКСИМУМ</div>
+          <div class="pmp-head"><b>PRIME ELITE</b></div>
+          <div class="pmp-price">${fmtMoney(PRIME_PRICE[2])}</div>
+          <div class="pmp-once">разово · навсегда</div>
+          <ul class="pmp-list">${primeModalPerks(2).map(x => `<li>${x}</li>`).join('')}</ul>
+          <button class="btn primary elite-btn pmp-btn" data-prime-buy="2" ${money < PRIME_PRICE[2] ? 'disabled' : ''}>Купить PRIME ELITE</button>
+          ${lack2 > 0 ? `<div class="pmp-lack">Не хватает ${fmtMoney(lack2)}</div>` : `<div class="pmp-have">Можно купить прямо сейчас</div>`}
+        </div>
+      </div>`;
+    }
+    const foot = (promo && tier === 0)
+      ? `<div class="prime-modal-foot">
+          <button class="prime-never-btn" data-prime-never>Больше не показывать</button>
+          <button class="btn ghost" data-prime-close>Позже</button>
+        </div>`
+      : `<div class="prime-modal-foot">
+          <span class="prime-modal-hint">Только статус, косметика и мягкие бонусы — без влияния на шансы, цены и рейтинг.</span>
+          <span class="prime-modal-foot-btns">
+            <button class="btn ghost" data-prime-close>Закрыть</button>
+            <button class="btn primary" data-prime-profile>Открыть профиль</button>
+          </span>
+        </div>`;
+    box.innerHTML = `${head('СТАТУС · CS2 CASE TYCOON', 'PRIME <em>и</em> PRIME ELITE',
+      'Бейдж, эксклюзивная косметика и приятные бонусы — один раз и навсегда. Без скидок, бесплатных денег и влияния на рейтинг.')}
+      ${tier === 0 ? `<div class="prime-modal-badges">${primeBadgeHtml(1)}${primeBadgeHtml(2)}</div>` : ''}
+      ${body}
+      ${foot}`;
+  }
+
+  box.querySelectorAll('[data-prime-buy]').forEach(b => b.onclick = () => {
+    primeUI.pending = Number(b.dataset.primeBuy) === 2 ? 2 : 1;
+    try { Audio2.click(); } catch (e) {}
+    renderPrimeModal();
+  });
+  box.querySelectorAll('[data-prime-cancel]').forEach(b => b.onclick = () => {
+    primeUI.pending = 0;
+    try { Audio2.click(); } catch (e) {}
+    renderPrimeModal();
+  });
+  box.querySelectorAll('[data-prime-confirm]').forEach(b => b.onclick = () => {
+    const t = Number(b.dataset.primeConfirm) === 2 ? 2 : 1;
+    const A = ACH();
+    const ok = !!(A && A.buyPrime(t));
+    primeUI.pending = 0;
+    if (ok) {
+      primeOfferState().never = true;
+      saveGame();
+      refreshPrimeUi();
+    }
+    renderPrimeModal();
+  });
+  box.querySelectorAll('[data-prime-close]').forEach(b => b.onclick = () => {
+    primeUI.pending = 0;
+    closeOverlay('ov-prime');
+  });
+  box.querySelectorAll('[data-prime-never]').forEach(b => b.onclick = () => {
+    primeUI.pending = 0;
+    primeOfferDismiss();
+  });
+  box.querySelectorAll('[data-prime-profile]').forEach(b => b.onclick = () => {
+    primeUI.pending = 0;
+    closeOverlay('ov-prime');
+    go('profile');
+  });
+}
+
+function refreshPrimeUi() {
+  try { renderProfile(); } catch (e) {}
+  try { updateHeaderStats(); } catch (e) {}
+  try { updateNavBadges(); } catch (e) {}
+  if (currentPage === 'profile') { try { renderProfilePage(); } catch (e) {} }
+  if (currentPage === 'home') { try { renderHome(); } catch (e) {} }
+}
+
+function openPrimeShop() {
+  primeUI.pending = 0;
+  primeUI.mode = 'shop';
+  renderPrimeModal();
+  openOverlay('ov-prime');
+  try { Audio2.click(); } catch (e) {}
+}
+
+/* показать промо-окно Prime (не больше 3 раз за игру; «больше не показывать» отключает навсегда) */
+function showPrimeOffer() {
+  if (!primeOfferCan()) return false;
+  if (isBlocked()) return false;
+  if (typeof gameTour !== 'undefined' && gameTour.on) return false;
+  if (document.querySelector('.overlay:not(.hidden)')) return false;
+  if (document.querySelector('#block-screen:not(.hidden)')) return false;
+  const o = primeOfferState();
+  if (o.last && Date.now() - o.last < 60000) return false;
+  primeUI.pending = 0;
+  primeUI.mode = 'promo';
+  renderPrimeModal();
+  openOverlay('ov-prime');
+  primeOfferMarkShown();
+  try { Audio2.chime(); } catch (e) {}
+  return true;
+}
+
+/* авто-показ при запуске: ждём, пока закроются ежедневный кейс и обучение */
+function maybeStartPrimeOffer() {
+  if (!primeOfferCan()) return;
+  if (isBlocked()) return;
+  if (document.querySelector('#block-screen:not(.hidden)')) return;
+  const tourEl = (typeof gameTour !== 'undefined');
+  const tourPending = tourEl && !gameTourSeen() && !gameTour.on;
+  const busy = (tourEl && gameTour.on) || tourPending || document.querySelector('.overlay:not(.hidden)');
+  if (busy) {
+    if (++primeOfferAutoTries <= 60) setTimeout(maybeStartPrimeOffer, 1500);
+    return;
+  }
+  showPrimeOffer();
+}
+
+/* внутри игры: предложить статус, когда баланс впервые позволяет купить Prime / Elite */
+function primeOfferMoneyTick() {
+  if (!primeOfferCan()) return false;
+  const o = primeOfferState();
+  const m = G.state.money || 0;
+  if (!o.afford && m >= PRIME_PRICE[1]) return showPrimeOffer();
+  if (!o.rich && m >= PRIME_PRICE[2]) return showPrimeOffer();
+  return false;
+}
+
+function paintPrimeEntryPoints() {
+  const tier = primeTier();
+  const topBtn = document.querySelector('#top-prime');
+  if (topBtn) {
+    topBtn.classList.toggle('on', tier >= 1);
+    topBtn.classList.toggle('elite', tier >= 2);
+    const tx = topBtn.querySelector('#top-prime-txt');
+    if (tx) tx.textContent = tier >= 2 ? 'ELITE' : 'PRIME';
+    topBtn.title = tier >= 2 ? 'Prime Elite активен — подробнее'
+      : tier === 1 ? `Prime активен — доплата до Prime Elite ${fmtMoney(primeCostFor(2))}`
+      : `Статус Prime и Prime Elite — купить от ${fmtMoney(PRIME_PRICE[1])}`;
+  }
+  const sb = document.querySelector('#side-prime');
+  if (sb) {
+    sb.classList.toggle('on', tier >= 1);
+    sb.classList.toggle('elite', tier >= 2);
+    const t = document.querySelector('#side-prime-title');
+    const sub = document.querySelector('#side-prime-sub');
+    if (t) t.textContent = tier >= 2 ? 'PRIME ELITE' : tier === 1 ? 'PRIME активен' : 'PRIME / PRIME ELITE';
+    if (sub) sub.textContent = tier >= 2 ? 'Статус активен навсегда'
+      : tier === 1 ? `Доплатить до Elite · ${fmtMoney(primeCostFor(2))}`
+      : `Купить статус · от ${fmtMoney(PRIME_PRICE[1])}`;
+  }
+}
+
 const NY_ADVENT = [
   { kind: 'money', value: 10000 },                                            // 1
   { kind: 'key', value: 1, case: 'crate-4009' },                              // 2
@@ -402,11 +683,13 @@ function renderProfile() {
     rb.style.setProperty('--c', (worn || lvlRank || openRank || { color: '#8a94a8' }).color);
     rb.title = worn ? `Надето: ${worn.name}` : 'Звание по уровню и по открытиям';
   }
+  try { paintPrimeEntryPoints(); } catch (e) {}
 }
 
 function updateHeaderStats() {
   const v = document.querySelector('#inv-value');
   if (v) v.textContent = fmt(invValue());
+  try { paintPrimeEntryPoints(); } catch (e) {}
 }
 
 function updateNavBadges() {
@@ -1109,6 +1392,27 @@ function renderHome() {
         <button class="btn ghost" data-go="music">Новогодняя музыка</button>
       </div>`;
     })() : ''}
+
+    ${(() => {
+      const tier = primeTier();
+      const sinceTxt = primeSinceText(G.state.prime && G.state.prime.since);
+      const title = tier >= 2
+        ? 'PRIME ELITE активен — максимум возможностей'
+        : tier === 1
+          ? 'PRIME активен — доступна доплата до PRIME ELITE'
+          : 'Статус PRIME и PRIME ELITE — бейдж, косметика и бонусы навсегда';
+      const sub = tier >= 2
+        ? `Анимированный бейдж, 7 слотов медалей, +10% XP и 2 бонусных спина колеса в неделю${sinceTxt ? ' · ' + sinceTxt : ''}`
+        : tier === 1
+          ? `Доплати ${fmtMoney(primeCostFor(2))} и получи анимированный бейдж, 7 слотов медалей, +10% XP и 2 бонусных спина в неделю`
+          : `Разовая покупка навсегда: PRIME — ${fmtMoney(PRIME_PRICE[1])}, PRIME ELITE — ${fmtMoney(PRIME_PRICE[2])}. Без скидок и влияния на шансы и рейтинг.`;
+      const btn = tier >= 2 ? 'Подробнее' : tier === 1 ? `До PRIME ELITE · ${fmtMoney(primeCostFor(2))}` : 'Выбрать статус';
+      return `<div class="prime-home-strip ${tier >= 2 ? 'elite' : tier === 1 ? 'on' : ''}">
+        <div class="phs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg></div>
+        <div class="phs-t"><b>${title}</b><span>${sub}</span></div>
+        <button class="btn primary ${tier >= 2 ? 'elite-btn' : ''}" data-open-prime>${btn}</button>
+      </div>`;
+    })()}
 
     <div class="quick-grid">
       <div class="quick" data-go="cases">
@@ -9114,7 +9418,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7.3 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.3${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.4 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.4${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -14065,6 +14369,7 @@ function tradeTimeText(ts) {
    ========================================================= */
 function bindCommon(root) {
   root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  root.querySelectorAll('[data-open-prime]').forEach(b => b.onclick = () => { try { Audio2.click(); } catch (e) {} openPrimeShop(); });
   root.querySelectorAll('[data-item]').forEach(c => c.onclick = () => {
     const d = c.dataset;
     showItem(d.item, d.w || 'FT', true, d.st === '1', d.ph || null,
@@ -14135,4 +14440,5 @@ window.GamePages = {
   startGameTour, maybeStartGameTour, syncBlockScreen, isBlocked,
   consumeDevOnce, ensureDevDelegation, adminHasAccess, adminHasDevFns, adminHasAdminPanel,
   openPlayerProfile,
+  openPrimeShop, showPrimeOffer, maybeStartPrimeOffer, primeOfferMoneyTick, renderPrimeModal, paintPrimeEntryPoints,
 };

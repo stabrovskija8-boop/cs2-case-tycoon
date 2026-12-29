@@ -760,6 +760,7 @@ const Ach = (() => {
     if (!spendMoney(cost)) return false;
     const first = cur === 0;
     s.prime = { tier, since: first ? Date.now() : ((s.prime && s.prime.since) || Date.now()) };
+    if (s.primeOffer && typeof s.primeOffer === 'object') s.primeOffer.never = true;
     if (!s.medals || typeof s.medals !== 'object') s.medals = {};
     if (tier >= 1) s.medals['m-prime'] = 1;
     if (tier >= 2) s.medals['m-prime-elite'] = 1;
