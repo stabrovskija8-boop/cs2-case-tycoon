@@ -40,8 +40,8 @@
         background:#0d0f14;color:#8891a5;font:600 14px 'Segoe UI',sans-serif}
 </style>
 <link rel="stylesheet" href="css/style.css?v=ny8">
-<link rel="stylesheet" href="css/extra.css?v=ny15">
-<link rel="stylesheet" href="css/mobile.css?v=m3">
+<link rel="stylesheet" href="css/extra.css?v=ny16">
+<link rel="stylesheet" href="css/mobile.css?v=m4">
 </head>
 <body>
 <div class="ny-snow" id="ny-snow"></div>
@@ -53,7 +53,7 @@
       <span class="tb-name">CS<span>2</span> CASE TYCOON</span>
       <span class="tb-ny" id="tb-ny" title="Новогодний ивент идёт"><svg viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M12 5L9.5 3M12 5l2.5-2M12 19l-2.5 2M12 19l2.5 2M5.5 9.5L3 8.7M5.5 14.5L3 15.3M18.5 9.5L21 8.7M18.5 14.5L21 15.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
     </div>
-    <div class="tb-badge" id="tb-version">v3.7.3</div>
+    <div class="tb-badge" id="tb-version">v3.7.4</div>
   </div>
   <div class="tb-drag"></div>
   <div class="tb-right">
@@ -96,6 +96,11 @@
         </span>
       </div>
     </div>
+    <button type="button" class="side-prime-btn" id="side-prime" title="Статус Prime и Prime Elite — подробнее и покупка">
+      <span class="spb-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg></span>
+      <span class="spb-txt"><b id="side-prime-title">PRIME / PRIME ELITE</b><i id="side-prime-sub">Купить статус · от 3,00 млн ₽</i></span>
+      <span class="spb-go" aria-hidden="true">›</span>
+    </button>
     <nav class="nav" id="nav">
       <div class="nav-item" data-p="home"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Главная</span></div>
       <div class="nav-item nav-hot" data-p="market"><svg viewBox="0 0 24 24"><path d="M3.5 18.5l6-6 4 4L22 8l-1.4-1.4-7.1 7.1-4-4L2 17.1z"/><path d="M16 8h6V2h-2v4h-4z" opacity=".55"/></svg><span>Рынок</span></div>
@@ -197,6 +202,9 @@
       </button>
       <div class="page-title"><h1 id="ptitle">Главная</h1><p id="psub"></p></div>
       <div class="top-right">
+        <button type="button" class="top-prime-btn" id="top-prime" title="Статус Prime и Prime Elite — подробнее и покупка">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg><span id="top-prime-txt">PRIME</span>
+        </button>
         <button class="top-quick top-ny" data-p="advent" title="Новогодний адвент-календарь">
           <svg viewBox="0 0 24 24"><path d="M3 9h18v3H3zM4.5 12h15v8h-15zM10.5 9V7.3A2.3 2.3 0 1 0 8.2 9h2.3zm3 0h2.3a2.3 2.3 0 1 0-2.3-2.3V9zM11 12h2v8h-2z"/></svg>Календарь<b class="top-ny-badge" id="top-ny-badge"></b>
         </button>
@@ -269,6 +277,11 @@
 <!-- Ежедневный кейс за вход -->
 <div class="overlay hidden" id="ov-daily">
   <div class="small-modal daily" id="daily-modal"></div>
+</div>
+
+<!-- Статус Prime / Prime Elite: витрина, покупка и промо-окно -->
+<div class="overlay hidden" id="ov-prime">
+  <div class="small-modal prime-modal" id="prime-modal"></div>
 </div>
 
 <!-- Мини-плеер музыкальных наборов -->
@@ -394,16 +407,16 @@
 <script src="js/icons.js"></script>
 <script src="js/patterns.js"></script>
 <script src="js/devmode.js"></script>
-<script src="js/core.js?v=ny15"></script>
+<script src="js/core.js?v=ny16"></script>
 <script src="js/names.js"></script>
 <script src="js/market.js?v=ny14"></script>
 <script src="js/medals_data.js"></script>
 <script src="js/walls_data.js"></script>
-<script src="js/ach.js?v=ny11"></script>
+<script src="js/ach.js?v=ny12"></script>
 <script src="js/vendor/nostr-tools.js"></script>
 <script src="js/online.js?v=ny15"></script>
-<script src="js/pages.js?v=ny15"></script>
-<script src="js/main.js?v=ny15"></script>
-<script src="js/mobile.js?v=m3"></script>
+<script src="js/pages.js?v=ny16"></script>
+<script src="js/main.js?v=ny16"></script>
+<script src="js/mobile.js?v=m4"></script>
 </body>
 </html>

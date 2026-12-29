@@ -168,7 +168,7 @@
     if (sidebar) {
       sidebar.addEventListener('click', e => {
         if (!isMob()) return;
-        if (e.target.closest('.nav-item') || e.target.closest('#ny-side') || e.target.closest('[data-go]')) {
+        if (e.target.closest('.nav-item') || e.target.closest('#ny-side') || e.target.closest('#side-prime') || e.target.closest('[data-go]')) {
           setTimeout(closeDrawer, 40);
         }
       });

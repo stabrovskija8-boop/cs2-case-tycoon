@@ -551,3 +551,16 @@ html.mob body.has-mu-bar .content{padding-bottom:calc(132px + env(safe-area-inse
   html.mob .m-brand .m-hat{width:17px;height:13px;top:-6px;right:-5px}
   html.mob body.has-mu-bar .content{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
 }
+
+/* ---------- Prime: компактная кнопка в шапке и модалка статуса ---------- */
+html.mob .top-prime-btn{width:38px;height:38px;padding:0;justify-content:center;border-radius:11px;flex:0 0 38px}
+html.mob .top-prime-btn span{display:none}
+html.mob .top-prime-btn svg{width:18px;height:18px}
+html.mob .side-prime-btn{padding:10px}
+html.mob .small-modal.prime-modal{padding:18px 14px calc(16px + env(safe-area-inset-bottom,0px))}
+html.mob .prime-modal h3{font-size:21px}
+html.mob .prime-modal-foot{align-items:stretch}
+html.mob .prime-modal-foot-btns{width:100%;margin-left:0}
+html.mob .prime-modal-foot-btns .btn{flex:1}
+html.mob .prime-modal-foot .prime-never-btn{text-align:left}
+html.mob .prime-home-strip .btn{width:100%;justify-content:center}

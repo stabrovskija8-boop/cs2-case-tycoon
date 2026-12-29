@@ -283,6 +283,7 @@ function newState() {
     },
     prime: { tier: 0, since: 0 },   // 0 — нет, 1 — Prime (3 млн ₽), 2 — Prime Elite (10 млн ₽)
     primeWheel: { week: '', used: 0 }, // бонусные спины колеса Prime за неделю
+    primeOffer: { shown: 0, never: false, last: 0, afford: false, rich: false }, // промо-окно Prime: показов всего (макс 3), «больше не показывать»
     stats: {
       opened: 0, upgrades: 0, contracts: 0, spent: 0, earned: 0,
       bestDrop: null, totalDrops: 0, wheelSpins: 0,
@@ -532,6 +533,14 @@ function mergeSave(s, defaults) {
   if (!out.primeWheel || typeof out.primeWheel !== 'object') out.primeWheel = { week: '', used: 0 };
   if (typeof out.primeWheel.week !== 'string') out.primeWheel.week = '';
   out.primeWheel.used = Math.max(0, Math.round(Number(out.primeWheel.used) || 0));
+  /* промо-окно Prime: не больше 3 показов за всю игру */
+  out.primeOffer = Object.assign({ shown: 0, never: false, last: 0, afford: false, rich: false },
+    (s.primeOffer && typeof s.primeOffer === 'object') ? s.primeOffer : {});
+  out.primeOffer.shown = Math.max(0, Math.min(3, Math.round(Number(out.primeOffer.shown) || 0)));
+  out.primeOffer.never = !!out.primeOffer.never;
+  out.primeOffer.last = Math.max(0, Number(out.primeOffer.last) || 0);
+  out.primeOffer.afford = !!out.primeOffer.afford;
+  out.primeOffer.rich = !!out.primeOffer.rich;
   // старые обои были градиентами (w-default, w-amber, ...) — переводим на новые картинки
   const achWalls = (window.GameAch && Array.isArray(window.GameAch.walls)) ? window.GameAch.walls : [];
   const NEW_WALLS = (window.WALL_DATA || []).map(w => w.id);
