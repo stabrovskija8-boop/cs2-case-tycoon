@@ -444,6 +444,11 @@ window.GameOnline = (() => {
   function publishSnapshot(force) {
     return new Promise(resolve => {
       if (!hasNostr()) { resolve(false); return; }
+      /* локальная разработка и автотесты (localhost) не публикуют снапшоты в общий рейтинг */
+      try {
+        const h = String((window.location && window.location.hostname) || '').toLowerCase();
+        if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '::1' || h === '[::1]') { resolve(false); return; }
+      } catch (e) {}
       const now = Date.now();
       if (!force && now - lastPublish < PUB_MS) { resolve(false); return; }
       if (publishBusy) { resolve(false); return; }
