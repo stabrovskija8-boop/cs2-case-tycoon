@@ -148,7 +148,7 @@ for (const dir of ['', 'css', 'js']) {
     if (!/\.(css|js|html)$/i.test(f)) continue;
     const s = fs.readFileSync(path.join(p, f), 'utf8');
     const m = s.match(/https?:\/\/[^\s'"()]+/g) || [];
-    m.forEach(u => { if (!/w3\.org|incompetech|github/i.test(u)) ext.push(f + ' → ' + u); });
+    m.forEach(u => { if (!/w3\.org|incompetech|github|steamcommunity\.com/i.test(u)) ext.push(f + ' → ' + u); });
   }
 }
 console.log('внешние ссылки:', ext.length ? ext : 'нет');
