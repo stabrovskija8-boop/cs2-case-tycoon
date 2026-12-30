@@ -503,6 +503,55 @@ window.GameOnline = (() => {
     }, wait);
   }
 
+  /* ---------- последовательный ID нового игрока ----------
+     Следующий свободный номер после уже занятых в рейтинге (000001, 000002…).
+     Локальный счётчик cs2tycoon_id_seq не даёт устройству повторять номера
+     и служит запасным вариантом без сети. */
+  const K_ID_SEQ = 'cs2tycoon_id_seq';
+  function idSeq() {
+    try { return Math.max(0, Math.floor(Number(localStorage.getItem(K_ID_SEQ)) || 0)); } catch (e) { return 0; }
+  }
+  function setIdSeq(n) {
+    try { localStorage.setItem(K_ID_SEQ, String(n)); } catch (e) {}
+  }
+  async function allocatePlayerId() {
+    const used = new Set();
+    try {
+      for (const e of (readCache().entries || [])) if (e && ID_RE.test(String(e.id || ''))) used.add(String(e.id));
+    } catch (e) {}
+    const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (online && hasNostr()) {
+      let pool = null;
+      try {
+        pool = new window.NostrTools.SimplePool();
+        const events = await Promise.race([
+          pool.querySync(RELAYS, { kinds: [KIND], '#d': [D_TAG] }, { maxWait: 4000 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)),
+        ]);
+        try { pool.close(RELAYS); } catch (e) {}
+        pool = null;
+        for (const ev of events || []) {
+          if (!ev || ev.kind !== KIND) continue;
+          const d = (ev.tags || []).find(t => t && t[0] === 'd');
+          if (!d || d[1] !== D_TAG) continue;
+          try {
+            const data = JSON.parse(ev.content);
+            if (data && ID_RE.test(String(data.id || ''))) used.add(String(data.id));
+          } catch (e) {}
+        }
+      } catch (e) {
+        if (pool) { try { pool.close(RELAYS); } catch (e2) {} }
+      }
+    }
+    let n = idSeq() + 1;
+    if (used.size) {
+      while (n <= 999999 && used.has(String(n).padStart(6, '0'))) n++;
+    }
+    if (n > 999999) n = 999999;
+    setIdSeq(n);
+    return String(n).padStart(6, '0');
+  }
+
   /* ---------- загрузка таблицы ---------- */
   async function fetchBoard(opts) {
     opts = opts || {};
@@ -1773,7 +1822,7 @@ window.GameOnline = (() => {
     RELAYS, D_TAG, KIND, KIND_GRANT, KIND_CMD, ADMIN_PUB, CODE_RE, GRANT_CODE_RE, GRANT_ANY_RE, ACCESS_MODES,
     hasNostr, getSecret, getPub,
     isDevBuild, devPub, adminPub,
-    buildSnapshot, publishSnapshot, schedulePublish, fetchBoard,
+    buildSnapshot, publishSnapshot, schedulePublish, fetchBoard, allocatePlayerId,
     normCode, normGrantCode, genCode, genGrantCode, publishGrant, fetchGrants, findGrant, redeemCode, fetchMyGrant, readGrantsCache,
     publishDelegation, publishDelegRequest, publishDelegUsed, findMyDelegation, fetchDelegations,
     publishCommand, fetchCommands, fetchMyCommands, appliedCmds, markCmdApplied,

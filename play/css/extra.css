@@ -2644,11 +2644,11 @@ body.is-browser .tb-logo{font-style:normal}
 #p-admin .dev-promo-meta{font-size:9px}
 #p-admin .dev-promo-item-act{gap:4px}
 #p-admin .dev-promo-item-act .btn{padding:4px 8px;font-size:9.5px}
-#p-admin .dev-pl-cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
+#p-admin .dev-pl-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
 #p-admin .dev-pl-col{min-width:0;display:flex;flex-direction:column}
-#p-admin #dev-players-list{max-height:300px;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
+#p-admin #dev-players-list{max-height:min(72vh,720px);min-height:240px;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(94,161,255,.4) transparent}
 #p-admin .dev-pl-cmds .dev-sub{margin:0 0 6px;padding-top:0;border-top:0}
-#p-admin #dev-cmds-list{max-height:300px}
+#p-admin #dev-cmds-list{max-height:min(45vh,440px)}
 #p-admin .adm-c-money .admin-row .admin-input,
 #p-admin .adm-c-level .admin-row .admin-input{min-width:60px}
 /* подсветка перехода и обучающий тур */
@@ -2705,7 +2705,7 @@ body.adm-tour-on .sidebar,body.adm-tour-on .topbar{filter:brightness(.55);transi
   #p-admin .adm-c-music{order:13}
   #p-admin .adm-c-stk{order:14}
   #p-admin .adm-c-service{order:15}
-  #p-admin .dev-pl-cols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+  #p-admin .dev-pl-cols{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:820px){
   #p-admin .admin-cols{grid-template-columns:1fr}
