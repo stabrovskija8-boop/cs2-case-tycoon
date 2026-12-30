@@ -189,6 +189,7 @@ function primePlayersInfo(tier) {
   const map = new Map();
   ((ratingUI && ratingUI.entries) || []).forEach(e => {
     if (!e || !e.id) return;
+    if (isTestEntry(e)) return;
     const pf = (e.id === myId && my) ? my.pf : pfOfEntry(e);
     if (primeTierOfPf(pf) >= 1) map.set(String(e.id), { id: String(e.id), w: Math.max(0, Number(e.wealth) || 0) });
   });
@@ -7875,15 +7876,30 @@ const topsUI = {
 };
 
 /* В топах только реальные игроки из общего рейтинга (Nostr) — без ботов. */
-/* служебные аккаунты: показываем с пометкой, но вне рейтинга и без места */
+/* служебные аккаунты: вне рейтинга и без места; админ виден с пометкой */
 /* админский аккаунт — старый 000000; новые игроки получают 000001, 000002… */
 const TOP_ADMIN_ID = '000000';
-const TOP_TEST_IDS = new Set(['986194', '399536', '468584', '671371']);
+/* тестовые снапшоты из наших проверок (в рейтинге/админке не показываем) */
+const TOP_TEST_IDS = new Set(['986194', '399536', '468584', '671371', '303899', '218532', '330102']);
+const SEQ_ID_RE = /^0{2}\d{4}$/;   // новые последовательные ID: 000001+ (000000 — админ)
 function boardFlags(id) {
   id = String(id || '');
   const admin = id === TOP_ADMIN_ID;
   const test = !admin && TOP_TEST_IDS.has(id);
   return { admin, test, fair: !admin && !test };
+}
+/* служебный/тестовый снапшот: известный тестовый ID или пустой неименованный
+   снапшот со старым случайным ID (так выглядели запуски тестовых браузеров) */
+function isTestEntry(e) {
+  if (!e || !e.id) return false;
+  const id = String(e.id);
+  if (id === TOP_ADMIN_ID) return false;
+  if (TOP_TEST_IDS.has(id)) return true;
+  if (id === String(G.state.playerId || '')) return false;
+  if ((Number(e.opened) || 0) > 0) return false;
+  const nm = String(e.name || '').trim();
+  if (nm && nm !== 'Игрок') return false;
+  return !SEQ_ID_RE.test(id);
 }
 
 /* реальный игрок для админ-панели: отсекаем пустые снапшоты ботов и тестовых
@@ -7891,6 +7907,7 @@ function boardFlags(id) {
 function isRealPlayerEntry(p) {
   if (!p || !p.id) return false;
   if (String(p.id) === String(G.state.playerId || '')) return true;
+  if (isTestEntry(p) || boardFlags(p.id).test) return false;
   if ((Number(p.opened) || 0) > 0) return true;
   if ((Number(p.level) || 1) > 1) return true;
   const nm = String(p.name || '').trim();
@@ -7922,8 +7939,8 @@ function topRows(kind) {
   (topsUI.entries || []).forEach(e => {
     if (!e || !e.id) return;
     const mine = e.id === myId;
-    /* пустые/нереальные профили (ни одного открытого кейса) в таблицу не попадают */
-    if (!mine && (Number(e.opened) || 0) <= 0) return;
+    /* пустые/тестовые снапшоты (без открытых кейсов) в таблицу не попадают */
+    if (!mine && ((Number(e.opened) || 0) <= 0 || isTestEntry(e))) return;
     const nm = mine ? String((st.profile && st.profile.name) || e.name || 'Игрок') : String(e.name || 'Игрок');
     const ownPf = mine ? ((ratingMySnap() || {}).pf || e.pf || {}) : (e.pf || {});
     real.push({
@@ -8054,8 +8071,8 @@ function ratingRows() {
   const O = window.GameOnline;
   const friends = O ? O.friendsList() : [];
   const myId = G.state.playerId;
-  /* пустые профили (ни одного открытого кейса) в рейтинг не попадают */
-  let rows = (ratingUI.entries || []).filter(e => e && e.id && (e.id === myId || (Number(e.opened) || 0) > 0)).slice();
+  /* пустые профили (ни одного открытого кейса) и тестовые снапшоты в рейтинг не попадают */
+  let rows = (ratingUI.entries || []).filter(e => e && e.id && (e.id === myId || ((Number(e.opened) || 0) > 0 && !isTestEntry(e)))).slice();
   if (ratingUI.friendsOnly) {
     const set = new Set(friends); set.add(myId);
     rows = rows.filter(e => set.has(e.id));
@@ -9514,7 +9531,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7.8 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.8${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.9 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.9${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -11941,7 +11958,7 @@ function renderDevPlayersList() {
     ? allPlayers.filter(p => String(p.id || '').toLowerCase().includes(q) || String(p.name || '').toLowerCase().includes(q))
     : allPlayers;
   if (!players.length) {
-    const hid = devUI.playersHidden ? ` (скрыто пустых: ${devUI.playersHidden})` : '';
+    const hid = devUI.playersHidden ? ` (скрыто служебных/пустых: ${devUI.playersHidden})` : '';
     list.innerHTML = `<div class="muted dev-empty">${q ? 'Никого не найдено по запросу.' : `Реальных игроков пока нет: рейтинг пуст или нет сети${hid}.`}</div>`;
     return;
   }
@@ -12317,7 +12334,7 @@ async function loadDevPlayers(force) {
   devUI.playersOnline = !!res.online;
   devUI.playersAt = Date.now();
   const hidden = devUI.playersHidden;
-  const tail = hidden ? ` · скрыто пустых: ${hidden}` : '';
+  const tail = hidden ? ` · скрыто служебных/пустых: ${hidden}` : '';
   if (status) status.textContent = res.online ? `Игроков: ${real.length}${tail} · онлайн` : `Нет сети · показан кэш (${real.length}${tail})`;
   renderDevPlayersList();
   renderDevPromoList();
