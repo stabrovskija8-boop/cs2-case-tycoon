@@ -247,7 +247,7 @@ function primeModalPerks(tier) {
       '+10% XP и +2 бонусных спина колеса в неделю',
       'Ежедневно +3 задания (11 вместо 8, не считая сезонных), +20% к наградам и бонусу за все задания',
       'Апгрейд: +1,5 п.п. к шансу успеха',
-      'Ежедневный кейс: шанс редких кейсов ×2',
+      'Ежедневный кейс «Сны и кошмары» со 100% шансом',
       'Магазин: постоянная скидка 5% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное',
       'Доступ ко всей косметике и музыке обоих уровней',
     ];
@@ -260,7 +260,7 @@ function primeModalPerks(tier) {
       '+5% XP и +1 бонусный спин колеса в неделю',
       'Ежедневно +1 задание (9 вместо 8, не считая сезонных), +10% к наградам и бонусу за все задания',
       'Апгрейд: +0,5 п.п. к шансу успеха',
-      'Ежедневный кейс: шанс редких кейсов ×1,5',
+      'Ежедневный кейс «Сны и кошмары» со 100% шансом',
       'Магазин: постоянная скидка 3% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное',
       'Личная строка-статус и музыкальный набор Prime',
     ];
@@ -304,7 +304,7 @@ function renderPrimeModal() {
     if (tier >= 2) {
       body = `<div class="prime-modal-active elite">
           <div class="pma-title">PRIME ELITE активен${sinceTxt ? ' · ' + sinceTxt : ''}</div>
-          <div class="pma-sub">Максимальный статус навсегда: анимированный бейдж, лучшая косметика, 7 слотов медалей, +10% XP, 2 бонусных спина в неделю, +3 задания, +1,5 п.п. к апгрейду, шанс редких кейсов ×2 и скидка 5% в магазине.</div>
+          <div class="pma-sub">Максимальный статус навсегда: анимированный бейдж, лучшая косметика, 7 слотов медалей, +10% XP, 2 бонусных спина в неделю, +3 задания, +1,5 п.п. к апгрейду, ежедневный кейс «Сны и кошмары» со 100% шансом и скидка 5% в магазине.</div>
           <ul class="prime-modal-list">${primeModalPerks(2).map(x => `<li>${x}</li>`).join('')}</ul>
         </div>`;
     } else if (tier === 1) {
@@ -312,7 +312,7 @@ function renderPrimeModal() {
       const lack = Math.max(0, upCost - money);
       body = `<div class="prime-modal-active">
           <div class="pma-title">PRIME активен${sinceTxt ? ' · ' + sinceTxt : ''}</div>
-          <div class="pma-sub">Статус навсегда: бейдж, подсветка ника, косметика, медаль, скидка 3% в магазине, +1 задание, +0,5 п.п. к апгрейду и выше шанс редких кейсов.</div>
+          <div class="pma-sub">Статус навсегда: бейдж, подсветка ника, косметика, медаль, скидка 3% в магазине, +1 задание, +0,5 п.п. к апгрейду и ежедневный кейс «Сны и кошмары» со 100% шансом.</div>
           <ul class="prime-modal-list">${primeModalPerks(1).map(x => `<li>${x}</li>`).join('')}</ul>
         </div>
         <div class="prime-modal-plan elite prime-modal-up">
@@ -815,6 +815,12 @@ function catName(c) { return c === 'knife' ? 'Нож' : c === 'gloves' ? 'Пер
 function nameHay(it) {
   const en = it._en ? (it._en.n + ' ' + it._en.w + ' ' + it._en.s) : '';
   return (it.n + ' ' + it.w + ' ' + (it.s || '') + ' ' + en).toLowerCase();
+}
+/* зимние эксклюзивные скины из кейса «Новогодний рейд» (ny): их нельзя
+   выдавать через админку и использовать в апгрейде и контрактах.
+   Сам кейс crate-ny2027 остаётся доступным как кейс. */
+function isWinterExclusive(it) {
+  return !!(it && (it.ny || /^skin-ny2027-/.test(String(it.id || ''))));
 }
 
 const priceOfEx = (it, w, st, ph, pat, flt) => GameMarket.priceOf(it, w, st, ph, pat, flt);
@@ -1430,10 +1436,10 @@ function renderHome() {
           ? 'PRIME активен — доступна доплата до PRIME ELITE'
           : 'Статус PRIME и PRIME ELITE — бейдж, косметика и бонусы навсегда';
       const sub = tier >= 2
-        ? `Анимированный бейдж, 7 слотов медалей, +10% XP, 2 спина колеса, +3 задания и +20% к наградам, +1,5 п.п. к апгрейду, редкие кейсы ×2 и скидка 5% в магазине${sinceTxt ? ' · ' + sinceTxt : ''}`
+        ? `Анимированный бейдж, 7 слотов медалей, +10% XP, 2 спина колеса, +3 задания и +20% к наградам, +1,5 п.п. к апгрейду, ежедневный кейс «Сны и кошмары» со 100% шансом и скидка 5% в магазине${sinceTxt ? ' · ' + sinceTxt : ''}`
         : tier === 1
-          ? `Доплати ${fmtMoney(primeCostFor(2))} и получи +10% XP, 2 спина колеса, +3 задания и +20% к наградам, +1,5 п.п. к апгрейду, редкие кейсы ×2 и скидку 5%`
-          : `Разовая покупка навсегда: PRIME — ${fmtMoney(PRIME_PRICE[1])} (+1 задание, +0,5 п.п. к апгрейду, скидка 3%), PRIME ELITE — ${fmtMoney(PRIME_PRICE[2])} (+3 задания, +1,5 п.п., шанс редких кейсов ×2, скидка 5%).`;
+          ? `Доплати ${fmtMoney(primeCostFor(2))} и получи +10% XP, 2 спина колеса, +3 задания и +20% к наградам, +1,5 п.п. к апгрейду, ежедневный кейс «Сны и кошмары» со 100% шансом и скидку 5%`
+          : `Разовая покупка навсегда: PRIME — ${fmtMoney(PRIME_PRICE[1])} (+1 задание, +0,5 п.п. к апгрейду, скидка 3%), PRIME ELITE — ${fmtMoney(PRIME_PRICE[2])} (+3 задания, +1,5 п.п., ежедневный кейс «Сны и кошмары» со 100% шансом, скидка 5%).`;
       const btn = tier >= 2 ? 'Подробнее' : tier === 1 ? `До PRIME ELITE · ${fmtMoney(primeCostFor(2))}` : 'Выбрать статус';
       return `<div class="prime-home-strip ${tier >= 2 ? 'elite' : tier === 1 ? 'on' : ''}">
         <div class="phs-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg></div>
@@ -5461,6 +5467,7 @@ function upSlotHtml(side) {
 function upInvEntries() {
   const out = [];
   for (const e of invEntries()) {
+    if (isWinterExclusive(e.it)) continue;
     out.push({ kind: 'skin', k: e.k, id: e.it.id, it: e.it, wear: e.wear, st: e.st, phase: e.phase, pat: e.pat, flt: e.flt, count: e.count });
   }
   for (const e of stickerEntries()) out.push({ kind: 'sticker', id: e.id, stk: e.st, count: e.count });
@@ -5478,7 +5485,7 @@ function upInvEntries() {
 /* весь каталог: чистые скины из кейсов + наклейки (без ценовых аномалий) + агенты + музыка */
 function upCatalogEntries() {
   const w = upg.wear || 'FN';
-  const skins = (G.itemList || []).filter(it => it && G.itemCases && G.itemCases.has(it.id));
+  const skins = (G.itemList || []).filter(it => it && G.itemCases && G.itemCases.has(it.id) && !isWinterExclusive(it));
   const out = skins.map(it => ({
     kind: 'skin', id: it.id, it,
     wear: w, st: false, phase: null,
@@ -6035,7 +6042,7 @@ const con = { sel: [], busy: false, last: null };
 /* ---- контракты: выход только из чистых предметов кейсов; износ — по среднему float входов ---- */
 const CON_K = 1.55; // потолок выхода к сумме входов (было 1.45 — чуть подняли шансы)
 function conCleanPool(r) {
-  return (G.itemList || []).filter(it => it && it.r === r && G.itemCases && G.itemCases.has(it.id))
+  return (G.itemList || []).filter(it => it && it.r === r && !isWinterExclusive(it) && G.itemCases && G.itemCases.has(it.id))
     .sort((a, b) => (a.p || 0) - (b.p || 0));
 }
 function conWearByFloat(f) {
@@ -6057,7 +6064,7 @@ function conCalc(sel, nextRar) {
   const avgF = sel.length ? sel.reduce((a, e) => a + conFloatOf(e), 0) / sel.length : 0;
   const outWear = conWearByFloat(avgF);
   const all = conCleanPool(nextRar);
-  const fallback = all.length ? all : (G.itemList || []).filter(it => it && it.r === nextRar).sort((a, b) => (a.p || 0) - (b.p || 0));
+  const fallback = all.length ? all : (G.itemList || []).filter(it => it && it.r === nextRar && !isWinterExclusive(it)).sort((a, b) => (a.p || 0) - (b.p || 0));
   /* float результата = средний float входов в пределах fmin/fmax предмета;
      износ и множитель считаем уже от этого float, чтобы «узкие» износы не давали лишнюю ценность */
   const cand = fallback.map(it => {
@@ -6099,7 +6106,7 @@ function conPick(pool, avgF) {
 
 function renderContracts() {
   const box = document.querySelector('#p-contracts');
-  const entries = invEntries().filter(e => e.it.r !== 'extraordinary' && e.it.r !== 'consumer');
+  const entries = invEntries().filter(e => e.it.r !== 'extraordinary' && e.it.r !== 'consumer' && !isWinterExclusive(e.it));
   const sel = con.sel;
   const rarity = sel.length ? sel[0].it.r : null;
   const rr = rarity ? rarityOf(rarity) : null;
@@ -7869,13 +7876,37 @@ const topsUI = {
 
 /* В топах только реальные игроки из общего рейтинга (Nostr) — без ботов. */
 /* служебные аккаунты: показываем с пометкой, но вне рейтинга и без места */
-const TOP_ADMIN_ID = '000001';
+/* админский аккаунт — старый 000000; новые игроки получают 000001, 000002… */
+const TOP_ADMIN_ID = '000000';
 const TOP_TEST_IDS = new Set(['986194', '399536', '468584', '671371']);
 function boardFlags(id) {
   id = String(id || '');
   const admin = id === TOP_ADMIN_ID;
   const test = !admin && TOP_TEST_IDS.has(id);
   return { admin, test, fair: !admin && !test };
+}
+
+/* реальный игрок для админ-панели: отсекаем пустые снапшоты ботов и тестовых
+   браузеров (ник «Игрок», 1 уровень, 0 открытий, пустой инвентарь и профиль) */
+function isRealPlayerEntry(p) {
+  if (!p || !p.id) return false;
+  if (String(p.id) === String(G.state.playerId || '')) return true;
+  if ((Number(p.opened) || 0) > 0) return true;
+  if ((Number(p.level) || 1) > 1) return true;
+  const nm = String(p.name || '').trim();
+  if (nm && nm !== 'Игрок') return true;
+  if ((Number(p.invN) || 0) > 0 || (Array.isArray(p.inv) && p.inv.length > 0)) return true;
+  if (p.bestDrop) return true;
+  const pf = p.pf || {};
+  if ((Number(pf.prime) || 0) > 0) return true;
+  if (pf.av && pf.av !== 'a-default') return true;
+  if (pf.avImg) return true;
+  if (pf.frame && pf.frame !== 'f-none') return true;
+  if (pf.wall && pf.wall !== 'w-cs2-hero') return true;
+  if (pf.title || pf.status) return true;
+  if (Array.isArray(pf.medals) && pf.medals.length > 0) return true;
+  if ((Number(pf.ach) || 0) > 0 || (Number(pf.wins) || 0) > 0 || (Number(pf.contracts) || 0) > 0) return true;
+  return false;
 }
 
 function topRows(kind) {
@@ -9016,8 +9047,8 @@ function renderProfilePage() {
       ? 'Ежедневно +3 задания (11 вместо 8, не считая сезонных), +20% к наградам и бонусу за все задания'
       : 'Ежедневно +1 задание (9 вместо 8, не считая сезонных), +10% к наградам и бонусу за все задания',
     tier >= 2
-      ? 'Апгрейд: +1,5 п.п. к шансу успеха; ежедневный кейс: шанс редких кейсов ×2'
-      : 'Апгрейд: +0,5 п.п. к шансу успеха; ежедневный кейс: шанс редких кейсов ×1,5',
+      ? 'Апгрейд: +1,5 п.п. к шансу успеха; ежедневный кейс «Сны и кошмары» со 100% шансом'
+      : 'Апгрейд: +0,5 п.п. к шансу успеха; ежедневный кейс «Сны и кошмары» со 100% шансом',
     tier >= 2
       ? 'Магазин: постоянная скидка 5% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное'
       : 'Магазин: постоянная скидка 3% на кейсы, ключи, контейнеры, агентов, музыку, наклейки и коллекционное',
@@ -9050,7 +9081,7 @@ function renderProfilePage() {
           </div>
         </div>
         <ul class="pf-prime-benefits">${primePerks.map(x => `<li>${x}</li>`).join('')}
-          <li>Prime Elite: анимированный бейдж, 2 рамки Prime Elite и 3 своих обоев + доступ ко всей косметике Prime, медаль «Prime Elite», 7 слотов медалей, +10% XP, +2 бонусных спина в неделю, +3 задания, +20% к наградам, +1,5 п.п. к апгрейду, шанс редких кейсов ×2 и скидка 5% в магазине</li>
+          <li>Prime Elite: анимированный бейдж, 2 рамки Prime Elite и 3 своих обоев + доступ ко всей косметике Prime, медаль «Prime Elite», 7 слотов медалей, +10% XP, +2 бонусных спина в неделю, +3 задания, +20% к наградам, +1,5 п.п. к апгрейду, ежедневный кейс «Сны и кошмары» со 100% шансом и скидка 5% в магазине</li>
         </ul>
       </div>`;
 
@@ -9202,7 +9233,7 @@ function renderProfilePage() {
     const q = t === 2 && cur >= 1
       ? `Доплатить ${fmtMoney(cost)} и получить статус PRIME ELITE?\n\nВсего за статус: ${fmtMoney(PRIME_PRICE[2])}.`
       : `Получить статус ${t === 2 ? 'PRIME ELITE' : 'PRIME'} за ${fmtMoney(cost)}?\n\nПокупка разовая и навсегда.`;
-    if (!confirm(`${q}\n\nЭто статус, косметика и бонусы: больше заданий и выше награды, бонус к апгрейду, выше шанс редких кейсов в ежедневном подарке и скидка в магазине. Рейтинг считается по общим правилам.\nПродолжить?`)) return;
+    if (!confirm(`${q}\n\nЭто статус, косметика и бонусы: больше заданий и выше награды, бонус к апгрейду, ежедневный кейс «Сны и кошмары» со 100% шансом и скидка в магазине. Рейтинг считается по общим правилам.\nПродолжить?`)) return;
     if (A.buyPrime(t)) { updateHeaderStats(); updateNavBadges(); renderProfile(); renderProfilePage(); }
   });
   const stIn = box.querySelector('#pf-status');
@@ -9483,7 +9514,7 @@ function renderSettings() {
       </div>
       <div class="set-card">
         <h3><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>Информация</h3>
-        ${row('Версия', 'Сборка 3.7.7 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.7${adminIsDev() ? ' · dev' : ''}</b>`)}
+        ${row('Версия', 'Сборка 3.7.8 · ' + (adminIsDev() ? 'Dev' : 'Desktop'), `<b>v3.7.8${adminIsDev() ? ' · dev' : ''}</b>`)}
         ${row('База предметов', `${G.caseList.length} ${plural(G.caseList.length, 'кейс', 'кейса', 'кейсов')} · ${G.itemList.length} ${plural(G.itemList.length, 'скин', 'скина', 'скинов')}`, `<b>${G.caseList.length} / ${G.itemList.length}</b>`)}
         ${row('Источник цен', 'Реальный рынок CS2', '<b style="color:var(--green)">онлайн</b>')}
         ${row('Данные', 'Обновлены', `<span class="dsc">${new Date(G.data.generated).toLocaleDateString('ru-RU')}</span>`)}
@@ -9915,6 +9946,7 @@ function adminPasswordCardHtml() {
 const devUI = {
   grants: null, redeems: [], grantsOnline: false, grantsAt: 0, grantsBusy: false,
   players: [], playersLoaded: false, playersOnline: false, playersBusy: false, playersAt: 0,
+  playersHidden: 0, playersQ: '',
   openInv: '', invLimit: 60,
   openCtl: '', givePick: {}, cmdBusy: {},
   cmds: null, cmdsOnline: false, cmdsAt: 0, cmdsBusy: false,
@@ -10623,9 +10655,10 @@ function adminDevPlayersCardHtml() {
       <!-- ИГРОКИ И ИНВЕНТАРИ (только версия разработчика) -->
       <div class="set-card dev-card" id="dev-players-card">
         <h3><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.2 0-8 2.1-8 4.7V21h16v-2.3c0-2.6-3.8-4.7-8-4.7z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Игроки, деньги, предметы и шансы <span class="dev-tag">DEV</span></h3>
-        <p class="muted adm-mini" style="margin-bottom:10px">Игроки из общего рейтинга (релеи Nostr). «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, выдать статус Prime / Prime Elite, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» сразу выдаёт доступ по ID выбранного в блоке выше типа, «Забрать доступ» — отзывает. Клик по имени или аватару открывает профиль игрока.</p>
+        <p class="muted adm-mini" style="margin-bottom:10px">Реальные игроки из общего рейтинга (релеи Nostr): пустые снапшоты ботов и тестовых запусков скрыты. «Инвентарь» — последняя опубликованная коллекция. «Управление» — выдать или забрать деньги и предметы, выдать статус Prime / Prime Elite, настроить шансы и удачу: команда подписывается ключом администратора и применяется у игрока при синхронизации (в течение минуты, если игра запущена). «Выдать доступ» сразу выдаёт доступ по ID выбранного в блоке выше типа, «Забрать доступ» — отзывает. Клик по имени или аватару открывает профиль игрока.</p>
         <div class="admin-row" style="margin-bottom:8px">
           <button class="btn ghost" id="dev-pl-refresh">Обновить список</button>
+          <input class="admin-input" id="dev-pl-q" placeholder="Поиск: имя или ID" style="flex:1;min-width:140px" autocomplete="off" spellcheck="false">
           <span class="muted adm-mini" id="dev-pl-status"></span>
         </div>
         <div class="dev-pl-cols">
@@ -10815,7 +10848,7 @@ function promoDraftReward() {
   const money = Math.round(Number(d.money) || 0);
   if (isFinite(money) && money > 0) r.money = Math.min(1000000000000, money);
   if (d.bp) r.bp = true;
-  if (d.itemId && G.items.get(d.itemId)) {
+  if (d.itemId && G.items.get(d.itemId) && !isWinterExclusive(G.items.get(d.itemId))) {
     r.item = { id: d.itemId, qty: qty(d.itemQty), wear: /^(FN|MW|FT|WW|BS)$/.test(String(d.itemWear || '')) ? d.itemWear : 'FT', st: !!d.itemSt };
   }
   const stickers = Math.round(Number(d.stickers) || 0);
@@ -10901,7 +10934,7 @@ function renderPromoGiveList(q) {
   if (!host) return;
   const d = promoDraft();
   const ql = String(q == null ? d.q : q).toLowerCase().trim();
-  let list = G.itemList.filter(it => !ql || nameHay(it).includes(ql));
+  let list = G.itemList.filter(it => !isWinterExclusive(it) && (!ql || nameHay(it).includes(ql)));
   list = list.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, 16);
   host.innerHTML = list.map(it => {
     const rr = rarityOf(it.r);
@@ -11847,7 +11880,7 @@ function renderDevGiveList(pid, q) {
   if (!host) return;
   const st = devUI.givePick[pid] || (devUI.givePick[pid] = { itemId: '', q: '', wear: '', st: false, qty: 1 });
   const ql = String(q == null ? st.q : q).toLowerCase().trim();
-  let list = G.itemList.filter(it => !ql || nameHay(it).includes(ql));
+  let list = G.itemList.filter(it => !isWinterExclusive(it) && (!ql || nameHay(it).includes(ql)));
   list = list.slice().sort((a, b) => (b.p || 0) - (a.p || 0)).slice(0, 16);
   host.innerHTML = list.map(it => {
     const rr = rarityOf(it.r);
@@ -11902,11 +11935,20 @@ function devAccessMap() {
 function renderDevPlayersList() {
   const list = document.querySelector('#dev-players-list');
   if (!list) return;
-  const players = devUI.players || [];
-  if (!players.length) { list.innerHTML = `<div class="muted dev-empty">Игроков нет: рейтинг пуст или нет сети.</div>`; return; }
+  const allPlayers = devUI.players || [];
+  const q = String(devUI.playersQ || '').trim().toLowerCase();
+  const players = q
+    ? allPlayers.filter(p => String(p.id || '').toLowerCase().includes(q) || String(p.name || '').toLowerCase().includes(q))
+    : allPlayers;
+  if (!players.length) {
+    const hid = devUI.playersHidden ? ` (скрыто пустых: ${devUI.playersHidden})` : '';
+    list.innerHTML = `<div class="muted dev-empty">${q ? 'Никого не найдено по запросу.' : `Реальных игроков пока нет: рейтинг пуст или нет сети${hid}.`}</div>`;
+    return;
+  }
   const blockedMap = devBlockedMap();
   const accMap = devAccessMap();
   list.innerHTML = players.map((p, i) => {
+    const rank = allPlayers.indexOf(p) + 1 || i + 1;
     const inv = Array.isArray(p.inv) ? p.inv : [];
     const open = devUI.openInv === p.id;
     const ctl = devUI.openCtl === p.id;
@@ -11918,7 +11960,7 @@ function renderDevPlayersList() {
     const mine = p.id === G.state.playerId;
     return `<div class="dev-player${open || ctl ? ' open' : ''}${blocked ? ' is-blocked' : ''}" data-pl-id="${adminEsc(p.id)}">
       <div class="dev-player-head">
-        <div class="dev-player-rank">${i + 1}</div>
+        <div class="dev-player-rank">${rank}</div>
         ${pfRowAvaHtml({ id: p.id, pf: p.pf || {} }, p.name || 'Игрок', mine, 'dev-player-ava has-prof')}
         <div class="dev-player-main has-prof" data-prof-id="${adminEsc(p.id)}" title="Открыть профиль">
           <b>${adminEsc(p.name || 'Игрок')}${primeBadgeHtml(primeTierOfPf(p.pf || {}))}${mine ? ' <em>это ты</em>' : ''}${blocked ? ' <span class="dev-st revoked">заблокирован</span>' : ''}${acc ? ` <span class="dev-st acc">${adminEsc(ACCESS_MODE_LABELS[acc.mode] || 'Доступ')}</span>` : ''}</b>
@@ -12142,6 +12184,7 @@ function renderDevPlayersList() {
       const act = b.dataset.cmdItem;
       const it = gs.itemId && G.items.get(gs.itemId);
       if (!it) { toast('Выбери предмет', 'Нажми на предмет в списке выше', 'bad'); return; }
+      if (isWinterExclusive(it)) { toast('Недоступно', 'Зимние скины из «Новогоднего рейда» не выдаются', 'bad'); return; }
       const qty = Math.max(1, Math.min(99, Math.round(Number(qtyIn && qtyIn.value) || 1)));
       gs.qty = qty;
       const wear = wearSel ? wearSel.value : '';
@@ -12266,11 +12309,16 @@ async function loadDevPlayers(force) {
   try { res = await O.fetchBoard({ force: true }); } catch (e) { res = { entries: [], online: false, error: String(e && e.message || e) }; }
   devUI.playersBusy = false;
   if (!document.querySelector('#dev-players-list')) return;
-  devUI.players = (res.entries || []).slice().sort((a, b) => (b.wealth || 0) - (a.wealth || 0));
+  const all = res.entries || [];
+  const real = all.filter(isRealPlayerEntry).sort((a, b) => (b.wealth || 0) - (a.wealth || 0));
+  devUI.players = real;
+  devUI.playersHidden = Math.max(0, all.length - real.length);
   devUI.playersLoaded = true;
   devUI.playersOnline = !!res.online;
   devUI.playersAt = Date.now();
-  if (status) status.textContent = res.online ? `Игроков: ${devUI.players.length} · онлайн` : `Нет сети · показан кэш (${devUI.players.length})`;
+  const hidden = devUI.playersHidden;
+  const tail = hidden ? ` · скрыто пустых: ${hidden}` : '';
+  if (status) status.textContent = res.online ? `Игроков: ${real.length}${tail} · онлайн` : `Нет сети · показан кэш (${real.length}${tail})`;
   renderDevPlayersList();
   renderDevPromoList();
   devRefreshIdPicks();
@@ -12482,6 +12530,11 @@ function bindDevCards() {
   if (gRef) gRef.onclick = () => loadDevGrants(true);
   const pRef = document.querySelector('#dev-pl-refresh');
   if (pRef) pRef.onclick = () => loadDevPlayers(true);
+  const pQ = document.querySelector('#dev-pl-q');
+  if (pQ) {
+    pQ.value = devUI.playersQ || '';
+    pQ.oninput = () => { devUI.playersQ = pQ.value; renderDevPlayersList(); };
+  }
   const cRef = document.querySelector('#dev-cmds-refresh');
   if (cRef) cRef.onclick = () => loadDevCommands();
 
@@ -13525,7 +13578,7 @@ function renderAdminGiveList(q) {
   const host = document.querySelector('#adm-give-list');
   if (!host) return;
   q = (q || '').toLowerCase();
-  let list = G.itemList.filter(it => !q || nameHay(it).includes(q));
+  let list = G.itemList.filter(it => !isWinterExclusive(it) && (!q || nameHay(it).includes(q)));
   list = list.sort((a, b) => b.p - a.p).slice(0, 24);
   const wearSel = document.querySelector('#adm-give-wear');
   const wear = wearSel ? wearSel.value : 'FT';
@@ -13542,6 +13595,7 @@ function renderAdminGiveList(q) {
   host.querySelectorAll('[data-give]').forEach(t => t.onclick = () => {
     const it = G.items.get(t.dataset.give);
     if (!it) return;
+    if (isWinterExclusive(it)) { toast('Недоступно', 'Зимние скины из «Новогоднего рейда» не выдаются', 'bad'); return; }
     const wearEl = document.querySelector('#adm-give-wear');
     const stEl = document.querySelector('#adm-give-st');
     const patEl = document.querySelector('#adm-give-pat');
@@ -13601,14 +13655,11 @@ const DAILY_CASES_NY = [
   ['crate-4818', 8],    // Сны и кошмары
 ];
 function dailyCaseList() { return isNY() ? DAILY_CASES_NY : DAILY_CASES; }
-/* веса ежедневного кейса: статус Prime / Prime Elite повышает шанс редких кейсов
-   (всё, что легче самого частого кейса): ×1,5 Prime, ×2 Prime Elite.
-   Для игроков без статуса веса не меняются. */
+/* веса ежедневного кейса: Prime и Prime Elite каждый день гарантированно
+   получают «Сны и кошмары» (100%); для игроков без статуса веса прежние. */
 function dailyCaseWeights() {
-  const list = dailyCaseList();
-  const mult = primeDailyRareMult();
-  const maxW = list.reduce((a, x) => Math.max(a, x[1]), 0);
-  return list.map(([id, w]) => [id, (mult > 1 && w < maxW) ? w * mult : w]);
+  if (primeTier() >= 1) return [['crate-4818', 1]];
+  return dailyCaseList().map(([id, w]) => [id, w]);
 }
 
 function dailyCaseRoll() {
@@ -13653,6 +13704,8 @@ function showDailyCase(c) {
   const s = G.state;
   const streak = s.stats.dailyCases || 1;
   const ny = isNY();
+  const tier = primeTier();
+  const primeDaily = tier >= 1;
   box.classList.toggle('ny', ny);
   box.innerHTML = `
     <div class="daily-glow"></div>
@@ -13660,8 +13713,10 @@ function showDailyCase(c) {
     <div class="daily-cap">${ISVG('gift') || '🎁'} ${ny ? 'Новогодний подарок за вход' : 'Подарок за вход'}</div>
     <div class="daily-img"><img src="assets/img/${c.img}" alt=""></div>
     <h3 class="daily-name">${c.nru}</h3>
-    <p class="daily-sub">${ny ? 'Зимний сюрприз под ёлкой: ' : 'Сегодня тебе выпал '}${dailyCaseOdds(c.id)} шанс на этот кейс. Ключ не нужен — открывай сразу.</p>
-    ${primeDailyRareMult() > 1 ? `<div class="daily-prime-note">${primeBadgeHtml(primeTier())} Бонус статуса: шанс редких кейсов ×${String(primeDailyRareMult()).replace('.', ',')}</div>` : ''}
+    <p class="daily-sub">${primeDaily
+      ? `Ежедневный подарок по статусу ${tier >= 2 ? 'PRIME ELITE' : 'PRIME'} — кейс «Сны и кошмары» выпадает всегда. Ключ не нужен — открывай сразу.`
+      : `${ny ? 'Зимний сюрприз под ёлкой: ' : 'Сегодня тебе выпал '}${dailyCaseOdds(c.id)} шанс на этот кейс. Ключ не нужен — открывай сразу.`}</p>
+    ${primeDaily ? `<div class="daily-prime-note">${primeBadgeHtml(tier)} Бонус статуса: «Сны и кошмары» каждый день со 100% шансом</div>` : ''}
     <div class="daily-meta">
       <div><span>Дней подряд</span><b>${streak}</b></div>
       <div><span>Кейсов на складе</span><b>${G.state.caseStock[c.id] || 1}</b></div>
@@ -13671,7 +13726,7 @@ function showDailyCase(c) {
       <button class="btn ghost" data-daily-close="1">Позже</button>
       <button class="btn primary" data-daily-open="${c.id}">${ny ? 'Открыть подарок' : 'Открыть сейчас'}</button>
     </div>
-    <div class="daily-next">${ny ? 'Следующий новогодний подарок — завтра' : 'Следующий подарок — завтра'}</div>
+    <div class="daily-next">${primeDaily ? 'Следующий подарок — завтра' : ny ? 'Следующий новогодний подарок — завтра' : 'Следующий подарок — завтра'}</div>
   `;
   box.querySelector('[data-daily-close]').onclick = () => closeOverlay('ov-daily');
   box.querySelector('[data-daily-open]').onclick = () => {

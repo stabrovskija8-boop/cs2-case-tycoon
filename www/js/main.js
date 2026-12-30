@@ -15,7 +15,7 @@
     if (window.GameOnline && window.GameOnline.isDevBuild && window.GameOnline.isDevBuild()) {
       const vb = document.querySelector('#tb-version');
       if (vb) {
-        vb.textContent = 'v3.7.7 · DEV';
+        vb.textContent = 'v3.7.8 · DEV';
         vb.title = 'Версия разработчика (админка по паролю)';
         vb.style.background = '#3a2a12';
         vb.style.color = '#ffc247';

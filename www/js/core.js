@@ -217,10 +217,26 @@ async function loadGameData() {
 }
 
 /* ---------- идентификатор игрока и пароль админки ---------- */
-/* Номер игрока: 6 цифр (000001 … 999999). Выдаётся один раз при создании
-   аккаунта и не меняется; новый номер — только у нового аккаунта. */
+/* Номер игрока: 6 цифр (000001 … 999999) по порядку входа: 000001, 000002…
+   Выдаётся один раз при создании аккаунта и не меняется; новый номер — только
+   у нового аккаунта. Свободный следующий номер ищется по общему рейтингу
+   (аллокатор в online.js), а офлайн — по локальному счётчику устройства. */
+const ID_SEQ_KEY = 'cs2tycoon_id_seq';
+let presetPlayerId = '';
+function nextLocalIdSeq() {
+  let n = 0;
+  try { n = Math.max(0, Math.floor(Number(localStorage.getItem(ID_SEQ_KEY)) || 0)); } catch (e) {}
+  n = Math.min(999999, n + 1);
+  try { localStorage.setItem(ID_SEQ_KEY, String(n)); } catch (e) {}
+  return n;
+}
 function genPlayerId() {
-  const n = 1 + Math.floor(Math.random() * 999999);
+  if (/^\d{6}$/.test(presetPlayerId)) {
+    const id = presetPlayerId;
+    presetPlayerId = '';
+    return id;
+  }
+  const n = nextLocalIdSeq();
   return String(n).padStart(6, '0');
 }
 /* Пароль админки нигде не показывается. По умолчанию в сохранении лежит
@@ -250,13 +266,13 @@ function coreNY() {
 }
 
 /* ---------- игровое состояние ---------- */
-function newState() {
+function newState(opts) {
   return {
     version: 5,
     money: 25000,
     xp: 0,
     level: 1,
-    playerId: genPlayerId(),
+    playerId: (opts && opts.deferId) ? '' : genPlayerId(),
     createdAt: Date.now(),  // для медалей «за выслугу»
     inv: {},              // key -> count
     fav: {},              // key -> 1 (избранные предметы: не продаются и не теряются)
@@ -452,7 +468,10 @@ function hardReset() {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k) continue;
-      if (k.indexOf('cs2tycoon') === 0 || k.indexOf('navg_') === 0 || k.indexOf('cs2_') === 0) kill.push(k);
+      if (k.indexOf('cs2tycoon') === 0 || k.indexOf('navg_') === 0 || k.indexOf('cs2_') === 0) {
+        if (k === ID_SEQ_KEY) continue;   // счётчик ID не сбрасываем: новый аккаунт получит следующий номер
+        kill.push(k);
+      }
     }
     kill.forEach(k => localStorage.removeItem(k));
     // на всякий случай — известные ключи
@@ -471,7 +490,8 @@ function mergeSave(s, defaults) {
   out.admin = Object.assign({}, defaults.admin, s.admin || {});
   /* старые ID (CS2-XXXX-XXXX) переводим на формат «номер игрока»: 6 цифр */
   if (!out.playerId || !/^\d{6}$/.test(String(out.playerId))) {
-    out.playerId = genPlayerId();
+    out.playerId = (defaults && /^\d{6}$/.test(String(defaults.playerId || '')))
+      ? defaults.playerId : genPlayerId();
   }
   if (!out.admin.passHash) out.admin.passHash = DEFAULT_ADMIN_HASH;
   /* доступ к админке: код (простая сборка) или доступ по ID с типом
@@ -637,7 +657,9 @@ function loadGame() {
     if (raw) s = JSON.parse(raw);
   } catch (e) { s = null; }
 
-  G.state = mergeSave(s, newState());
+  const validSave = !!(s && (s.version === 5 || s.version === 4 || s.version === 3));
+  const keepId = validSave && /^\d{6}$/.test(String(s.playerId || ''));
+  G.state = mergeSave(s, newState({ deferId: keepId }));
   ensureMarket();
   saveGame();
 }
@@ -648,8 +670,8 @@ function xpNeed(level) { return Math.round(100 * Math.pow(level, 1.45)); }
 /* ---------- Prime / Prime Elite ----------
    Разовая покупка навсегда: 3 000 000 ₽ (Prime) и 10 000 000 ₽ (Prime Elite).
    Даёт статус, косметику и бонусы: +XP, спины колеса, больше ежедневных заданий
-   и выше награды, бонус к апгрейду, выше шансы редких кейсов в ежедневном
-   подарке и скидку в магазине. */
+   и выше награды, бонус к апгрейду, ежедневный кейс «Сны и кошмары» со 100%
+   шансом и скидку в магазине. */
 const PRIME_PRICE = { 1: 3000000, 2: 10000000 };
 function primeTier() {
   const t = G.state && G.state.prime ? Number(G.state.prime.tier) || 0 : 0;
@@ -679,7 +701,8 @@ function primeShopDiscount() {
   const t = primeTier();
   return t === 2 ? 5 : t === 1 ? 3 : 0;
 }
-/* множитель веса редких кейсов в ежедневном подарке: ×1.5 Prime, ×2 Prime Elite */
+/* старый множитель редких кейсов (×1.5 Prime, ×2 Prime Elite); оставлен для
+   совместимости — ежедневный кейс Prime/Elite теперь всегда «Сны и кошмары» */
 function primeDailyRareMult() {
   const t = primeTier();
   return t === 2 ? 2 : t === 1 ? 1.5 : 1;
@@ -1797,6 +1820,30 @@ function incTask(type, amount = 1) {
 async function initCore() {
   Audio2.init();
   await loadGameData();
+  /* новый аккаунт (или старый без номера): берём следующий свободный
+     последовательный ID по общему рейтингу, офлайн — по локальному счётчику */
+  try {
+    let rawSave = null;
+    try {
+      rawSave = localStorage.getItem(G.saveKey)
+        || localStorage.getItem('cs2tycoon_save_v4')
+        || localStorage.getItem('cs2tycoon_save_v3');
+    } catch (e) {}
+    let hasId = false;
+    if (rawSave) {
+      try {
+        const sv = JSON.parse(rawSave);
+        hasId = !!(sv && /^\d{6}$/.test(String(sv.playerId || '')));
+      } catch (e) {}
+    }
+    if (!hasId && window.GameOnline && window.GameOnline.allocatePlayerId) {
+      const pid = await Promise.race([
+        window.GameOnline.allocatePlayerId(),
+        new Promise(resolve => setTimeout(() => resolve(''), 5000)),
+      ]);
+      if (/^\d{6}$/.test(String(pid || ''))) presetPlayerId = String(pid);
+    }
+  } catch (e) {}
   loadGame();
   setMoney(G.state.money);
   if (window.GameNames) window.GameNames.applyRuNames();

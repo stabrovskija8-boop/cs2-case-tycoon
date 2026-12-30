@@ -24,7 +24,7 @@ console.log('mp3-треков:', mp3.length);
 
 // 3. скрипты и порядок подключения
 const html = fs.readFileSync(path.join(WWW, 'index.html'), 'utf8');
-const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1].split('?')[0]);
 console.log('скрипты:', scripts.join(' > '));
 for (const need of ['js/icons.js', 'js/patterns.js', 'js/devmode.js', 'js/core.js', 'js/medals_data.js', 'js/walls_data.js',
   'js/ach.js', 'js/vendor/nostr-tools.js', 'js/online.js', 'js/pages.js', 'js/main.js']) {
